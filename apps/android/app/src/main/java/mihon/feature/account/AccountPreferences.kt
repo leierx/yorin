@@ -33,4 +33,10 @@ class AccountPreferences(preferenceStore: PreferenceStore) {
         "yorin_continue_on_dismissed",
         emptySet(),
     )
+
+    /** Recommendation ids the user swiped away in Friends › For you; kept on this device, the backend is untouched. */
+    val dismissedRecommendations: Preference<Set<String>> = preferenceStore.getStringSet(
+        "yorin_recommendations_dismissed",
+        emptySet(),
+    )
 }

@@ -26,6 +26,7 @@ strings and messages, repeated fields one entry per tag.
 | 2 | `BackupCategory` (repeated) | yes | Manga categories. Unchanged; field 3 (id) is never written for them. |
 | 100 | old source list | read only | Name in field 0, id in field 1. |
 | 101 | `BackupSource` (repeated) | yes | Unchanged. |
+| 106 | Mihon's `BackupExtensionRepo` (repeated) | Android only | Mihon APK extension repos, as Mihon writes them. iOS and desktop never write it and skip it on read. |
 | 500 | `isLegacy` (bool) | `false`, only when 501–503 are written | Aniyomi defaults it to true. |
 | 501 | `BackupAnime` (repeated) | yes | |
 | 502 | `BackupCategory` (repeated) | yes | Anime categories; written with field 3 = local id. |
@@ -159,12 +160,25 @@ light and web novels, Hardcover 7702 for books.
 | 4 | mediaSourceRepos | repeated `MediaSourceRepo { 1 url, 2 name, 3 kind, 4 signingKey }` |
 | 5 | settings | repeated `Setting { 1 key, then exactly one of: 2 bool, 3 sint64 (zigzag), 4 double, 5 string, 6 repeated string }` |
 | 6 | novelRepos | repeated `NovelSourceRepo { 1 url, 2 name }`: LNReader plugin repos |
+| 7 | mangaRepos | repeated `MangaSourceRepo { 1 url, 2 name, 3 kind }`: manga source repos that aren't APK repos |
 
 - `StremioAddon.enabled` is always written, so a reader that defaults it to true or to false gets
   the same answer.
 - `MediaSourceRepo.kind` is the string `shiori` (our signed `kind:"media"` index) or `zangetsu`.
 - A `Setting` value field is always written, even when false, 0 or empty: its field number is the
   type. An empty string list can't be told apart from no value and reads as an empty list.
+- `MangaSourceRepo.kind` is the repo's setup format (`contracts/fixtures/sync/README.md`, "Formats"): `yorin-js`
+  (a Yorin JS `index.json`) or `aidoku` (an Aidoku source list). `url` is the address as the app stores it, `name`
+  may be empty, and all three are always written. iOS writes its JavaScript repositories and Aidoku source lists,
+  desktop its manga repos (`desktop_repo`, kind from the index or the installed extensions), Android its Yorin JS
+  repos. APK repos never go here: Android keeps writing Mihon's in top-level 106 (Mihon and Aniyomi restore them
+  from there) and Aniyomi's in `mediaSourceRepos` (kind `aniyomi`), so no APK reader is ever given a repo it can't
+  install. Field 7 is new to stock Mihon and Aniyomi and to older Yorin builds, which skip it.
+- Restoring `mangaRepos` merges into the device's repo lists: a repo whose URL, normalised as the setup keys
+  (`setup-keys.json`), matches one the device has under any manga kind is skipped, so the same address written two
+  ways is one repo; the rest are added with the backup's URL (trimmed) under their kind; nothing is removed. A kind
+  the app can't run (Android: `aidoku`; any kind it doesn't know) is skipped and not kept, like unknown settings
+  keys. `contracts/fixtures/backup/manga_repos_cases.json` holds the cases every app runs.
 - Settings are app preferences. The app passes them in when it makes a backup and applies the ones it
   knows after a restore (`RestoreResult.settings`); they aren't stored in the database. Phones write media
   (watching) keys; desktop writes its own settings as `desktop.<key>` strings, each a JSON value
@@ -405,6 +419,7 @@ in the Android tree). Reading is unchanged: restore still decodes the whole file
 - Tracks upsert per (entry, tracker).
 - Seasons: 502/503 ids from the writing app are mapped to local ids after all entries are in.
 - Stremio add-ons and media repos are a union: an add-on or repo already installed stays as it is.
+- Manga repos (`ShioriExtras` 7) are a union by normalised URL; see "`ShioriExtras`".
 - Aniyomi backups (current or old layout) restore into the same tables; with no 7700 their entries
   are anime.
 
@@ -420,6 +435,11 @@ with `WRITE_MEDIA_FIXTURES=1 swift test --package-path Packages/MangaKit --filte
   bytes vary between zlib builds), the sha256 of fields 1/2/101 re-encoded on their own
   (`mangaOnlySha256`, what stock Mihon sees), counts and totals, the top-level field numbers, and for
   the small fixture every entry in full. Int64 ids are strings, since source ids exceed 2^53.
+
+`manga_repos_small.tachibk` (made by `MangaRepoBackupTests`, same flag): one manga and `ShioriExtras` with
+`mangaRepos` only (a `yorin-js` repo, an Aidoku list and a kind no app knows). `manga_repos_expected.json` pins its
+protobuf and `mangaOnlySha256` and lists the repos; `manga_repos_cases.json` (written by hand) holds the restore
+merge cases. Every app decodes the fixture, writes the same field 7 bytes back and runs the cases.
 
 Android should decode both with stock Mihon's `Backup.serializer()` (manga equal to the iOS
 summary) and with Aniyomi's models (anime, episodes, positions, categories and tracks equal), and

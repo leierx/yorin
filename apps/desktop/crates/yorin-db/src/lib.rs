@@ -81,6 +81,7 @@ pub const MIGRATIONS: &[Migration] = &[
         "v911-desktop-chapters-listed",
         "desktop/911_v911-desktop-chapters-listed.sql"
     ),
+    migration!("v912-desktop-repo-kind", "desktop/912_v912-desktop-repo-kind.sql"),
 ];
 
 /// Desktop-only migrations live in the `v900+` namespace so iOS migrations never collide.
@@ -235,6 +236,27 @@ mod tests {
         assert_eq!(applied(&conn).unwrap().len(), MIGRATIONS.len());
         let expected = include_str!("../migrations/schema.snapshot");
         assert_eq!(schema_snapshot(&conn).unwrap().trim_end(), expected.trim_end());
+    }
+
+    #[test]
+    fn repo_kind_column_exists_and_defaults_to_unknown() {
+        let conn = open_in_memory().unwrap();
+        conn.execute(
+            "INSERT INTO desktop_repo (url, name, added_at) VALUES ('u', 'n', 1)",
+            [],
+        )
+        .unwrap();
+        let kind: Option<String> = conn
+            .query_row("SELECT kind FROM desktop_repo WHERE url = 'u'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(kind, None);
+        // Adding a known kind fills an unknown one and keeps a known one.
+        manga::add_repo(&conn, "u", "n", Some("aidoku")).unwrap();
+        manga::add_repo(&conn, "u", "n", Some("yorin-js")).unwrap();
+        let kind: Option<String> = conn
+            .query_row("SELECT kind FROM desktop_repo WHERE url = 'u'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(kind.as_deref(), Some("aidoku"));
     }
 
     #[test]

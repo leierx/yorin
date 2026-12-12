@@ -17,21 +17,28 @@ import mihon.feature.media.discover.DiscoverLayout
 import mihon.feature.media.discover.DiscoverViewModel
 import mihon.feature.media.discover.ui.EditDiscoverSheet
 import mihon.feature.media.discover.ui.rowTitles
-import mihon.feature.media.ui.ManageModesSheet
 import mihon.feature.media.ui.MediaMode
+import mihon.feature.media.ui.MediaModes
 import mihon.feature.media.ui.extensions.MediaExtensionsScreen
+import mihon.feature.media.ui.icon
+import mihon.feature.media.ui.label
+import mihon.feature.media.ui.rememberModeCounts
+import mihon.feature.media.ui.tint
 import mihon.feature.sources.SourceKind
 import mihon.feature.sources.SourcesScreen
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.GroupedDivider
+import tachiyomi.presentation.core.components.GroupedSwitchRow
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.theme.GroupedSection
 import tachiyomi.presentation.core.util.collectAsState
 
-/** Settings › Anime, Movies & TV: the switch, and everything media in one place (modes, Watching, sources, tracking). */
+/** Settings › Modes: one switch per mode, then the settings of the modes that are on. */
 object SettingsMediaScreen : SearchableSettings {
 
     @ReadOnlyComposable
     @Composable
-    override fun getTitleRes() = MR.strings.pref_media_enabled
+    override fun getTitleRes() = MR.strings.media_manage_modes_title
 
     @Composable
     override fun getPreferences(): List<Preference> {
@@ -39,10 +46,13 @@ object SettingsMediaScreen : SearchableSettings {
         val navigator = LocalNavigator.currentOrThrow
         val preferences = remember { context.appGraph.mediaPreferences }
         val enabled by preferences.enabled.collectAsState()
+        val hidden by preferences.hiddenModes.collectAsState()
+        val novelsOn by preferences.novelsEnabled.collectAsState()
+        val flags = MediaModes.Flags(hidden, enabled, novelsOn)
+        val modesOn = MediaModes.on(flags)
+        val showMedia = MediaMode.ANIME in modesOn || MediaMode.MOVIES_TV in modesOn
         val torrentsOn by remember { context.appGraph.torrentPreferences.enabled }.collectAsState()
         val torBoxOn by remember { context.appGraph.torBox.connected }.collectAsState()
-        var manageModes by remember { mutableStateOf(false) }
-        if (manageModes) ManageModesSheet(onDismissRequest = { manageModes = false })
         val discoverPreferences = remember { context.appGraph.discoverPreferences }
         var editDiscover by remember { mutableStateOf(false) }
         if (editDiscover) {
@@ -59,23 +69,37 @@ object SettingsMediaScreen : SearchableSettings {
             EditDiscoverSheet(available, titles, onDismissRequest = { editDiscover = false })
         }
         return listOfNotNull(
-            Preference.PreferenceItem.SwitchPreference(
-                preference = preferences.enabled,
-                title = stringResource(MR.strings.pref_media_enabled),
-                subtitle = stringResource(MR.strings.pref_media_enabled_summary),
-            ),
-            Preference.PreferenceItem.SwitchPreference(
-                preference = preferences.novelsEnabled,
-                title = stringResource(MR.strings.pref_novels_enabled),
-                subtitle = stringResource(MR.strings.pref_novels_enabled_summary),
-            ),
+            Preference.PreferenceItem.CustomPreference(
+                title = stringResource(MR.strings.media_manage_modes_title),
+                searchTitles = MediaMode.entries.map { it.label() },
+            ) {
+                val counts = rememberModeCounts(true)
+                GroupedSection(footer = stringResource(MR.strings.media_manage_modes_footer)) {
+                    MediaMode.entries.forEachIndexed { index, mode ->
+                        if (index > 0) GroupedDivider()
+                        val on = mode in modesOn
+                        GroupedSwitchRow(
+                            title = mode.label(),
+                            subtitle = if (on) {
+                                counts[mode]?.let { stringResource(MR.strings.media_mode_count, it) }
+                            } else {
+                                stringResource(MR.strings.off)
+                            },
+                            checked = on,
+                            enabled = MediaModes.canTurnOff(flags, mode) || !on,
+                            onCheckedChange = { value ->
+                                val next = MediaModes.setOn(flags, mode, value)
+                                preferences.apply(next)
+                            },
+                            icon = mode.icon,
+                            iconColor = mode.tint,
+                        )
+                    }
+                }
+            },
             Preference.PreferenceGroup(
                 title = stringResource(MR.strings.pref_media_hub_group),
                 preferenceItems = listOf(
-                    Preference.PreferenceItem.TextPreference(
-                        title = stringResource(MR.strings.media_manage_modes_title),
-                        onClick = { manageModes = true },
-                    ),
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.pref_category_watching),
                         subtitle = stringResource(MR.strings.pref_watching_summary),
@@ -114,7 +138,16 @@ object SettingsMediaScreen : SearchableSettings {
                         onClick = { navigator.push(SettingsTrackingScreen) },
                     ),
                 ),
-            ).takeIf { enabled },
+            ).takeIf { showMedia },
+            Preference.PreferenceGroup(
+                title = stringResource(MR.strings.pref_novels_enabled),
+                preferenceItems = listOf(
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringResource(MR.strings.src_menu_novel_sources),
+                        onClick = { navigator.push(SourcesScreen(SourceKind.NOVELS)) },
+                    ),
+                ),
+            ).takeIf { novelsOn },
             Preference.PreferenceGroup(
                 title = stringResource(MR.strings.discover_title),
                 preferenceItems = listOf(
@@ -129,7 +162,7 @@ object SettingsMediaScreen : SearchableSettings {
                         subtitle = stringResource(MR.strings.discover_adult_summary),
                     ),
                 ),
-            ).takeIf { enabled },
+            ).takeIf { showMedia },
         )
     }
 }

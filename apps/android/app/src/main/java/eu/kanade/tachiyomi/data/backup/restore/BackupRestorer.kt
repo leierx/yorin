@@ -7,9 +7,11 @@ import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import eu.kanade.tachiyomi.data.backup.BackupDecoder
 import eu.kanade.tachiyomi.data.backup.BackupNotifier
+import eu.kanade.tachiyomi.data.backup.MangaRepoBackup
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupExtensionStore
+import eu.kanade.tachiyomi.data.backup.models.BackupMangaRepo
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.BackupSource
 import eu.kanade.tachiyomi.data.backup.models.BackupSourcePreferences
@@ -29,12 +31,14 @@ import kotlinx.coroutines.flow.chunked
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import mihon.feature.common.utils.seriesKey
+import mihon.feature.jssources.JsExtensionManager
 import mihon.feature.queue.BingeQueue
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.source.repository.StubSourceRepository
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
+import yorin.account.SetupKeys
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -54,6 +58,7 @@ class BackupRestorer(
     private val categoriesRestorer: CategoriesRestorer,
     private val preferenceRestorer: PreferenceRestorer,
     private val extensionStoreRestorer: ExtensionStoreRestorer,
+    private val jsExtensionManager: JsExtensionManager,
     private val mangaRestorer: MangaRestorer,
     private val backupDecoder: BackupDecoder,
     private val sourceManager: SourceManager,
@@ -168,6 +173,7 @@ class BackupRestorer(
             }
             if (options.extensionStores) {
                 restoreExtensionStores(backup.backupExtensionStores)
+                restoreMangaRepos(backup.shioriExtras?.mangaRepos.orEmpty())
             }
             if (options.media) {
                 restoreAnime(uri, backup)
@@ -309,6 +315,17 @@ class BackupRestorer(
             restoreAmount,
             isSync,
         )
+    }
+
+    /** Yorin JS repos from `ShioriExtras.mangaRepos`, merged: one address is one repo, none removed. */
+    private fun restoreMangaRepos(repos: List<BackupMangaRepo>) {
+        val added = MangaRepoBackup.toRestore(
+            backup = repos,
+            local = jsExtensionManager.repositories.value.map { it to MangaRepoBackup.YORIN_JS },
+            runs = MangaRepoBackup.RUNS,
+            key = { SetupKeys.normalize(it) ?: it.trim() },
+        )
+        jsExtensionManager.restoreRepositories(added.map { it.url })
     }
 
     private fun CoroutineScope.restoreExtensionStores(

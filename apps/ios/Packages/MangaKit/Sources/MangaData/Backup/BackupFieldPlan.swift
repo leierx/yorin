@@ -247,6 +247,16 @@ public enum BackupFieldPlan {
         public static let settings = 5
         /// Repeated `NovelSourceRepo`. Never in `mediaSourceRepos`: older builds would install them as media repos.
         public static let novelRepos = 6
+        /// Repeated `MangaSourceRepo`: Yorin JS repos and Aidoku source lists. Never APK repos (Mihon's stay in
+        /// top-level 106, written by Android), so Mihon and Aniyomi never see a repo they can't install.
+        public static let mangaRepos = 7
+    }
+
+    /// `ShioriExtras.mangaRepos` entries. `kind` is the setup format: `yorin-js` or `aidoku`.
+    public enum MangaSourceRepo {
+        public static let url = 1
+        public static let name = 2
+        public static let kind = 3
     }
 
     /// `ShioriExtras.novelRepos` entries (LNReader plugin repos).

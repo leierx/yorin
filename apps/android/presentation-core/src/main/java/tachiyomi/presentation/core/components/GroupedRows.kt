@@ -109,6 +109,7 @@ fun GroupedSwitchRow(
     subtitle: String? = null,
     icon: ImageVector? = null,
     iconColor: Color = MaterialTheme.colorScheme.primary,
+    enabled: Boolean = true,
 ) {
     GroupedRow(
         title = title,
@@ -116,11 +117,12 @@ fun GroupedSwitchRow(
         icon = icon,
         iconColor = iconColor,
         chevron = false,
-        modifier = modifier.clickable(role = Role.Switch) { onCheckedChange(!checked) },
+        modifier = modifier.clickable(enabled = enabled, role = Role.Switch) { onCheckedChange(!checked) },
         trailing = {
             IosSwitch(
                 checked = checked,
                 onCheckedChange = null,
+                enabled = enabled,
                 modifier = Modifier.padding(start = 8.dp),
             )
         },

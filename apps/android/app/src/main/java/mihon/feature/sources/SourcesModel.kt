@@ -61,6 +61,8 @@ sealed interface AddState {
         val alreadyAdded: Boolean,
         val busy: Boolean = false,
         val error: String? = null,
+        /** Other kinds of sources the same repository serves next to this index; added along with it. */
+        val siblings: List<Repo> = emptyList(),
     ) : AddState
 
     /** Aniyomi: its sources install from Anime › Sources. */

@@ -263,7 +263,11 @@ private fun search(index: List<SettingsData>, searchKey: String, isLtr: Boolean)
                             heading + items
                         }
                         is Preference.PreferenceItem<*, *> -> {
-                            if (p.matches()) sequenceOf(result(p.title, null)) else emptySequence()
+                            val named = (p as? Preference.PreferenceItem.CustomPreference)?.searchTitles.orEmpty()
+                                .filter { it.contains(searchKey, true) }
+                                .map { result(it, null) }
+                            (if (p.matches()) sequenceOf(result(p.title, null)) else emptySequence()) +
+                                named.asSequence()
                         }
                     }
                 }
@@ -300,6 +304,7 @@ private fun getLocalizedBreadcrumb(path: String, node: String?, isLtr: Boolean):
 private val settingScreens = listOf(
     SettingsAppearanceScreen,
     SettingsLibraryScreen,
+    SettingsMediaScreen,
     SettingsReaderScreen,
     SettingsDownloadScreen,
     SettingsTrackingScreen,

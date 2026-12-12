@@ -23,6 +23,7 @@
 
 mod export;
 mod export_novels;
+pub mod manga_repos;
 pub mod model;
 mod novel_model;
 mod proto;
@@ -38,8 +39,8 @@ use yorin_db::rusqlite::Connection;
 pub use model::Backup;
 pub use model::{
     BackupAnime, BackupCategory, BackupChapter, BackupEpisode, BackupExternalId, BackupHistory, BackupManga,
-    BackupMediaSourceRepo, BackupSetting, BackupSource, BackupStremioAddon, BackupStremioRef, BackupTracking,
-    SettingValue, ShioriExtras,
+    BackupMangaRepo, BackupMediaSourceRepo, BackupSetting, BackupSource, BackupStremioAddon, BackupStremioRef,
+    BackupTracking, SettingValue, ShioriExtras,
 };
 pub use novel_model::{BackupNovel, BackupNovelAnnotation, BackupNovelChapter, BackupNovelRepo};
 
@@ -154,6 +155,8 @@ pub struct RestoreSummary {
     pub novel_tracks: u32,
     pub novel_sources: Vec<SourceName>,
     pub novel_repos_added: u32,
+    /// Manga repos (`ShioriExtras.mangaRepos`) added to `desktop_repo`.
+    pub manga_repos_added: u32,
     /// Media settings for the app's preferences (empty unless [`RestoreOptions::settings`]).
     pub settings: Vec<RestoredSetting>,
     /// Entries that failed ("title: reason"); everything else was restored.
@@ -204,6 +207,9 @@ pub struct ExportContext {
     pub novel_source_names: Vec<(i64, String)>,
     /// Media settings for `ShioriExtras.settings`.
     pub settings: Vec<BackupSetting>,
+    /// `desktop_repo` url → kind (`yorin-js` or `aidoku`) as the app knows it from the indexes it read; repos not
+    /// listed take their kind from the installed extensions.
+    pub manga_repo_kinds: Vec<(String, String)>,
 }
 
 /// Whether `data` starts with the gzip magic.

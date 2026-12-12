@@ -134,6 +134,7 @@ struct NovelSourceBrowseView: View {
             .padding(.vertical, 8)
             results
         }
+        .onAppear { BrowseLastUsed.recordNovel(sourceID) }
         .navigationTitle(app.novels.sourceName(id: sourceID))
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $model.query, prompt: "Search")

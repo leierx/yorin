@@ -389,7 +389,61 @@ class SourcesViewModel(
         }
     }
 
-    private suspend fun read(link: String): AddState {
+    /** Reads [link]; a repository also gets the other kinds of index its folder serves. */
+    private suspend fun read(pasted: String): AddState {
+        val link = RepoSiblings.rawUrl(pasted) ?: pasted
+        val candidates = RepoSiblings.candidates(link)
+        if (candidates.isEmpty()) return readOne(link)
+        return coroutineScope {
+            val found = async { siblingRepos(candidates) }
+            val first = async { readOne(link) }
+            val own = first.await()
+            val siblings = found.await()
+            if (own is AddState.Repo) {
+                own.copy(siblings = siblings.filter { it.flavor != own.flavor })
+            } else if (own is AddState.Unknown && RepoSiblings.isGithubRepoPage(link) && siblings.isNotEmpty()) {
+                siblings.first().copy(siblings = siblings.drop(1))
+            } else {
+                own
+            }
+        }
+    }
+
+    /** The repositories behind [candidates] that answer, one per flavor, the first listed winning. */
+    private suspend fun siblingRepos(candidates: List<String>): List<AddState.Repo> = coroutineScope {
+        val languages = languages.value
+        candidates.map { url ->
+            async {
+                runCatching {
+                    if (!probe(url)) return@runCatching null
+                    val body = fetch(url) ?: return@runCatching null
+                    val state = when (SourceLinks.detect(url, body)) {
+                        SourceLinkKind.MANGA_REPO -> jsPreview(url, body, languages)
+                        SourceLinkKind.MEDIA_REPO -> mediaPreview(url, body, languages)
+                        SourceLinkKind.NOVEL_REPO -> novelPreview(url, body, languages)
+                        SourceLinkKind.UNSUPPORTED -> if (isApkRepo(body)) apkPreview(url, body, languages) else null
+                        else -> null
+                    }
+                    (state as? AddState.Repo)?.takeIf { it.picks.isNotEmpty() }
+                }.getOrNull()
+            }
+        }.awaitAll().filterNotNull().distinctBy { it.flavor }
+    }
+
+    /** True when [url] answers with the start of a JSON document; reads a few bytes only. */
+    private suspend fun probe(url: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val client = network.client.newBuilder()
+                .callTimeout(PROBE_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)
+                .build()
+            client.newCall(Request.Builder().url(url).header("Range", "bytes=0-63").build()).awaitSuccess().use {
+                val head = it.body.byteStream().readNBytes(PROBE_BYTES).toString(Charsets.UTF_8).trimStart('\uFEFF')
+                head.trimStart().startsWith("[") || head.trimStart().startsWith("{")
+            }
+        }.getOrDefault(false)
+    }
+
+    private suspend fun readOne(link: String): AddState {
         // The body wins over the address, so every http(s) link is fetched; add-on and CloudStream schemes are not
         val body = if (link.startsWith("http", ignoreCase = true)) fetch(link) else null
         val kind = SourceLinks.detect(link, body)
@@ -555,7 +609,7 @@ class SourcesViewModel(
         updateRepo { it.copy(busy = true, error = null) }
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val toInstall = addRepository(state, picked)
+                val toInstall = addRepository(state, picked) + addSiblings(state, picked.isEmpty())
                 add.value = AddState.Closed
                 if (toInstall.isNotEmpty()) install(toInstall)
                 refresh()
@@ -567,6 +621,22 @@ class SourcesViewModel(
                     else -> mediaErrorMessage(context, e)
                 }
                 updateRepo { it.copy(busy = false, error = message) }
+            }
+        }
+    }
+
+    /** Adds the repositories next to the main one, and returns their sources your languages tick (none: [onlyRepos]). */
+    private suspend fun addSiblings(state: AddState.Repo, onlyRepos: Boolean): List<AvailableSource> {
+        val languages = languages.value
+        return state.siblings.flatMap { sibling ->
+            try {
+                val ids = if (onlyRepos) emptySet() else SourceGrouping.group(sibling.picks, languages).ticked.toSet()
+                addRepository(sibling, sibling.picks.filter { it.id in ids })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.WARN, e) { "Could not add the sibling repository ${sibling.link}" }
+                emptyList()
             }
         }
     }
@@ -662,6 +732,8 @@ class SourcesViewModel(
 
     private companion object {
         val APK_LIB_VERSIONS = setOf(1.4, 1.6)
+        const val PROBE_TIMEOUT_SECONDS = 5L
+        const val PROBE_BYTES = 64
         const val MAX_BODY = 24 * 1024 * 1024
         val ACTIVE = setOf(InstallStep.QUEUED, InstallStep.WORKING)
     }

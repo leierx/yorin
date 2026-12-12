@@ -1,0 +1,36 @@
+{
+  "manga_repos_small" : {
+    "extras" : {
+      "appId" : "shiori-ios",
+      "formatVersion" : 1,
+      "mangaRepos" : [
+        {
+          "kind" : "yorin-js",
+          "name" : "Example JS",
+          "url" : "https:\/\/example.org\/yorin\/index.json"
+        },
+        {
+          "kind" : "aidoku",
+          "name" : "Example Aidoku",
+          "url" : "https:\/\/example.org\/aidoku\/index.min.json"
+        },
+        {
+          "kind" : "example-future",
+          "name" : "",
+          "url" : "https:\/\/example.org\/later\/index.json"
+        }
+      ]
+    },
+    "mangaOnlySha256" : "54d9c9c33430391bbc8b0c1ebd6be2cc43effd21a8e12a40bfbd2288eeb48340",
+    "mangaTitles" : [
+      "Synthetic Manga"
+    ],
+    "protobufSha256" : "088227a9f1d00c52781f73319bee40941de53ce81ee2e1a13ae392177d3d67bd",
+    "topLevelFields" : [
+      1,
+      2,
+      101,
+      7700
+    ]
+  }
+}

@@ -170,6 +170,8 @@ sealed class Preference {
 
         data class CustomPreference(
             override val title: String,
+            /** More names Settings search finds this by, each leading to it. */
+            val searchTitles: List<String> = emptyList(),
             val content: @Composable () -> Unit,
         ) : PreferenceItem<Unit, Unit>() {
             override val visible: Boolean = true

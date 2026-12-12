@@ -16,7 +16,8 @@ enum NovelBackupPreferences {
             novelSourceNames: Dictionary(
                 app.novels.installed.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }
             ),
-            queue: PersonalStore.shared.backupQueue()
+            queue: PersonalStore.shared.backupQueue(),
+            mangaRepos: MangaRepoBackup.current(defaults: defaults)
         )
     }
 

@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.data.backup.models.BackupAnimeSource
 import eu.kanade.tachiyomi.data.backup.models.BackupAnimeTracking
 import eu.kanade.tachiyomi.data.backup.models.BackupEpisode
 import eu.kanade.tachiyomi.data.backup.models.BackupExternalId
+import eu.kanade.tachiyomi.data.backup.models.BackupMangaRepo
 import eu.kanade.tachiyomi.data.backup.models.BackupMediaSetting
 import eu.kanade.tachiyomi.data.backup.models.BackupMediaSourceRepo
 import eu.kanade.tachiyomi.data.backup.models.BackupQueueEntry
@@ -76,7 +77,9 @@ class MediaBackupFormatTest {
             "mediaSourceRepos" to 4,
             "settings" to 5,
             "novelRepos" to 6,
+            "mangaRepos" to 7,
         )
+        BackupMangaRepo.serializer().descriptor.numbers() shouldBe mapOf("url" to 1, "name" to 2, "kind" to 3)
         BackupStremioAddon.serializer().descriptor.numbers() shouldBe mapOf(
             "transportUrl" to 1,
             "manifestJson" to 2,

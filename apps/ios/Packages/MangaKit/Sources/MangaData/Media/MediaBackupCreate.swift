@@ -18,6 +18,8 @@ public struct MediaBackupOptions: Sendable, Equatable {
     public var novelSourceNames: [Int64: String] = [:]
     /// The Binge queue for top-level 7704, in order (the app holds it, not the database).
     public var queue: [BackupQueueEntry] = []
+    /// The manga source repos for `ShioriExtras.mangaRepos` (the app keeps them in its preferences).
+    public var mangaRepos: [BackupMangaSourceRepo] = []
 
     public init(
         fullEpisodeLists: Bool = false,
@@ -26,7 +28,8 @@ public struct MediaBackupOptions: Sendable, Equatable {
         includeNovels: Bool = true,
         fullChapterLists: Bool = false,
         novelSourceNames: [Int64: String] = [:],
-        queue: [BackupQueueEntry] = []
+        queue: [BackupQueueEntry] = [],
+        mangaRepos: [BackupMangaSourceRepo] = []
     ) {
         self.fullEpisodeLists = fullEpisodeLists
         self.mediaSourceNames = mediaSourceNames
@@ -35,6 +38,7 @@ public struct MediaBackupOptions: Sendable, Equatable {
         self.fullChapterLists = fullChapterLists
         self.novelSourceNames = novelSourceNames
         self.queue = queue
+        self.mangaRepos = mangaRepos
     }
 }
 
@@ -141,7 +145,7 @@ extension AppDatabase {
         }
     }
 
-    /// Stremio add-ons, media repos and settings, or nil when there are none.
+    /// Stremio add-ons, media, novel and manga repos and settings, or nil when there are none.
     private static func backupExtras(options: MediaBackupOptions, db: Database) throws -> ShioriExtras? {
         let extras = try ShioriExtras(
             stremioAddons: StremioAddonRecord.order(StremioAddonRecord.CodingKeys.position).fetchAll(db).map {
@@ -157,7 +161,8 @@ extension AppDatabase {
                 BackupMediaSourceRepo(url: $0.url, name: $0.name, kind: $0.kind, signingKey: $0.signingKey)
             },
             settings: options.settings,
-            novelRepos: options.includeNovels ? novelRepos(db: db) : []
+            novelRepos: options.includeNovels ? novelRepos(db: db) : [],
+            mangaRepos: options.mangaRepos
         )
         return extras.isEmpty ? nil : extras
     }

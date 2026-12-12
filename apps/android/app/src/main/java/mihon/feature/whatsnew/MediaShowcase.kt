@@ -74,6 +74,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import mihon.feature.media.ui.MediaMode
+import mihon.feature.media.ui.MediaModes
 import mihon.feature.media.ui.icon
 import mihon.feature.media.ui.label
 import mihon.feature.media.ui.tint
@@ -219,6 +220,8 @@ internal fun Stage(colors: List<Color>, content: @Composable BoxScope.() -> Unit
 private fun IntroPage() {
     val prefs = LocalContext.current.appGraph.mediaPreferences
     val enabled by prefs.enabled.collectAsState()
+    val hidden by prefs.hiddenModes.collectAsState()
+    val novelsOn by prefs.novelsEnabled.collectAsState()
     val transition = rememberInfiniteTransition(label = "intro")
     val float by transition.animateFloat(
         -1f,
@@ -250,7 +253,8 @@ private fun IntroPage() {
                 title = stringResource(MR.strings.pref_media_enabled),
                 subtitle = stringResource(MR.strings.pref_media_enabled_summary),
                 checked = enabled,
-                onCheckedChange = prefs.enabled::set,
+                enabled = !enabled || MediaModes.canTurnOffMedia(MediaModes.Flags(hidden, enabled, novelsOn)),
+                onCheckedChange = { on -> prefs.apply(MediaModes.setMediaOn(prefs.flags(), on)) },
                 icon = MediaMode.ANIME.icon,
                 iconColor = IosColors.Pink,
             )

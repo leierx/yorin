@@ -100,7 +100,7 @@ pub async fn repo_add(state: St<'_>, url: String) -> Result<Repo, AppError> {
         format!("{}/index.json", url.trim_end_matches('/'))
     };
     let entries = state.fetch_index(&url).await?;
-    let row = db::add_repo(&state.conn(), &url, &repo_name(&url))?;
+    let row = db::add_repo(&state.conn(), &url, &repo_name(&url), state.repo_kind(&url))?;
     Ok(Repo {
         url: row.url,
         name: row.name,
@@ -1434,6 +1434,19 @@ pub async fn backup_restore<R: Runtime>(
     .await
     .map_err(|e| AppError::Backup(e.to_string()))??;
     changed(&app);
+    if summary.manga_repos_added > 0 {
+        // Restored repos have no index yet; read them now so the lists aren't empty until a manual refresh.
+        let manga = state.inner().clone();
+        tauri::async_runtime::spawn(async move {
+            let repos = db::repos(&manga.conn()).unwrap_or_default();
+            let due: Vec<&str> = repos
+                .iter()
+                .map(|r| r.url.as_str())
+                .filter(|url| manga.needs_index(url, false))
+                .collect();
+            futures_util::future::join_all(due.into_iter().map(|url| manga.fetch_index(url))).await;
+        });
+    }
     if options.settings {
         // A desktop backup's own settings (`desktop.*`); a phone's media settings are not ours to apply.
         let ours = crate::desktop_settings::from_backup(&app, &summary.settings);
@@ -1463,6 +1476,7 @@ pub async fn backup_export<R: Runtime>(
 ) -> Result<(), AppError> {
     let db = state.db.clone();
     let names: Vec<(i64, String)> = state.source_names();
+    let manga_repo_kinds = state.repo_kinds();
     // The desktop settings that travel, as `desktop.*` (the phones ignore them).
     let settings = crate::desktop_settings::backup_settings(&app);
     let bytes = tauri::async_runtime::spawn_blocking(move || -> Result<Vec<u8>, AppError> {
@@ -1480,6 +1494,7 @@ pub async fn backup_export<R: Runtime>(
         let ctx = yorin_backup::ExportContext {
             source_names: names,
             settings,
+            manga_repo_kinds,
             ..Default::default()
         };
         Ok(yorin_backup::export_with(&conn, &opts, &ctx)?)

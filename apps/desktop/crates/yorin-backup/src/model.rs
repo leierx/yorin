@@ -918,6 +918,8 @@ pub struct ShioriExtras {
     pub settings: Vec<BackupSetting>,
     /// LNReader plugin repos (field 6). Never in `media_source_repos`: older builds would install them as media repos.
     pub novel_repos: Vec<BackupNovelRepo>,
+    /// Manga source repos (field 7): Yorin JS repos and Aidoku source lists, never APK repos.
+    pub manga_repos: Vec<BackupMangaRepo>,
 }
 
 impl ShioriExtras {
@@ -929,6 +931,7 @@ impl ShioriExtras {
             media_source_repos: Vec::new(),
             settings: Vec::new(),
             novel_repos: Vec::new(),
+            manga_repos: Vec::new(),
         }
     }
 
@@ -937,6 +940,7 @@ impl ShioriExtras {
             && self.media_source_repos.is_empty()
             && self.settings.is_empty()
             && self.novel_repos.is_empty()
+            && self.manga_repos.is_empty()
     }
 
     pub(crate) fn decode(data: &[u8]) -> Result<Self, Error> {
@@ -950,6 +954,7 @@ impl ShioriExtras {
                 4 => x.media_source_repos.push(BackupMediaSourceRepo::decode(v.data())?),
                 5 => x.settings.push(BackupSetting::decode(v.data())?),
                 6 => x.novel_repos.push(BackupNovelRepo::decode(v.data())?),
+                7 => x.manga_repos.push(BackupMangaRepo::decode(v.data())?),
                 _ => {}
             }
             Ok(())
@@ -973,6 +978,50 @@ impl ShioriExtras {
         for repo in &self.novel_repos {
             w.bytes(6, &repo.encode());
         }
+        for repo in &self.manga_repos {
+            w.bytes(7, &repo.encode());
+        }
+        w.data
+    }
+}
+
+/// `ShioriExtras.mangaRepos`: a manga source repo that isn't an APK repo. `kind` is its setup format, `yorin-js` (a
+/// Yorin JS `index.json`) or `aidoku` (an Aidoku source list). All three fields are always written.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct BackupMangaRepo {
+    pub url: String,
+    pub name: String,
+    pub kind: String,
+}
+
+impl BackupMangaRepo {
+    pub fn new(url: impl Into<String>, name: impl Into<String>, kind: impl Into<String>) -> Self {
+        BackupMangaRepo {
+            url: url.into(),
+            name: name.into(),
+            kind: kind.into(),
+        }
+    }
+
+    pub(crate) fn decode(data: &[u8]) -> Result<Self, Error> {
+        let mut r = BackupMangaRepo::default();
+        fields(data, |field, v| {
+            match field {
+                1 => r.url = v.string(),
+                2 => r.name = v.string(),
+                3 => r.kind = v.string(),
+                _ => {}
+            }
+            Ok(())
+        })?;
+        Ok(r)
+    }
+
+    pub(crate) fn encode(&self) -> Vec<u8> {
+        let mut w = Writer::new();
+        w.string(1, &self.url, true);
+        w.string(2, &self.name, true);
+        w.string(3, &self.kind, true);
         w.data
     }
 }

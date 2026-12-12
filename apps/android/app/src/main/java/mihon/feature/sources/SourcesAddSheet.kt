@@ -217,6 +217,12 @@ private fun RepoBody(vm: SourcesViewModel, state: AddState.Repo, languages: List
         style = MaterialTheme.typography.bodySmall,
     )
     if (state.alreadyAdded) Text(stringResource(MR.strings.src_repo_added), color = IosColors.Orange)
+    state.siblings.forEach { sibling ->
+        Text(
+            stringResource(siblingLabel(sibling.flavor), sibling.picks.size),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
 
     val open = grouped.sections.filter { it.open }
     val folded = grouped.sections.count { !it.open }
@@ -294,4 +300,11 @@ private fun repoKindLabel(flavor: RepoFlavor) = when (flavor) {
     RepoFlavor.JS -> MR.strings.src_kind_js_repo
     RepoFlavor.MEDIA -> MR.strings.src_kind_media_repo
     RepoFlavor.NOVEL -> MR.strings.src_kind_novel_repo
+}
+
+private fun siblingLabel(flavor: RepoFlavor) = when (flavor) {
+    RepoFlavor.APK -> MR.strings.src_repo_also_apk
+    RepoFlavor.JS -> MR.strings.src_repo_also_js
+    RepoFlavor.MEDIA -> MR.strings.src_repo_also_media
+    RepoFlavor.NOVEL -> MR.strings.src_repo_also_novel
 }

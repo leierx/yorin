@@ -84,6 +84,9 @@ struct RootView: View {
                     MediaTabSwitch.shared.requestedRoute = nil
                 }
             }
+        #if DEBUG
+            .task { await SourcesDebugSample.openRequested() }
+        #endif
             .task(id: modes.featureEnabled) {
                 // Media sources load only once the feature is on.
                 if modes.featureEnabled {
@@ -194,7 +197,7 @@ struct TabContent: View {
         case .recents: RecentsView().navigationTitle(tab.title)
         case .browse: BrowseScreen(mode: .manga)
         case .search:
-            if modes.featureEnabled {
+            if modes.chipEnabled {
                 // Scope capsules (All · Manga · Anime · Movies & TV) while media is on.
                 ScopedSearchView(mode: .manga)
             } else {

@@ -67,6 +67,16 @@ struct FeatureSwitchRow: View {
             // The same label as every other Settings row, so the icon sits in line with theirs.
             SettingsLabel(feature.title, systemImage: feature.systemImage, color: feature.color)
         }
+        .disabled(isLastMode)
+    }
+
+    /// The last mode that is on stays on.
+    private var isLastMode: Bool {
+        switch feature {
+        case .media: modes.modeFlags.isMediaOn && modes.modeFlags.settingMedia(on: false) == nil
+        case .novels: modes.modeFlags.isOn(.novels) && !modes.modeFlags.canTurnOff(.novels)
+        default: false
+        }
     }
 
     private var binding: Binding<Bool> {
@@ -76,8 +86,8 @@ struct FeatureSwitchRow: View {
         case .dailyGoal: $habits.goalEnabled
         case .readerNote: $habits.readerToast
         case .englishTitles: $titles.englishOn
-        case .media: $modes.featureEnabled
-        case .novels: $modes.novelsEnabled
+        case .media: Binding { modes.modeFlags.isMediaOn } set: { modes.setMediaOn($0) }
+        case .novels: Binding { modes.modeFlags.isOn(.novels) } set: { modes.setOn(.novels, $0) }
         }
     }
 }

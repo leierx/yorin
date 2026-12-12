@@ -83,41 +83,82 @@ enum MediaModeSwitch {
     }
 }
 
-/// "Manage modes…": the feature switch and which modes the chip offers.
+/// Settings › Modes: one switch per mode. Off hides a mode everywhere; what was added stays. One mode stays on.
 struct ManageModesView: View {
+    /// In Settings, the per-mode settings follow; in the chip's sheet there is no Settings stack to open them in.
+    var showsSettings = false
     @Bindable private var store = MediaModeStore.shared
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        let flags = store.modeFlags
         List {
             Section {
-                FeatureSwitchRow(feature: .media)
-                FeatureSwitchRow(feature: .novels)
+                ForEach(MediaMode.allCases) { mode in
+                    Toggle(isOn: Binding {
+                        flags.isOn(mode)
+                    } set: { on in
+                        if store.setOn(mode, on) {
+                            Haptics.play(.selection)
+                        }
+                    }) {
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(mode.title)
+                                Text(flags.isOn(mode) ? (store.countLabel(mode) ?? "On") : "Off")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            SettingsIcon(systemImage: mode.systemImage, color: mode.tint)
+                        }
+                    }
+                    .disabled(!flags.canTurnOff(mode))
+                    .accessibilityIdentifier("modes.\(mode.rawValue)")
+                }
             } footer: {
-                Text("Off: \(Brand.name) leaves out that section. What you added stays in the library.")
+                Text(
+                    "Off hides a mode everywhere: the mode switch, Library, Recents, Browse and Search. "
+                        + "What you added stays, and comes back when you turn it on. One mode always stays on."
+                )
             }
             .themedRows()
-            if store.chipEnabled {
-                Section("Show in the chip") {
-                    ForEach(MediaMode.allCases.filter { store.isAvailable($0) }) { mode in
-                        Toggle(isOn: Binding {
-                            !store.hiddenModes.contains(mode)
-                        } set: { shown in
-                            store.setHidden(mode, !shown)
-                        }) {
-                            Label {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(mode.title)
-                                    if let count = store.countLabel(mode) {
-                                        Text(count).font(.caption).foregroundStyle(.secondary)
-                                    }
-                                }
-                            } icon: {
-                                SettingsIcon(systemImage: mode.systemImage, color: mode.tint)
-                            }
+            if showsSettings {
+                Section {
+                    if flags.isOn(.manga) {
+                        NavigationLink(value: SettingsView.Section.reader) {
+                            SettingsLabel(
+                                "Manga",
+                                subtitle: "Reader, downloads, sources",
+                                systemImage: MediaMode.manga.systemImage,
+                                color: MediaMode.manga.tint
+                            )
                         }
-                        .disabled(mode == .manga)
                     }
+                    if flags.isOn(.anime) || flags.isOn(.moviesTV) {
+                        NavigationLink(value: SettingsView.Page.watching) {
+                            SettingsLabel(
+                                "Anime, Movies & TV",
+                                subtitle: "Player, subtitles, sources, servers",
+                                systemImage: "play.rectangle.fill",
+                                color: .pink
+                            )
+                        }
+                        .accessibilityIdentifier("settings.watching.row")
+                    }
+                    if flags.isOn(.novels) {
+                        NavigationLink(value: SettingsView.Page.bookSources) {
+                            SettingsLabel(
+                                "Books",
+                                subtitle: "Book sources, OPDS",
+                                systemImage: MediaMode.novels.systemImage,
+                                color: MediaMode.novels.tint
+                            )
+                        }
+                    }
+                } header: {
+                    Text("Settings")
+                } footer: {
+                    Text("Each section shows while its mode is on.")
                 }
                 .themedRows()
             }
@@ -127,8 +168,10 @@ struct ManageModesView: View {
         .navigationTitle("Modes")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Done") { dismiss() }
+            if !showsSettings {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
             }
         }
     }

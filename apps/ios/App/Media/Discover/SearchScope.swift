@@ -29,9 +29,20 @@ enum SearchScope: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// The capsules offered: Novels only while the Novels feature is on.
-    static func available(novels: Bool) -> [SearchScope] {
-        allCases.filter { novels || $0 != .novels }
+    /// The capsules offered: All, and one per mode that is on.
+    static func available(modes: [MediaMode]) -> [SearchScope] {
+        allCases.filter { scope in
+            scope == .all || modes.contains { SearchScope.default(for: $0) == scope }
+        }
+    }
+
+    /// The result rows of the modes that are off, left out of every scope.
+    static func hiddenSections(modes: [MediaMode]) -> Set<UnifiedSearch.Section> {
+        var hidden: Set<UnifiedSearch.Section> = []
+        for mode in MediaMode.allCases where !modes.contains(mode) {
+            hidden.formUnion(SearchScope.default(for: mode).sections.subtracting([.library]))
+        }
+        return hidden
     }
 
     var includesManga: Bool {
@@ -131,8 +142,8 @@ struct SearchScopeChips: View {
     var body: some View {
         if !state.locked {
             CapsuleTabs(
-                items: SearchScope.available(novels: MediaModeStore.shared.novelsEnabled)
-                .map { CapsuleTabs.Item(id: $0, title: $0.title) },
+                items: SearchScope.available(modes: MediaModeStore.shared.visibleModes)
+                    .map { CapsuleTabs.Item(id: $0, title: $0.title) },
                 selection: $state.scope
             )
             .accessibilityIdentifier("search.scopes")

@@ -9,6 +9,7 @@ import dev.zacsweers.metro.AssistedInject
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.backup.BackupFileValidator
 import eu.kanade.tachiyomi.data.backup.BackupWriter
+import eu.kanade.tachiyomi.data.backup.MangaRepoBackup
 import eu.kanade.tachiyomi.data.backup.create.creators.AnimeBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.creators.CategoriesBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.creators.ExtensionStoresBackupCreator
@@ -21,13 +22,17 @@ import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupExtensionStore
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
+import eu.kanade.tachiyomi.data.backup.models.BackupMangaRepo
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.BackupSource
 import eu.kanade.tachiyomi.data.backup.models.BackupSourcePreferences
+import eu.kanade.tachiyomi.data.backup.models.MediaBackupFields
+import eu.kanade.tachiyomi.data.backup.models.ShioriExtras
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.serialization.protobuf.ProtoBuf
 import logcat.LogPriority
+import mihon.feature.jssources.JsExtensionManager
 import okio.buffer
 import okio.gzip
 import okio.sink
@@ -61,6 +66,7 @@ class BackupCreator(
     private val animeBackupCreator: AnimeBackupCreator,
     private val novelBackupCreator: NovelBackupCreator,
     private val queueBackupCreator: QueueBackupCreator,
+    private val jsExtensionManager: JsExtensionManager,
 ) {
     @AssistedFactory
     fun interface Factory {
@@ -132,6 +138,7 @@ class BackupCreator(
                         ).apply {
                             if (options.media) animeBackupCreator.fillMetadata(this, animeSourceIds, options)
                             novelBackupCreator.fillMetadata(this, novelSourceIds, options)
+                            addMangaRepos(this, options)
                         },
                     )
                     if (writer.isEmpty) {
@@ -181,6 +188,20 @@ class BackupCreator(
         if (!options.extensionStores) return emptyList()
 
         return extensionStoresBackupCreator()
+    }
+
+    /** Yorin JS repos in `ShioriExtras.mangaRepos`, with the extension repos (Mihon's are in 106). */
+    private fun addMangaRepos(metadata: Backup, options: BackupOptions) {
+        if (!options.extensionStores) return
+        val repos = jsExtensionManager.repositories.value.map {
+            BackupMangaRepo(url = it, kind = MangaRepoBackup.YORIN_JS)
+        }
+        if (repos.isEmpty()) return
+        val extras = metadata.shioriExtras ?: ShioriExtras(
+            formatVersion = MediaBackupFields.EXTRAS_CURRENT_FORMAT_VERSION,
+            appId = AnimeBackupCreator.APP_ID,
+        )
+        metadata.shioriExtras = extras.copy(mangaRepos = repos)
     }
 
     private suspend fun backupSourcePreferences(options: BackupOptions): List<BackupSourcePreferences> {

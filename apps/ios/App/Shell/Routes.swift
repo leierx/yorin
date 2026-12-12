@@ -151,18 +151,19 @@ private struct RouteDestination: View {
         case .accountSettings: AccountSettingsView()
         case .accountFriends: AccountFriendsView()
         case .about: AboutView()
-        // Every old Sources entry point opens the one Sources page, filtered to its kind.
-        case .mangaSources: SourcesPage(tab: .manga)
-        case let .mangaSourcesSearch(query): SourcesPage(tab: .manga, query: query)
-        case .mediaSourcesHub: SourcesPage(tab: MediaModeStore.shared.mode == .anime ? .anime : .moviesTV)
-        case let .mediaSourcesSection(segment): SourcesPage(tab: segment == .sources ? .anime : .moviesTV)
+        // Managing sources is Settings › Sources; the old entry points open it on their kind. Browsing a mode's
+        // sources is Browse itself.
+        case .mangaSources: SettingsSourcesPage(jump: .manga)
+        case let .mangaSourcesSearch(query): SettingsSourcesPage(jump: .manga, query: query)
+        case .mediaSourcesHub: SettingsSourcesPage(jump: MediaModeStore.shared.mode == .anime ? .anime : .moviesTV)
+        case let .mediaSourcesSection(segment): SettingsSourcesPage(jump: segment == .sources ? .anime : .moviesTV)
         case let .suwayomiServer(id): SuwayomiServerView(serverID: id)
-        case let .manageSources(mode): SourcesPage(tab: ExtensionsTab(mode: mode))
+        case let .manageSources(mode): SettingsSourcesPage(jump: ExtensionsTab(mode: mode))
         case let .novel(id): NovelDetailView(novelID: id)
         case let .novelSource(id): NovelSourceBrowseView(sourceID: id)
         case let .novelReader(novelID, chapterID): NovelReaderView(novelID: novelID, chapterID: chapterID)
-        case .novelSources: SourcesPage(tab: .novels)
-        case let .extensions(tab): SourcesPage(tab: tab)
+        case .novelSources: SettingsSourcesPage(jump: .novels)
+        case let .extensions(tab): SettingsSourcesPage(jump: tab)
         case let .bookServer(sourceID): BookServerPage(sourceID: sourceID)
         case .gutenberg: BookCatalogView(context: .gutenberg, title: "Project Gutenberg", isRoot: true)
         }

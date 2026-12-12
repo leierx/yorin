@@ -25,6 +25,9 @@ public struct RestoreResult: Equatable, Sendable {
     public var novelSources: [Int64: String] = [:]
     /// The backup's Binge queue (7704), for the app to merge into its own (`BackupQueueEntry.merged`).
     public var queue: [BackupQueueEntry] = []
+    /// The backup's manga source repos (`ShioriExtras` 7), for the app to merge into its lists
+    /// (`BackupMangaSourceRepo.toRestore`).
+    public var mangaRepos: [BackupMangaSourceRepo] = []
 }
 
 public enum BackupError: Error, Equatable, LocalizedError {
@@ -121,6 +124,7 @@ public extension AppDatabase {
                 }
             }
             result.queue = backup.queue
+            result.mangaRepos = backup.extras?.mangaRepos ?? []
             try Self.restoreMedia(backup, now: now, db: db, result: &result)
             if includeNovels {
                 try Self.restoreNovels(backup, now: now, db: db, result: &result)

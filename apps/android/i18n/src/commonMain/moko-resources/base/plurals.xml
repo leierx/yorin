@@ -362,4 +362,20 @@
         <item quantity="one">Install %1$d</item>
         <item quantity="other">Install %1$d</item>
     </plurals>
+    <plurals name="bs_updates_count">
+        <item quantity="one">%1$d update</item>
+        <item quantity="other">%1$d updates</item>
+    </plurals>
+    <plurals name="ms_sources_installed">
+        <item quantity="one">%1$d source installed</item>
+        <item quantity="other">%1$d sources installed</item>
+    </plurals>
+    <plurals name="repo_update_n">
+        <item quantity="one">Update %1$d</item>
+        <item quantity="other">Update %1$d</item>
+    </plurals>
+    <plurals name="ms_addons_count">
+        <item quantity="one">%1$d add-on</item>
+        <item quantity="other">%1$d add-ons</item>
+    </plurals>
 </resources>

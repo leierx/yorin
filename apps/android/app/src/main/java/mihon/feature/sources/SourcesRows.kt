@@ -189,6 +189,8 @@ fun AvailableSourceRow(
     checked: Boolean? = null,
     onClick: (() -> Unit)? = null,
     onGet: (() -> Unit)? = null,
+    /** An installed source with a newer version: the button reads Update instead of Install. */
+    updateLabel: Boolean = false,
 ) {
     Row(
         Modifier
@@ -216,6 +218,8 @@ fun AvailableSourceRow(
             )
         }
         when {
+            source.installed && updateLabel && onGet != null ->
+                TextButton(onClick = onGet) { Text(stringResource(MR.strings.src_sheet_update)) }
             source.installed -> Text(
                 stringResource(MR.strings.src_done),
                 style = MaterialTheme.typography.bodySmall,
@@ -230,7 +234,7 @@ fun AvailableSourceRow(
             step == InstallStep.FAILED -> TextButton(onClick = { onGet?.invoke() }) {
                 Text(stringResource(MR.strings.action_retry), color = IosColors.Red)
             }
-            onGet != null -> TextButton(onClick = onGet) { Text(stringResource(MR.strings.src_get)) }
+            onGet != null -> TextButton(onClick = onGet) { Text(stringResource(MR.strings.ext_install)) }
         }
     }
 }

@@ -1,0 +1,91 @@
+{
+  "about": "Restoring ShioriExtras.mangaRepos (field 7) into the manga repo lists a device already has. Each app runs every case with its own merge function, passing `runs` as the kinds it can run (iOS and desktop: yorin-js and aidoku; Android: yorin-js). `local` is what the device has, by kind; `added` is what the merge adds, in backup order, with the backup's url text as written, trimmed of surrounding whitespace; `result` is every list afterwards. Repos match by URL normalised as setup-keys.json (sync README, 'URL normalisation'), across all manga kinds: one address is one repo. Nothing is removed. See docs/media-backup-format.md, 'ShioriExtras'.",
+  "cases": [
+    {
+      "name": "adds the kinds it runs and skips the rest",
+      "runs": ["yorin-js", "aidoku"],
+      "local": [],
+      "backup": [
+        {"url": "https://example.org/yorin/index.json", "name": "Example JS", "kind": "yorin-js"},
+        {"url": "https://example.org/aidoku/index.min.json", "name": "Example Aidoku", "kind": "aidoku"},
+        {"url": "https://example.org/later/index.json", "name": "Later", "kind": "example-future"}
+      ],
+      "added": [
+        {"url": "https://example.org/yorin/index.json", "kind": "yorin-js"},
+        {"url": "https://example.org/aidoku/index.min.json", "kind": "aidoku"}
+      ],
+      "result": [
+        {"url": "https://example.org/yorin/index.json", "kind": "yorin-js"},
+        {"url": "https://example.org/aidoku/index.min.json", "kind": "aidoku"}
+      ]
+    },
+    {
+      "name": "a device that runs only yorin-js skips Aidoku lists",
+      "runs": ["yorin-js"],
+      "local": [],
+      "backup": [
+        {"url": "https://example.org/yorin/index.json", "name": "Example JS", "kind": "yorin-js"},
+        {"url": "https://example.org/aidoku/index.min.json", "name": "Example Aidoku", "kind": "aidoku"}
+      ],
+      "added": [
+        {"url": "https://example.org/yorin/index.json", "kind": "yorin-js"}
+      ],
+      "result": [
+        {"url": "https://example.org/yorin/index.json", "kind": "yorin-js"}
+      ]
+    },
+    {
+      "name": "the same address written two ways is one repo",
+      "runs": ["yorin-js", "aidoku"],
+      "local": [
+        {"url": "HTTPS://Example.ORG:443/yorin/index.json", "kind": "yorin-js"}
+      ],
+      "backup": [
+        {"url": "https://example.org/yorin/index.json", "name": "Example JS", "kind": "yorin-js"},
+        {"url": " https://example.org/aidoku/index.min.json#top", "name": "Example Aidoku", "kind": "aidoku"},
+        {"url": "https://EXAMPLE.org/aidoku/index.min.json", "name": "Example Aidoku again", "kind": "aidoku"}
+      ],
+      "added": [
+        {"url": "https://example.org/aidoku/index.min.json#top", "kind": "aidoku"}
+      ],
+      "result": [
+        {"url": "HTTPS://Example.ORG:443/yorin/index.json", "kind": "yorin-js"},
+        {"url": "https://example.org/aidoku/index.min.json#top", "kind": "aidoku"}
+      ]
+    },
+    {
+      "name": "an address already there under another kind is not added again",
+      "runs": ["yorin-js", "aidoku"],
+      "local": [
+        {"url": "https://example.org/aidoku/index.min.json", "kind": "aidoku"}
+      ],
+      "backup": [
+        {"url": "https://example.org/aidoku/index.min.json", "name": "Example", "kind": "yorin-js"}
+      ],
+      "added": [],
+      "result": [
+        {"url": "https://example.org/aidoku/index.min.json", "kind": "aidoku"}
+      ]
+    },
+    {
+      "name": "never removes and skips empty urls",
+      "runs": ["yorin-js", "aidoku"],
+      "local": [
+        {"url": "https://example.org/mine/index.json", "kind": "yorin-js"},
+        {"url": "https://example.org/mine/aidoku.json", "kind": "aidoku"}
+      ],
+      "backup": [
+        {"url": "", "name": "Empty", "kind": "yorin-js"},
+        {"url": "https://example.org/yorin/index.json", "name": "", "kind": "yorin-js"}
+      ],
+      "added": [
+        {"url": "https://example.org/yorin/index.json", "kind": "yorin-js"}
+      ],
+      "result": [
+        {"url": "https://example.org/mine/index.json", "kind": "yorin-js"},
+        {"url": "https://example.org/mine/aidoku.json", "kind": "aidoku"},
+        {"url": "https://example.org/yorin/index.json", "kind": "yorin-js"}
+      ]
+    }
+  ]
+}

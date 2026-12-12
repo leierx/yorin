@@ -6,8 +6,8 @@ import MangaCore
 import MangaData
 import MediaRuntime
 import NovelRuntime
-import SourceRuntime
 import Observation
+import SourceRuntime
 
 /// What the Sources page lists: everything installed or set up (one flat list with a kind tab each), what the
 /// repos offer, and the repos. Built from the stores that already hold them (manga lists, media and novel
@@ -15,6 +15,9 @@ import Observation
 @MainActor
 @Observable
 final class SourcesPageModel {
+    /// Browse and Settings › Sources share one, so the second screen opens with what the first loaded.
+    static let shared = SourcesPageModel()
+
     /// An installed manga package (JavaScript or Aidoku), read when the page loads.
     private struct MangaPackage {
         let entryID: String
@@ -364,6 +367,7 @@ final class SourcesPageModel {
 
     private func addonItems(app: AppModel) -> [SourceListItem] {
         let hub = app.media.stremio
+        let animeKeys = Set(hub.animeAddons.map(\.key))
         var items: [SourceListItem] = hub.addons.map { addon in
             let status = hub.health(addon)
             let facts = SourceHealthWords.Facts(
@@ -376,10 +380,10 @@ final class SourcesPageModel {
                 id: "addon:\(addon.key)",
                 target: .addon(key: addon.key),
                 name: addon.name,
-                detail: "Movies & TV · \(addon.servesLine)",
-                badge: "ADD-ON",
+                detail: addon.servesLine,
+                badge: "STREMIO",
                 iconURL: addon.manifest.logo.flatMap(URL.init(string:)),
-                tabs: [.anime, .moviesTV],
+                tabs: SourcesLogic.addonTabs(servesAnime: animeKeys.contains(addon.key)),
                 health: SourceHealthWords.line(facts)
             )
         }
@@ -391,7 +395,7 @@ final class SourcesPageModel {
                 target: .pluginRepo(url: repo.url),
                 name: manifest?.name ?? AppModel.repositoryLabel(URL(string: repo.url) ?? URL(fileURLWithPath: "/")),
                 detail: "\(count) provider\(count == 1 ? "" : "s")",
-                badge: "PLUGINS",
+                badge: manifest?.format == "skystream" ? "SKYSTREAM" : "NUVIO",
                 iconURL: nil,
                 tabs: [.anime, .moviesTV],
                 health: .none,

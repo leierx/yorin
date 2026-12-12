@@ -126,6 +126,24 @@ class JsExtensionManager(
         refresh()
     }
 
+    /**
+     * Adds repositories from a backup without checking them first (a restore may run offline), then reads their
+     * indexes in the background. [urls] are already merged: none is here yet.
+     */
+    fun restoreRepositories(urls: List<String>) {
+        if (urls.isEmpty()) return
+        saveRepositories(repoList.value + urls)
+        scope.launch(Dispatchers.IO) {
+            try {
+                refresh()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.WARN, e) { "Couldn't read a restored JS repository" }
+            }
+        }
+    }
+
     /** Forgets a repository; extensions installed from it stay installed. */
     suspend fun removeRepository(url: String) = withContext(Dispatchers.IO) {
         saveRepositories(repoList.value - url)

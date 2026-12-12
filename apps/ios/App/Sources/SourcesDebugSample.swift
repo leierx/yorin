@@ -9,6 +9,33 @@
     /// <all|manga|anime|moviesTV|novels|books>` picks the kind chip. Open the page with `-uitest-novels
     /// -uitest-novels-route extensions`.
     enum SourcesDebugSample {
+        /// `-uitest-sources-open settings|repo`: opens Settings › Sources (`settings`) or its first repository page
+        /// (`repo`), on the sample data of `-uitest-sources home`. Needs no other flag.
+        static var open: String? {
+            let arguments = ProcessInfo.processInfo.arguments
+            guard let index = arguments.firstIndex(of: "-uitest-sources-open"),
+                  index + 1 < arguments.count else { return nil }
+            return arguments[index + 1]
+        }
+
+        /// Runs once from the root view: switches to Settings and pushes Settings › Sources.
+        @MainActor
+        static func openRequested() async {
+            // `-uitest-sources-mode manga|anime|moviesTV|novels` switches mode and opens Browse.
+            let arguments = ProcessInfo.processInfo.arguments
+            if let index = arguments.firstIndex(of: "-uitest-sources-mode"), index + 1 < arguments.count,
+               let mode = MediaMode(rawValue: arguments[index + 1]) {
+                try? await Task.sleep(for: .milliseconds(1500))
+                _ = MediaModeStore.shared.select(mode)
+                MediaTabSwitch.request(.browse)
+            }
+            guard open != nil else { return }
+            try? await Task.sleep(for: .milliseconds(1500))
+            MediaTabSwitch.request(.settings)
+            try? await Task.sleep(for: .milliseconds(600))
+            MediaTabSwitch.shared.requestedRoute = .manageSources(.manga)
+        }
+
         static var scene: String? {
             let arguments = ProcessInfo.processInfo.arguments
             guard let index = arguments.firstIndex(of: "-uitest-sources"),

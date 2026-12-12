@@ -19,6 +19,19 @@ data class ShioriExtras(
     @ProtoNumber(F.EXTRAS_MEDIA_SOURCE_REPOS) val mediaSourceRepos: List<BackupMediaSourceRepo> = emptyList(),
     @ProtoNumber(F.EXTRAS_SETTINGS) val settings: List<BackupMediaSetting> = emptyList(),
     @ProtoNumber(F.EXTRAS_NOVEL_REPOS) val novelRepos: List<BackupNovelRepo> = emptyList(),
+    @ProtoNumber(F.EXTRAS_MANGA_REPOS) val mangaRepos: List<BackupMangaRepo> = emptyList(),
+)
+
+/**
+ * A manga source repo that isn't an APK repo: [kind] is its setup format, `yorin-js` (a Yorin JS `index.json`) or
+ * `aidoku` (an Aidoku source list). All three fields are always written.
+ */
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class BackupMangaRepo(
+    @EncodeDefault @ProtoNumber(F.MANGA_REPO_URL) val url: String = "",
+    @EncodeDefault @ProtoNumber(F.MANGA_REPO_NAME) val name: String = "",
+    @EncodeDefault @ProtoNumber(F.MANGA_REPO_KIND) val kind: String = "",
 )
 
 /** An LNReader plugin repository. */

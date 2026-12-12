@@ -1,7 +1,6 @@
 package mihon.feature.sources
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,9 +10,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,7 +27,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -35,18 +40,35 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.util.system.LocaleHelper
+import mihon.feature.managesources.ManageSourcesViewModel
+import mihon.feature.managesources.ManagedRef
+import mihon.feature.media.ui.extensions.MediaSourceGroups
+import mihon.feature.media.ui.label
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.IosSearchField
+import tachiyomi.presentation.core.components.SegmentedPicker
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.GroupedSectionFooter
-import tachiyomi.presentation.core.theme.card
+import tachiyomi.presentation.core.theme.GroupedSectionHeader
 import tachiyomi.presentation.core.theme.groupedRow
 
+/** The key of the installed row an [AvailableSource] stands for, to match it with [SourceUpdate]s. */
+private fun AvailableSource.rowKey(): String? = when (val origin = origin) {
+    is SourceOrigin.Apk -> ManagedRef.MangaExtension(origin.extension.pkgName).key
+    is SourceOrigin.Js -> ManagedRef.JsExtension(origin.info.pkg).key
+    is SourceOrigin.Media -> ManagedRef.MediaSource(origin.entry.sourceId).key
+    is SourceOrigin.Novel -> ManagedRef.NovelPlugin(origin.entry.pluginId).key
+    null -> null
+}
+
+@Composable
+private fun kindName(kind: SourceKind): String = kind.mode?.label() ?: stringResource(MR.strings.all)
+
 /**
- * A repo of any size, on its own page: a search, sort chips, languages (yours open, the rest folded), and Install N.
- * Rows come in lazily, with stable keys, so 400 sources or 4000 open at once.
+ * A repository's page: its logo, link and kinds, Install all and Update, a kind filter, then what is Installed and
+ * Not installed in your languages (`docs/design/browse-sources`). Rows come in lazily, so 4000 sources open at once.
  */
 class BigRepoScreen(private val repoUrl: String?, private val kind: SourceKind) : Screen() {
 
@@ -55,150 +77,164 @@ class BigRepoScreen(private val repoUrl: String?, private val kind: SourceKind) 
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
         val vm = metroViewModel<SourcesViewModel>()
+        val manage = metroViewModel<ManageSourcesViewModel>()
         val data by vm.state.collectAsStateWithLifecycle()
+        val managed by manage.state.collectAsStateWithLifecycle()
         val languages by vm.languages.collectAsStateWithLifecycle()
         val installs by vm.installs.collectAsStateWithLifecycle()
 
         if (BuildConfig.DEBUG && repoUrl == DEBUG_REPO) LaunchedEffect(Unit) { vm.seedForDebug(debugRepo()) }
 
         var query by rememberSaveable { mutableStateOf("") }
-        var order by rememberSaveable { mutableStateOf(SourceOrder.POPULAR) }
-        var onlyNew by rememberSaveable { mutableStateOf(false) }
-        var picked by remember { mutableStateOf(emptySet<String>()) }
-        var openedFolded by rememberSaveable { mutableStateOf(emptySet<String>()) }
-        var showAllIn by rememberSaveable { mutableStateOf(emptySet<String>()) }
+        var removing by remember { mutableStateOf(false) }
 
-        val inRepo = remember(data.available, repoUrl, kind) {
+        val inRepo = remember(data.available, repoUrl) {
             data.available.filter {
-                (repoUrl == null || it.repoUrl == repoUrl) &&
-                    (kind == SourceKind.ALL || it.kind == kind)
+                repoUrl == null ||
+                    it.repoUrl == repoUrl
             }
         }
-        val grouped = remember(inRepo, query, order, onlyNew, languages) {
-            val named = inRepo.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
-            SourceGrouping.group(named, languages, order, keepInstalled = !onlyNew)
+        val kinds = remember(inRepo) { inRepo.map { it.kind }.distinct() }
+        var filter by rememberSaveable(kinds) { mutableStateOf(kind.takeIf { it in kinds } ?: SourceKind.ALL) }
+        val inKind = remember(inRepo, filter) { inRepo.filter { filter == SourceKind.ALL || it.kind == filter } }
+        val named =
+            remember(inKind, query) { inKind.filter { query.isBlank() || it.name.contains(query.trim(), true) } }
+        val grouped = remember(named, languages) { SourceGrouping.group(named, languages, keepInstalled = true) }
+        val own = remember(grouped) { grouped.sections.filter { it.open }.flatMap { it.sources } }
+        val installed = own.filter { it.installed }
+        val notInstalled = own.filterNot { it.installed }
+        val updateKeys = remember(data.updates) { data.updates.mapTo(HashSet()) { it.rowKey } }
+        val updating = installed.filter { it.rowKey() in updateKeys }
+        val primary = grouped.sections.firstOrNull { it.open && it.sources.any { s -> !s.installed } }
+        val primaryRows = primary?.sources?.filterNot { it.installed }.orEmpty()
+        val repoItem = managed.items.firstOrNull {
+            it.ref.isRepository && SourcesPageBuilder.repoUrl(it.ref) == repoUrl
         }
-        val installed = inRepo.count { it.installed }
-        val chosen = remember(picked, inRepo) { inRepo.filter { it.id in picked && !it.installed } }
+        val name =
+            repoItem?.title ?: repoUrl?.let(MediaSourceGroups::repoLabel) ?: stringResource(MR.strings.src_get_more)
 
         Scaffold(
-            topBar = {
-                AppBar(
-                    title = repoUrl?.let { mihon.feature.media.ui.extensions.MediaSourceGroups.repoLabel(it) }
-                        ?: stringResource(MR.strings.src_get_more),
-                    subtitle = stringResource(MR.strings.src_repo_sources, inRepo.size) + " · " +
-                        stringResource(MR.strings.src_repo_installed_of, installed),
-                    navigateUp = navigator::pop,
-                )
-            },
-            bottomBar = {
-                if (chosen.isNotEmpty()) {
-                    Column(Modifier.background(MaterialTheme.colorScheme.card)) {
-                        HorizontalDivider(thickness = 0.5.dp)
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            TextButton(onClick = { picked = emptySet() }) { Text(stringResource(MR.strings.src_clear)) }
-                            androidx.compose.material3.Button(onClick = {
-                                vm.install(chosen)
-                                picked = emptySet()
-                            }) { Text(pluralStringResource(MR.plurals.src_install_n, chosen.size, chosen.size)) }
+            topBar = { AppBar(title = name, navigateUp = navigator::pop) },
+        ) { padding ->
+            LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 24.dp)) {
+                item(key = "head") {
+                    Row(
+                        Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        SourceMono(name, null, 56.dp)
+                        Column {
+                            Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            if (repoUrl != null) {
+                                Text(
+                                    repoUrl,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Row(
+                                Modifier.padding(top = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                kinds.forEach { k ->
+                                    Text(
+                                        kindName(k) + " " + inRepo.count { it.kind == k },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.clip(RoundedCornerShape(4.dp))
+                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
-            },
-        ) { padding ->
-            LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 24.dp)) {
+                item(key = "actions") {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (primary != null) {
+                            Button(onClick = { vm.install(primaryRows) }, modifier = Modifier.weight(1f)) {
+                                Text(
+                                    stringResource(
+                                        MR.strings.repo_install_all,
+                                        LocaleHelper.getSourceDisplayName(primary.lang, context),
+                                        primaryRows.size,
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (updating.isNotEmpty()) {
+                            OutlinedButton(
+                                onClick = { vm.update(updating.mapNotNull { it.rowKey() }) },
+                                modifier = Modifier.weight(1f),
+                            ) { Text(pluralStringResource(MR.plurals.repo_update_n, updating.size, updating.size)) }
+                        }
+                    }
+                }
+                if (kinds.size > 1) {
+                    item(key = "kinds") {
+                        val options = listOf(SourceKind.ALL) + kinds
+                        SegmentedPicker(
+                            options = options.map { kindName(it) },
+                            selectedIndex = options.indexOf(filter).coerceAtLeast(0),
+                            onSelect = { filter = options[it] },
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        )
+                    }
+                }
                 item(key = "search") {
                     IosSearchField(
                         query = query,
                         onQueryChange = { query = it },
-                        placeholder = stringResource(MR.strings.src_big_search, inRepo.size),
+                        placeholder = stringResource(MR.strings.src_big_search, inKind.size),
                     )
                 }
-                item(key = "sorts") {
-                    Row(
-                        Modifier.padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        listOf(
-                            SourceOrder.POPULAR to MR.strings.src_sort_popular,
-                            SourceOrder.AZ to MR.strings.src_sort_az,
-                            SourceOrder.NEWEST to MR.strings.src_sort_newest,
-                        ).forEach { (o, label) ->
-                            FilterChip(order == o, { order = o }, { Text(stringResource(label)) })
-                        }
-                        FilterChip(onlyNew, {
-                            onlyNew = !onlyNew
-                        }, { Text(stringResource(MR.strings.src_sort_not_installed)) })
+                if (own.isEmpty()) {
+                    item(key = "nothing") {
+                        Text(
+                            stringResource(MR.strings.repo_nothing),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 32.dp, vertical = 12.dp),
+                        )
                     }
                 }
-                grouped.sections.forEach { section ->
-                    val unfolded = section.open || section.lang in openedFolded
-                    val everything = section.lang in showAllIn
-                    val shown = when {
-                        !unfolded -> emptyList()
-                        everything -> section.sources
-                        else -> section.sources.take(VISIBLE_ROWS)
-                    }
-                    item(key = "h-${section.lang}") {
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .clickable(enabled = !section.open) {
-                                    openedFolded =
-                                        if (section.lang in
-                                            openedFolded
-                                        ) {
-                                            openedFolded - section.lang
-                                        } else {
-                                            openedFolded + section.lang
-                                        }
-                                }
-                                .padding(horizontal = 32.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                LocaleHelper.getSourceDisplayName(section.lang, context),
-                                style = MaterialTheme.typography.titleSmall,
-                            )
-                            Text(section.count.toString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    items(shown, key = { "s-${it.id}" }) { source ->
-                        val index = shown.indexOf(source)
-                        Column(
-                            Modifier.groupedRow(
-                                index,
-                                shown.size + if (section.count > shown.size && unfolded) 1 else 0,
-                            ),
-                        ) {
-                            if (index > 0) HorizontalDivider(Modifier.padding(start = 60.dp), 0.5.dp)
+                if (installed.isNotEmpty()) {
+                    item(key = "h-installed") { GroupedSectionHeader(stringResource(MR.strings.repo_installed)) }
+                    items(installed.size, key = { "i-" + installed[it].id }) { index ->
+                        val source = installed[index]
+                        RepoRow(index, installed.size) {
                             AvailableSourceRow(
                                 source = source,
                                 step = installs[source.id],
-                                checked = if (source.installed) null else source.id in picked,
-                                onClick = if (source.installed) {
-                                    null
-                                } else {
-                                    { picked = if (source.id in picked) picked - source.id else picked + source.id }
+                                onGet = source.rowKey()?.takeIf { it in updateKeys }?.let { key ->
+                                    { vm.update(listOf(key)) }
                                 },
+                                updateLabel = source.rowKey() in updateKeys,
                             )
                         }
                     }
-                    if (unfolded && section.count > shown.size) {
-                        item(key = "m-${section.lang}") {
-                            TextButton(
-                                onClick = { showAllIn = showAllIn + section.lang },
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                            ) { Text(stringResource(MR.strings.src_show_more, section.count - shown.size)) }
+                }
+                if (notInstalled.isNotEmpty()) {
+                    item(key = "h-not") { GroupedSectionHeader(stringResource(MR.strings.repo_not_installed)) }
+                    items(notInstalled.size, key = { "n-" + notInstalled[it].id }) { index ->
+                        val source = notInstalled[index]
+                        RepoRow(index, notInstalled.size) {
+                            AvailableSourceRow(source, installs[source.id], onGet = { vm.install(listOf(source)) })
                         }
                     }
                 }
                 item(key = "footer") {
                     GroupedSectionFooter(
-                        stringResource(MR.strings.src_big_footer) +
+                        stringResource(MR.strings.repo_languages_footer) +
                             if (grouped.leftOut >
                                 0
                             ) {
@@ -208,8 +244,42 @@ class BigRepoScreen(private val repoUrl: String?, private val kind: SourceKind) 
                             },
                     )
                 }
+                if (repoItem != null) {
+                    item(key = "remove") {
+                        TextButton(
+                            onClick = { removing = true },
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        ) { Text(stringResource(MR.strings.repo_remove), color = MaterialTheme.colorScheme.error) }
+                    }
+                }
             }
         }
+
+        if (removing && repoItem != null) {
+            AlertDialog(
+                onDismissRequest = { removing = false },
+                title = { Text(stringResource(MR.strings.repo_remove_title, name)) },
+                text = { Text(stringResource(MR.strings.repo_remove_message)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        removing = false
+                        manage.remove(manage.plan(listOf(repoItem)), false)
+                        navigator.pop()
+                    }) { Text(stringResource(MR.strings.repo_remove), color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { removing = false }) { Text(stringResource(MR.strings.action_cancel)) }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun RepoRow(index: Int, count: Int, content: @Composable () -> Unit) {
+    Column(Modifier.groupedRow(index, count)) {
+        if (index > 0) HorizontalDivider(Modifier.padding(start = 60.dp), 0.5.dp)
+        content()
     }
 }
 

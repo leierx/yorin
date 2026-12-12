@@ -928,11 +928,14 @@ pub fn repos(conn: &Connection) -> Result<Vec<RepoRow>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-pub fn add_repo(conn: &Connection, url: &str, name: &str) -> Result<RepoRow> {
+/// Adds a repo with its kind (`yorin-js` or `aidoku`) when known; an existing repo keeps its row, gets the new name,
+/// and takes the kind only when it had none.
+pub fn add_repo(conn: &Connection, url: &str, name: &str, kind: Option<&str>) -> Result<RepoRow> {
     let now = now_ms();
     conn.execute(
-        "INSERT INTO desktop_repo (url, name, added_at) VALUES (?, ?, ?) ON CONFLICT(url) DO UPDATE SET name = excluded.name",
-        params![url, name, now],
+        "INSERT INTO desktop_repo (url, name, added_at, kind) VALUES (?, ?, ?, ?) \
+         ON CONFLICT(url) DO UPDATE SET name = excluded.name, kind = COALESCE(desktop_repo.kind, excluded.kind)",
+        params![url, name, now, kind],
     )?;
     Ok(RepoRow {
         url: url.into(),

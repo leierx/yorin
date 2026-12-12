@@ -57,6 +57,54 @@ object MediaModes {
         return if (remembered in visible) remembered else visible.first()
     }
 
+    /** The three preferences behind the Modes screen: hidden modes, the media feature flag and the novels flag. */
+    data class Flags(val hidden: Set<String>, val mediaEnabled: Boolean, val novelsEnabled: Boolean)
+
+    /** The modes that are on in Settings › Modes; Manga when nothing else is (the chip's fallback). */
+    fun on(flags: Flags): Set<MediaMode> =
+        visible(flags.hidden, flags.mediaEnabled, flags.novelsEnabled).toSet()
+
+    /** Whether [mode]'s switch can be turned off: the last mode that is on stays. */
+    fun canTurnOff(flags: Flags, mode: MediaMode): Boolean = mode !in on(flags) || on(flags).size > 1
+
+    /**
+     * Flips [mode]'s switch. Anime or Movies & TV on means the media flag is on, both off means off; Books is the
+     * novels flag; Manga is "not hidden". An on mode is never hidden. Nothing is deleted, and turning off the last
+     * mode that is on changes nothing.
+     */
+    fun setOn(flags: Flags, mode: MediaMode, on: Boolean): Flags {
+        val current = on(flags)
+        if ((mode in current) == on) return flags
+        if (!on && !canTurnOff(flags, mode)) return flags
+        val next = if (on) current + mode else current - mode
+        val media = MediaMode.ANIME in next || MediaMode.MOVIES_TV in next
+        // Hide what is off, so turning the media flag on later does not bring back a mode that was off.
+        val hidden = (flags.hidden - next.map { it.name }.toSet()) +
+            listOf(MediaMode.MANGA, MediaMode.ANIME, MediaMode.MOVIES_TV).filter { it !in next }.map { it.name }
+        return Flags(hidden, media, MediaMode.NOVELS in next)
+    }
+
+    private val mediaModes = setOf(MediaMode.ANIME, MediaMode.MOVIES_TV)
+
+    /** Whether the "Anime, Movies & TV" switch can be turned off: some other mode must stay on. */
+    fun canTurnOffMedia(flags: Flags): Boolean = (on(flags) - mediaModes).isNotEmpty()
+
+    /**
+     * The "Anime, Movies & TV" switch of What's new: both media modes on or off together. Turning it off while no
+     * other mode is on changes nothing (its switch is disabled then).
+     */
+    fun setMediaOn(flags: Flags, on: Boolean): Flags {
+        val media = mediaModes.map { it.name }.toSet()
+        return when {
+            on -> Flags(flags.hidden - media, true, flags.novelsEnabled)
+            !canTurnOffMedia(flags) -> flags
+            else -> Flags(flags.hidden + media, false, flags.novelsEnabled)
+        }
+    }
+
+    /** The Books switch of What's new; turning it off as the last mode on changes nothing. */
+    fun setNovelsOn(flags: Flags, on: Boolean): Flags = setOn(flags, MediaMode.NOVELS, on)
+
     /** Hides or shows [mode]; the last visible mode of [offered] can't be hidden. */
     fun toggleHidden(hidden: Set<String>, mode: MediaMode, offered: List<MediaMode> = offered(false)): Set<String> {
         if (mode.name in hidden) return hidden - mode.name
@@ -78,6 +126,15 @@ class MediaPreferences(
 
     /** The Novels feature switch: off until the user turns it on in Settings or What's new. */
     val novelsEnabled: Preference<Boolean> = preferenceStore.getBoolean("pref_novels_enabled", false)
+
+    /** The three mode preferences as one value (`MediaModes`). */
+    fun flags() = MediaModes.Flags(hiddenModes.get(), enabled.get(), novelsEnabled.get())
+
+    fun apply(flags: MediaModes.Flags) {
+        hiddenModes.set(flags.hidden)
+        enabled.set(flags.mediaEnabled)
+        novelsEnabled.set(flags.novelsEnabled)
+    }
 
     val mode: Preference<MediaMode> = preferenceStore.getEnum("pref_media_mode", MediaMode.MANGA)
 

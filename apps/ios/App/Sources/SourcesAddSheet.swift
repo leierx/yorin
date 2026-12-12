@@ -28,6 +28,24 @@ struct SourcesAddSheet: View {
         let signed: Bool?
         let items: [AvailableItem]
         let plugins: [NuvioRepositoryPreview]
+        /// Other repositories of the same address that exist too; adding the repository adds them.
+        var siblings: [Sibling] = []
+    }
+
+    /// A repository found beside the one pasted (its other index files), with how many sources it lists.
+    private struct Sibling {
+        let kind: SourceLinkKind
+        let url: URL
+        let count: Int
+
+        var message: String {
+            let noun = switch kind {
+            case .mediaRepo: "anime and movie"
+            case .novelRepo: "book"
+            default: "manga"
+            }
+            return "This repository also has \(count) \(noun) source\(count == 1 ? "" : "s")"
+        }
     }
 
     private struct ServerPreview {
@@ -213,6 +231,16 @@ struct SourcesAddSheet: View {
         let byID = Dictionary(preview.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return VStack(alignment: .leading, spacing: 0) {
             repoCard(preview, groups: groups)
+            if !preview.siblings.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(preview.siblings, id: \.url) { sibling in
+                        Label(sibling.message, systemImage: "plus.circle.fill").font(.footnote.weight(.medium))
+                    }
+                    Text("Adding the repository adds these too.").font(.footnote).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 10)
+            }
             SourcesSectionLabel("PICK WHAT TO INSTALL") {
                 Button("Select all \(openCount)") {
                     pick.ticked = Set(openSections.flatMap(\.ids))
@@ -562,7 +590,10 @@ struct SourcesAddSheet: View {
         stage = .detecting
         let lower = text.lowercased()
         let special = lower.hasPrefix("stremio://") || lower.hasPrefix("cloudstreamrepo:")
-        let address = special ? nil : MediaRepoInput.normalize(text)
+        var address = special ? nil : MediaRepoInput.normalize(text)
+        if let blob = address.flatMap(RepositorySiblings.rawURL(forGitHubBlob:)) {
+            address = blob
+        }
         guard special || address != nil else {
             stage = .message("That doesn't look like a web address. " + Self.works)
             return
@@ -573,16 +604,43 @@ struct SourcesAddSheet: View {
             nil as String?
         }
         var kind = SourceLinks.detectLink(address?.absoluteString ?? text, fetched: body)
-        if kind == .unknown, let address, let probe = await Self.probeServer(address) {
-            kind = probe
+        var siblingCandidates = address.map(RepositorySiblings.siblings(of:)) ?? []
+        var target = address
+        if kind == .unknown, let address {
+            // A GitHub repository page: its raw index files on the default branch and on a branch named `repo`.
+            let found = await Self.probeRepositories(RepositorySiblings.candidates(forGitHubPage: address))
+            if let first = found.first {
+                kind = first.kind
+                target = first.url
+                siblingCandidates = found.dropFirst().map { .init(kind: $0.kind, urls: [$0.url]) }
+            } else if let probe = await Self.probeServer(address) {
+                kind = probe
+            }
         }
         do {
-            try await open(kind, text: text, address: address)
+            try await open(kind, text: target?.absoluteString ?? text, address: target)
+            if !siblingCandidates.isEmpty, let target {
+                await attachSiblings(siblingCandidates, to: target)
+            }
         } catch is CancellationError {
             stage = .input
         } catch {
             stage = .message(error.localizedDescription)
         }
+    }
+
+    /// Looks for the other repositories beside the one on screen and lists the ones that exist.
+    private func attachSiblings(_ candidates: [RepositorySiblings.Candidate], to primary: URL) async {
+        let found = await Self.probeRepositories(candidates)
+        var siblings: [Sibling] = []
+        for entry in found {
+            guard let preview = try? await repoPreview(entry.kind, address: entry.url, text: entry.url.absoluteString),
+                  !preview.items.isEmpty else { continue }
+            siblings.append(Sibling(kind: entry.kind, url: entry.url, count: preview.items.count))
+        }
+        guard !siblings.isEmpty, case var .repo(preview) = stage, preview.url == primary else { return }
+        preview.siblings = siblings
+        stage = .repo(preview)
     }
 
     private static let works = "Links that work: manga, anime, novel and plugin repos, Aidoku lists, Stremio add-ons, "
@@ -734,6 +792,10 @@ struct SourcesAddSheet: View {
             Haptics.play(.failure)
             return
         }
+        // The repository's other index files, found when it was checked. A failure here doesn't undo the repository.
+        for sibling in preview.siblings {
+            _ = await model.addRepository(sibling.url, kind: sibling.kind, app: app, preferences: preferences)
+        }
         queue.enqueue(chosen, app: app)
         Haptics.play(.success)
         onChanged()
@@ -797,6 +859,41 @@ struct SourcesAddSheet: View {
               (response as? HTTPURLResponse).map({ (200 ..< 300).contains($0.statusCode) }) ?? true,
               data.count < 8_000_000 else { return nil }
         return String(data: data, encoding: .utf8)
+    }
+
+    /// The first address of each candidate that answers like an index (JSON), in the candidates' order, probed in
+    /// parallel with short timeouts and only the first bytes read.
+    nonisolated static func probeRepositories(_ candidates: [RepositorySiblings.Candidate]) async
+        -> [(kind: SourceLinkKind, url: URL)] {
+        await withTaskGroup(of: (Int, URL?).self) { group in
+            for (index, candidate) in candidates.enumerated() {
+                group.addTask {
+                    for url in candidate.urls where await looksLikeIndex(url) {
+                        return (index, url)
+                    }
+                    return (index, nil)
+                }
+            }
+            var found: [Int: URL] = [:]
+            for await (index, url) in group {
+                if let url {
+                    found[index] = url
+                }
+            }
+            return candidates.indices.compactMap { index in found[index].map { (candidates[index].kind, $0) } }
+        }
+    }
+
+    /// Whether `url` answers with JSON: a ranged GET of the first bytes, so a missing file or a page that answers
+    /// everything with HTML is told apart without downloading a whole index.
+    private nonisolated static func looksLikeIndex(_ url: URL) async -> Bool {
+        var request = URLRequest(url: url, timeoutInterval: 6)
+        request.setValue("bytes=0-255", forHTTPHeaderField: "Range")
+        request.setValue("application/json, */*", forHTTPHeaderField: "Accept")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let status = (response as? HTTPURLResponse)?.statusCode, status == 200 || status == 206,
+              let first = data.first(where: { !" \n\r\t".utf8.contains($0) }) else { return false }
+        return first == UInt8(ascii: "[") || first == UInt8(ascii: "{")
     }
 
     /// A server's root address does not say what it is; Jellyfin and Emby answer a public info page.

@@ -277,6 +277,29 @@ impl MangaState {
 
     /// Whether listing extensions should fetch this repo's index now: never fetched (or a refresh), and not one
     /// that failed in the last [INDEX_RETRY].
+    /// The kind (`aidoku` or `yorin-js`) of each repo whose index was read this session, for backups
+    /// (`ShioriExtras.mangaRepos`); repos not read yet take their kind from the installed extensions there.
+    pub fn repo_kinds(&self) -> Vec<(String, String)> {
+        let indexes = self.indexes.read().unwrap_or_else(|e| e.into_inner());
+        indexes
+            .keys()
+            .filter_map(|url| self.repo_kind(url).map(|kind| (url.clone(), kind.to_string())))
+            .collect()
+    }
+
+    /// The kind of one repo whose index was read this session, `None` when it wasn't.
+    pub fn repo_kind(&self, url: &str) -> Option<&'static str> {
+        let lists = self.aidoku_lists.read().unwrap_or_else(|e| e.into_inner());
+        let indexes = self.indexes.read().unwrap_or_else(|e| e.into_inner());
+        let entries = indexes.get(url)?;
+        let aidoku = lists.contains_key(url) || entries.iter().any(|e| aidoku::is_package(&e.pkg));
+        Some(if aidoku {
+            yorin_backup::manga_repos::AIDOKU
+        } else {
+            yorin_backup::manga_repos::YORIN_JS
+        })
+    }
+
     pub fn needs_index(&self, url: &str, refresh: bool) -> bool {
         if refresh {
             return true;

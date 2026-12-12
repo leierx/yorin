@@ -39,6 +39,7 @@ struct ReleaseNotes: Identifiable, Equatable {
     /// Newest first.
     static var all: [ReleaseNotes] {
         [
+            browseSources2026,
             chapterSelection2026,
             titlePages2026,
             readerChapters2026,
@@ -587,6 +588,40 @@ extension ReleaseNotes {
 }
 
 /// Newer entries live here to keep the main body within swiftlint's length limit.
+extension ReleaseNotes {
+    /// 0.22.19: Browse as your source list, one Sources page, Paperback restore, one switch per mode.
+    private static var browseSources2026: ReleaseNotes {
+        ReleaseNotes(
+            id: "2026-12-browse-sources",
+            version: "0.22.19",
+            title: "Your sources, in one place",
+            date: DateComponents(year: 2026, month: 12),
+            highlights: [
+                Highlight(
+                    systemImage: "square.stack.3d.up",
+                    color: .blue,
+                    title: "Browse is your source list",
+                    detail: "Each mode shows its own sources, with Get more from each repository and a floating "
+                        + "Add button. Settings › Sources keeps everything in one place, with a page per repository."
+                ),
+                Highlight(
+                    systemImage: "square.and.arrow.down",
+                    color: .orange,
+                    title: "Restore a Paperback backup",
+                    detail: "Open a .pas4 backup in Settings › Backup to bring over your library, categories, "
+                        + "chapters and progress, then move titles to your sources."
+                ),
+                Highlight(
+                    systemImage: "switch.2",
+                    color: .purple,
+                    title: "One switch per mode",
+                    detail: "Settings › Modes turns Manga, Anime, Movies & TV and Books on or off."
+                ),
+            ]
+        )
+    }
+}
+
 extension ReleaseNotes {
     /// 0.22.17: customizable title pages, the other title under the name, three lines of description.
     /// 0.22.18: the chapter selection bar gives feedback.

@@ -142,6 +142,7 @@ pub(crate) fn build(conn: &Connection, options: &ExportOptions, context: &Export
     if options.novels {
         crate::export_novels::add_novels(conn, &mut backup, options, context)?;
     }
+    crate::manga_repos::add_manga_repos(conn, &mut backup, context)?;
     Ok(backup)
 }
 

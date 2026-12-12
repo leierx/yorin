@@ -117,7 +117,8 @@ struct SettingsView: View {
                 ]
             case .browse: [
                     "Browse style", "Traditional", "Modern", "Customize Browse", "Only search pinned sources",
-                    "Hidden sources", "Extension repositories", "Languages",
+                    "Hidden sources", "Get more below your sources", "Show every type as tabs", "Manage sources",
+                    "Extension repositories", "Languages",
                 ]
             case .tracking: TrackerID.mangaTrackers.map(\.name) + ["Movies & TV"] + TrackerID.tvTrackers.map(\.name)
                 + ["Books", "Hardcover", "API token"]
@@ -132,7 +133,8 @@ struct SettingsView: View {
 
     /// Pages that are not J2K settings sections.
     enum Page: Hashable {
-        case downloads, stats, watching, videoDownloads, sendToTV, account, friends, torrentStreaming, torbox, sources
+        case downloads, stats, watching, videoDownloads, sendToTV, account, friends, torrentStreaming, torbox, sources,
+             bookSources, modes
     }
 
     /// A setting on one of the `Page`s, for the search: what it is called, the words that also find it, and where it
@@ -157,6 +159,14 @@ struct SettingsView: View {
         let torrent = ["torrent", "torrents", "P2P", "peer-to-peer", "BitTorrent", "magnet", "VPN", "seeding"]
         let location = "Watching › Torrent streaming"
         return [
+            PageSearchEntry(
+                title: "Modes",
+                location: "Settings",
+                keywords: ["Manga", "Anime", "Movies & TV", "Books", "Show", "Hide", "Turn off", "mode switch"],
+                page: .modes,
+                systemImage: "square.grid.2x2.fill",
+                color: .pink
+            ),
             PageSearchEntry(
                 title: "Torrent streaming",
                 location: "Watching",
@@ -251,7 +261,7 @@ struct SettingsView: View {
                     .accessibilityIdentifier("settings.sources.row")
                     .listRowBackground(Color.accentColor.opacity(0.14))
                 } footer: {
-                    Text("Also one tap from Browse, and from any empty source list.")
+                    Text("Each type of title lists its own sources in Browse; adding and removing them happens here.")
                 }
                 SwiftUI.Section {
                     Toggle(isOn: $preferences.incognitoMode) {
@@ -265,19 +275,15 @@ struct SettingsView: View {
                 }
                 .themedRows()
                 SwiftUI.Section {
-                    FeatureSwitchRow(feature: .media)
-                    if MediaModeStore.shared.featureEnabled {
-                        NavigationLink(value: Page.watching) {
-                            SettingsLabel(
-                                "Watching",
-                                subtitle: "Player, subtitles, quality and data",
-                                systemImage: "play.rectangle.fill",
-                                color: .pink
-                            )
-                        }
-                        .accessibilityIdentifier("settings.watching.row")
+                    NavigationLink(value: Page.modes) {
+                        SettingsLabel(
+                            "Modes",
+                            subtitle: MediaModeStore.shared.modeFlags.onModes.map(\.title).joined(separator: ", "),
+                            systemImage: "square.grid.2x2.fill",
+                            color: .pink
+                        )
                     }
-                    FeatureSwitchRow(feature: .novels)
+                    .accessibilityIdentifier("settings.modes.row")
                 } footer: {
                     Text(
                         "Watch anime and shows, or read books, next to your manga. Pick a mode from the chip."
@@ -384,7 +390,9 @@ struct SettingsView: View {
             case .friends: AccountFriendsView()
             case .torrentStreaming: TorrentSettingsView()
             case .torbox: TorBoxSettingsView()
-            case .sources: SourcesPage(tab: .all)
+            case .sources: SettingsSourcesPage()
+            case .bookSources: SettingsSourcesPage(jump: .novels)
+            case .modes: ManageModesView(showsSettings: true)
             }
         }
         .navigationDestination(for: Section.self) { section in

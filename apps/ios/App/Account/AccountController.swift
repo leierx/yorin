@@ -116,7 +116,8 @@ final class AccountController {
     }
 
     var unseenRecommendations: Int {
-        inbox.filter { !$0.seen }.count
+        let dismissed = DismissedRecommendations.load()
+        return inbox.filter { !$0.seen && !dismissed.contains($0.id) }.count
     }
 
     var incomingRequests: Int {
@@ -132,8 +133,9 @@ final class AccountController {
     /// is out of sight), anime in Anime, movies and shows in Movies & TV. Newest first.
     func unseenInbox(for mode: MediaMode, mediaEnabled: Bool) -> [AccountRecommendation] {
         guard isSignedIn else { return [] }
+        let dismissed = DismissedRecommendations.load()
         return inbox.filter { recommendation in
-            guard !recommendation.seen else { return false }
+            guard !recommendation.seen, !dismissed.contains(recommendation.id) else { return false }
             let manga = recommendation.kind == "manga" || recommendation.item.isManga
             switch mode {
             case .manga: return manga || !mediaEnabled

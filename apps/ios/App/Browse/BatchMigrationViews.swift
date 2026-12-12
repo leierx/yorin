@@ -5,7 +5,17 @@ import UIKit
 /// The series picked in a source's migration list, for the batch flow.
 struct BatchMigrationSelection: Hashable, Identifiable {
     let items: [LibraryManga]
+    /// Sources to search without asking: set when the target is already known (a Paperback source's same-name match).
+    var targets: [SourceItem]?
     let id = UUID()
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.id == rhs.id
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+    }
 }
 
 /// What a batch migration carries over and how, remembered between runs. `migrate_flags` is shared with the
@@ -97,7 +107,7 @@ struct BatchMigrationFlow: View {
     @State private var sources: [SourceItem]?
 
     var body: some View {
-        if let sources {
+        if let sources = sources ?? selection.targets {
             BatchMigrationView(items: selection.items, sources: sources)
         } else {
             PreMigrationView(

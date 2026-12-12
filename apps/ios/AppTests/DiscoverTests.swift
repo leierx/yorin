@@ -439,7 +439,7 @@ struct SearchScopeAndOnboardingTests {
             #expect(SearchScopeState(mode: mode).scope == .default(for: mode))
             #expect(SearchScopeState(mode: mode).scope != .all)
         }
-        #expect(SearchScope.available(novels: false) == [.all, .manga, .anime, .moviesTV])
+        #expect(SearchScope.available(modes: [.manga, .anime, .moviesTV]) == [.all, .manga, .anime, .moviesTV])
         #expect(SearchScope.all.includesManga && SearchScope.all.includesAnime)
         #expect(!SearchScope.anime.includesManga)
         #expect(SearchScope.allCases.map(\.title) == ["All", "Manga", "Anime", "Movies & TV", "Books"])

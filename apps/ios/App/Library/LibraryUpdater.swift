@@ -50,6 +50,18 @@ final class LibraryUpdater {
     /// Per-source work runs in its own tasks, so cancelling is a flag they check.
     private var cancelled = false
 
+    /// The media kinds whose library the refresh covers: Anime and Movies & TV, each only while its mode is on.
+    static func mediaKinds(_ modes: ModeFlags) -> Set<MediaKind> {
+        var kinds: Set<MediaKind> = []
+        if modes.isOn(.anime) {
+            kinds.insert(.anime)
+        }
+        if modes.isOn(.moviesTV) {
+            kinds.formUnion([.tv, .movie, .other])
+        }
+        return kinds
+    }
+
     static let backgroundTaskID = "app.yorin.ios.libraryUpdate"
     /// A longer run iOS grants while the phone is idle (usually overnight on the charger).
     static let processingTaskID = "app.yorin.ios.libraryUpdateFull"
@@ -83,7 +95,8 @@ final class LibraryUpdater {
     ) async {
         failures = []
         cancelled = false
-        let library = await (try? app.database.library()) ?? []
+        // Manga turned off in Settings › Modes: its library is not updated.
+        let library = MediaModeStore.shared.modeFlags.isOn(.manga) ? await (try? app.database.library()) ?? [] : []
         let rules = await settings.rules(
             restrictions: preferences.libraryUpdateRestrictions,
             categoryID: categoryID,
@@ -120,11 +133,12 @@ final class LibraryUpdater {
         if app.tracking.options.refreshOnLibraryUpdate, !cancelled, !Task.isCancelled {
             progress?.current = "Refreshing trackers"
             await app.tracking.refreshLibrary(mangaIDs: candidates.map(\.id), app: app)
-            if MediaModeStore.shared.featureEnabled {
-                await app.mediaTracking.refreshLibrary()
+            let modes = MediaModeStore.shared.modeFlags
+            if modes.isOn(.anime) || modes.isOn(.moviesTV) {
+                await app.mediaTracking.refreshLibrary(kinds: Self.mediaKinds(modes))
             }
         }
-        if MediaModeStore.shared.novelsEnabled, !cancelled, !Task.isCancelled {
+        if MediaModeStore.shared.modeFlags.isOn(.novels), !cancelled, !Task.isCancelled {
             await updateNovels(app: app)
         }
         preferences.lastLibraryUpdate = Date().timeIntervalSince1970

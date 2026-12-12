@@ -54,8 +54,8 @@ import mihon.feature.media.ui.UnverifiedBadge
 import mihon.feature.media.ui.extensions.MediaExtensionsScreen
 import mihon.feature.media.ui.extensions.MediaSourceGroups
 import mihon.feature.media.ui.extensions.SourcesSection
-import mihon.feature.sources.SourceKind
-import mihon.feature.sources.SourcesScreen
+import mihon.feature.sources.browse.BrowseSourcesBody
+import mihon.feature.sources.browse.browseSourcesOverflow
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.CalendarMonth
 import mihon.icons.materialsymbols.rounded.Hub
@@ -85,12 +85,16 @@ fun MediaBrowseScreen(mode: MediaMode) {
     StyledBrowse(traditional = { TraditionalMediaBrowse(mode) }, modern = { ModernMediaBrowse(mode) })
 }
 
-/** Modern Browse in a media mode: the page of shelves; Schedule (anime) moves to the "…" menu. */
+/**
+ * Modern Browse in a media mode: Discover (the page of shelves) | Sources. Schedule (anime) is in the "…" menu.
+ */
 @Composable
 private fun ModernMediaBrowse(mode: MediaMode) {
     val navigator = LocalNavigator.currentOrThrow
     var picking by rememberSaveable { mutableStateOf(false) }
     var customizing by rememberSaveable { mutableStateOf(false) }
+    val discoverPreferences = LocalContext.current.appGraph.discoverPreferences
+    val segment by discoverPreferences.browseSegment.collectPreferenceAsState()
     Scaffold(
         topBarScrollBehavior = tabRootScrollBehavior(),
         topBar = { scrollBehavior ->
@@ -100,45 +104,49 @@ private fun ModernMediaBrowse(mode: MediaMode) {
                 scrollBehavior = scrollBehavior,
                 actions = {
                     AppBarActions(
-                        listOf(
-                            AppBar.Action(
-                                title = stringResource(MR.strings.label_extensions),
-                                icon = MaterialSymbols.RoundedFilled.Extension,
-                                iconTint = browseAccent(mode),
-                                onClick = { navigator.push(SourcesScreen(SourceKind.of(mode))) },
-                            ),
-                        ) + browseOptions(mode, onStyle = { picking = true }, onCustomize = { customizing = true }) +
+                        browseOptions(mode, onStyle = { picking = true }, onCustomize = { customizing = true }) +
                             listOfNotNull(
                                 AppBar.OverflowAction(
                                     title = stringResource(MR.strings.schedule_title),
                                     onClick = { navigator.push(ScheduleScreen()) },
                                 ).takeIf { mode == MediaMode.ANIME },
-                            ),
+                            ) + browseSourcesOverflow(),
                     )
                 },
+                bottomContent = { DiscoverSourcesPicker(segment, discoverPreferences.browseSegment::set) },
             )
         },
     ) { padding ->
-        if (mode == MediaMode.MOVIES_TV) {
-            ModernTvContent(padding, onCustomize = { customizing = true })
-        } else {
-            ModernAnimeContent(padding, onCustomize = { customizing = true })
+        when {
+            segment == 1 -> BrowseSourcesBody(mode, padding)
+            mode == MediaMode.MOVIES_TV -> ModernTvContent(padding, onCustomize = { customizing = true })
+            else -> ModernAnimeContent(padding, onCustomize = { customizing = true })
         }
     }
     if (picking) BrowseStyleDialog(onDismissRequest = { picking = false })
     if (customizing) CustomizeBrowseSheet(mode, onDismissRequest = { customizing = false })
 }
 
+/** The Discover | Sources control of Modern Browse. */
+@Composable
+fun DiscoverSourcesPicker(segment: Int, onSelect: (Int) -> Unit) {
+    SegmentedPicker(
+        options = listOf(
+            stringResource(MR.strings.discover_title),
+            stringResource(MR.strings.media_segment_sources),
+        ),
+        selectedIndex = segment.coerceIn(0, 1),
+        onSelect = onSelect,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp),
+    )
+}
+
+/** Traditional Browse in a media mode opens on the sources list. */
 @Composable
 private fun TraditionalMediaBrowse(mode: MediaMode) {
     val navigator = LocalNavigator.currentOrThrow
-    val context = LocalContext.current
     var picking by rememberSaveable { mutableStateOf(false) }
     var customizing by rememberSaveable { mutableStateOf(false) }
-    val discoverPreferences = context.appGraph.discoverPreferences
-    val segment by discoverPreferences.browseSegment.collectPreferenceAsState()
-    val discover = segment == 0
-
     Scaffold(
         topBarScrollBehavior = tabRootScrollBehavior(),
         topBar = { scrollBehavior ->
@@ -147,120 +155,21 @@ private fun TraditionalMediaBrowse(mode: MediaMode) {
                 largeTitle = true,
                 scrollBehavior = scrollBehavior,
                 actions = {
-                    if (discover && mode == MediaMode.ANIME) {
-                        IconButton(onClick = { navigator.push(ScheduleScreen()) }) {
-                            Icon(
-                                MaterialSymbols.Rounded.CalendarMonth,
-                                contentDescription = stringResource(MR.strings.schedule_title),
-                            )
-                        }
-                    }
-                    IconButton(
-                        onClick = { navigator.push(SourcesScreen(SourceKind.of(mode))) },
-                    ) {
-                        Icon(
-                            MaterialSymbols.RoundedFilled.Extension,
-                            contentDescription = stringResource(MR.strings.label_extensions),
-                        )
-                    }
                     AppBarActions(
-                        browseOptions(mode, onStyle = {
-                            picking = true
-                        }, onCustomize = { customizing = true }),
-                    )
-                },
-                bottomContent = {
-                    SegmentedPicker(
-                        options = listOf(
-                            stringResource(MR.strings.discover_title),
-                            stringResource(MR.strings.media_segment_sources),
-                        ),
-                        selectedIndex = segment.coerceIn(0, 1),
-                        onSelect = discoverPreferences.browseSegment::set,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp),
+                        browseOptions(mode, onStyle = { picking = true }, onCustomize = { customizing = true }) +
+                            listOfNotNull(
+                                AppBar.OverflowAction(
+                                    title = stringResource(MR.strings.schedule_title),
+                                    onClick = { navigator.push(ScheduleScreen()) },
+                                ).takeIf { mode == MediaMode.ANIME },
+                            ) + browseSourcesOverflow(),
                     )
                 },
             )
         },
-    ) { padding ->
-        when {
-            mode == MediaMode.MOVIES_TV && discover -> TvDiscoverContent(padding)
-            mode == MediaMode.MOVIES_TV -> StremioSourcesList(Modifier.padding(padding)) {
-                navigator.push(MediaExtensionsScreen(SourcesSection.ADDONS))
-            }
-            discover -> DiscoverContent(padding)
-            else -> MediaSourcesList(Modifier.padding(padding)) { navigator.push(SourcesScreen(SourceKind.of(mode))) }
-        }
-    }
+    ) { padding -> BrowseSourcesBody(mode, padding) }
     if (picking) BrowseStyleDialog(onDismissRequest = { picking = false })
     if (customizing) CustomizeBrowseSheet(mode, onDismissRequest = { customizing = false })
-}
-
-@Composable
-private fun MediaSourcesList(modifier: Modifier, onGetSources: () -> Unit) {
-    val navigator = LocalNavigator.currentOrThrow
-    val manager = LocalContext.current.appGraph.mediaSourceManager
-    val installed by manager.installed.collectAsState()
-    val repos by manager.repositories.collectAsState()
-    val loaded = installed ?: run {
-        LoadingScreen(modifier)
-        return
-    }
-    val servers = rememberServerEntries(ServerScope.VIDEO)
-    if (loaded.isEmpty() && servers.isEmpty()) {
-        EmptyScreen(
-            message = stringResource(MR.strings.media_sources_empty),
-            description = stringResource(MR.strings.media_sources_empty_description),
-            icon = MaterialSymbols.Rounded.SmartDisplay,
-            modifier = modifier,
-            actions = listOf(
-                EmptyScreenAction(MR.strings.media_action_get_sources, MaterialSymbols.Rounded.Storage, onGetSources),
-            ),
-        )
-        return
-    }
-    val groups = MediaSourceGroups.group(loaded.values.toList(), repos, stringResource(MR.strings.media_our_sources))
-    LazyColumn(modifier = modifier.fillMaxSize()) {
-        item(key = "servers") { ConnectedServersSection(ServerScope.VIDEO) }
-        if (loaded.isEmpty()) {
-            item(key = "getSources") {
-                GroupedSection {
-                    GroupedRow(
-                        title = stringResource(MR.strings.media_action_get_sources),
-                        icon = MaterialSymbols.Rounded.Storage,
-                        onClick = onGetSources,
-                    )
-                }
-            }
-        }
-        groups.forEach { group ->
-            item(key = group.title) {
-                GroupedSection(header = group.title) {
-                    group.sources.forEachIndexed { index, source ->
-                        if (index > 0) GroupedDivider()
-                        SourceRow(source) { navigator.push(MediaSourceScreen(source.id)) }
-                    }
-                }
-            }
-        }
-        item { Spacer(Modifier.padding(bottom = 24.dp)) }
-    }
-}
-
-@Composable
-private fun SourceRow(source: InstalledMediaSource, onClick: () -> Unit) {
-    GroupedRow(
-        title = source.entry.name,
-        subtitle = listOfNotNull(source.entry.lang.uppercase().ifBlank { null }, source.entry.version)
-            .joinToString(" · "),
-        trailing = {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                MediaChips(source.entry.type)
-                if (!source.verified) UnverifiedBadge(stringResource(MR.strings.media_unverified))
-            }
-        },
-        onClick = onClick,
-    )
 }
 
 /** The source's icon, for headers. */

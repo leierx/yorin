@@ -55,6 +55,7 @@ are planned only in Friends-build work.
 | Suwayomi server sources | `suwayomi` | ✅ `App/Browse/Suwayomi` | ✅ `mihon/feature/suwayomi` | ✅ `crates/yorin-suwayomi` | ➖ | |
 | Source health, manage sources | – | ✅ `App/Browse/SourceHealthView.swift` | ✅ `mihon/feature/sourcehealth` | ❌ | ➖ | Task "Desktop: library extras" (paused) |
 | Manage sources: installed sources grouped by repository, big groups collapsed | – | ✅ `App/Browse/ManageSources.swift` | ✅ `mihon/feature/managesources` (phone and TV) | ❌ `src/lib/sources/manage.ts` lists them flat | ➖ | Desktop gap, no task yet |
+| Browse as the source list, Settings › Sources (a section per type, a page per repository, Install all, sibling indexes of a repository) | – | ✅ `App/Browse`, `App/Settings` (design `docs/design/browse-sources`) | ✅ `mihon/feature/managesources`, `…/ui/browse` | ❌ `src/routes/(app)/sources` keeps its own layout | ➖ | Desktop gap, no task yet |
 | Local files (folders, CBZ) | – | ✅ `App/Local` | ✅ `source-local` | ✅ `src-tauri/src/manga/local.rs` (+ drag and drop) | ➖ | |
 | Source migration (single and batch) | – | ✅ `App/Browse/MigrationViews.swift`, `BatchMigration.swift` | ✅ `mihon/feature/migration` | ✅ `src/lib/migrate`, `manga_migrate` | ➖ | Desktop: no pinned/hidden sources or language filter in the picker, no custom covers |
 
@@ -80,6 +81,8 @@ are planned only in Friends-build work.
 | Feature | Contract | iOS | Android | Desktop | Web | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
 | `.tachibk` backup and restore, automatic backups | `backup` | ✅ `Packages/MangaKit/…/Backup` | ✅ `…/data/backup` | ✅ `crates/yorin-backup`, `src-tauri/src/backups.rs` | ➖ | |
+| Manga source repos in backups (`ShioriExtras` 7; restore adds the missing ones) | `backup/manga_repos_*` | ✅ JS repos and Aidoku lists (`App/Settings/MangaRepoBackup.swift`) | ✅ JS repos (`data/backup/MangaRepoBackup.kt`; APK repos stay in Mihon's 106) | ✅ `desktop_repo` (`crates/yorin-backup/src/manga_repos.rs`) | ➖ | Android skips Aidoku lists (it can't run them) |
+| Restore a Paperback backup (`.pas4`: library, categories, chapters, progress; Sources to connect) | – | ✅ iOS 0.22.19 (`App/Settings/PaperbackRestoreView.swift`) | ❌ | ❌ | ➖ | Android and desktop gap, no task yet |
 | Folder sync ("Shiori Sync" folder) | `folder-sync` | ✅ `App/Sync` | ✅ `feature-sync`, `app/.../mihon/feature/foldersync` (Settings › Data and storage › Folder sync) | ✅ `src-tauri/src/sync.rs` | ➖ | `docs/ANDROID_FOLDER_SYNC.md` |
 | Yorin account: QR sign-in, devices (both builds) | – | ✅ `App/Account` | ✅ `mihon/feature/account` | ✅ `src/lib/account` | ➖ | |
 | Account sync (Yorin account) | `sync/merge-cases.json` | ✅ `App/Account/AccountController.swift` | ✅ `feature-account/…/SyncEngine.kt` | ✅ `src-tauri/src/account.rs` | ➖ | |
@@ -153,6 +156,7 @@ Web novels (LNReader plugins), light novels and books (EPUB, PDF, OPDS, Project 
 | --- | --- | --- | --- | --- | --- | --- |
 | Themes, appearance, settings search | – | ✅ `App/Theme`, `App/Settings/SettingsView.swift` | ✅ `SettingsAppearanceScreen.kt` | ✅ `src/lib/settings` | ➖ | |
 | Customizable title pages (bar style, icon colour, bar and ⋯ buttons, Share at the top right, other title) | – | ✅ `App/Settings/TitlePageSettings.swift`, `App/Shell/TitleBar.swift` | ✅ `mihon/feature/titlepage/` (`TitlePageLayout.kt`, `TitleBar.kt`, `TitlePageEditor.kt`), `MangaToolbar.kt`, `MangaInfoHeader.kt`, `MediaShowPage.kt`, `NovelDetailScreen.kt` | ❌ | ➖ | iOS first (design `docs/design/title-pages`); desktop to follow. Android: phone only (TV ➖), layouts are not synced (Android has no settings sync; they are in the backup with the other preferences) |
+| Settings › Modes: one switch per mode (Manga, Anime, Movies & TV, Books) | – | ✅ `App/Settings/SettingsView.swift` | ✅ `…/settings/screen/SettingsMediaScreen.kt` | ❌ | ➖ | Desktop gap, no task yet |
 | App lock (PIN, biometrics) | – | ✅ `App/Shell/Security.swift` | ✅ `SettingsSecurityScreen.kt` | ➖ | ➖ | Desktop relies on the OS session lock |
 | Onboarding, What's new, self-updater | – | ✅ `App/Onboarding`, `App/Updater` | ✅ `mihon/feature/whatsnew`, `…/data/updater` | ✅ `src/routes/welcome`, `tauri_plugin_updater` | ➖ | |
 | Notifications, reminders | – | ✅ `App/Library/UpdateNotifications.swift` | ✅ `…/data/notification` | ✅ `src-tauri/src/notify.rs`, `jobs.rs` | ➖ | |

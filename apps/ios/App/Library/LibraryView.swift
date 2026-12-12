@@ -559,6 +559,7 @@ extension LibraryView {
             for id in ids {
                 try? await app.database.setFavorite(mangaID: id, false)
             }
+            MediaModeStore.shared.libraryChanged()
         }
     }
 

@@ -114,7 +114,7 @@ final class MediaModeStore {
 
     /// The mode picked last; read `mode` for the one in effect.
     private(set) var storedMode: MediaMode
-    /// Modes left out of the chip ("Manage modes…"). Manga can't be hidden.
+    /// Modes turned off in Settings › Modes. Any mode can be hidden, but one always stays on.
     var hiddenModes: Set<MediaMode> {
         didSet { defaults.set(hiddenModes.map(\.rawValue).sorted(), forKey: Self.hiddenModesKey) }
     }
@@ -133,7 +133,12 @@ final class MediaModeStore {
         novelsEnabled = defaults.object(forKey: Self.novelsEnabledKey) as? Bool ?? false
         storedMode = defaults.string(forKey: Self.modeKey).flatMap(MediaMode.init(rawValue:)) ?? .manga
         hiddenModes = Set((defaults.stringArray(forKey: Self.hiddenModesKey) ?? []).compactMap(MediaMode.init))
-            .subtracting([.manga])
+        // Leftovers of the old "Show in the chip" list: the four switches show exactly what is visible.
+        let flags = modeFlags
+        let fixed = flags.normalized
+        if fixed != flags {
+            apply(fixed)
+        }
     }
 
     /// Whether the switch that owns `mode` is on (Manga always is).
@@ -145,20 +150,22 @@ final class MediaModeStore {
         }
     }
 
-    /// Whether the chip and the sidebar segment show: either switch is on.
+    /// Whether the chip and the sidebar segment show: more than one mode is on.
     var chipEnabled: Bool {
-        featureEnabled || novelsEnabled
+        visibleModes.count > 1
     }
 
-    /// The mode in effect: Manga whenever its switch is off or the stored mode is hidden.
+    /// The mode in effect: the stored one while it is on, else Manga, else the first mode that is on.
     var mode: MediaMode {
-        guard isAvailable(storedMode), !hiddenModes.contains(storedMode) else { return .manga }
-        return storedMode
+        if isAvailable(storedMode), !hiddenModes.contains(storedMode) {
+            return storedMode
+        }
+        return visibleModes.first ?? .manga
     }
 
     /// The modes the chip offers.
     var visibleModes: [MediaMode] {
-        MediaMode.allCases.filter { isAvailable($0) && !hiddenModes.contains($0) }
+        modeFlags.onModes
     }
 
     /// Switches mode; false (and nothing changes) when the feature is off or the mode is hidden.
@@ -170,8 +177,40 @@ final class MediaModeStore {
         return true
     }
 
+    /// The four switches of Settings › Modes, read from the stored flags.
+    var modeFlags: ModeFlags {
+        ModeFlags(media: featureEnabled, novels: novelsEnabled, hidden: hiddenModes)
+    }
+
+    /// Turns `mode` on or off through `ModeFlags`; false when it is the last one on.
+    @discardableResult
+    func setOn(_ mode: MediaMode, _ on: Bool) -> Bool {
+        guard let next = modeFlags.setting(mode, on: on) else { return false }
+        apply(next)
+        return true
+    }
+
+    /// The "Anime, Movies & TV" feature switch: both modes on or both off; false when that would leave none on.
+    @discardableResult
+    func setMediaOn(_ on: Bool) -> Bool {
+        guard let next = modeFlags.settingMedia(on: on) else { return false }
+        apply(next)
+        return true
+    }
+
+    private func apply(_ next: ModeFlags) {
+        if next.media != featureEnabled {
+            featureEnabled = next.media
+        }
+        if next.novels != novelsEnabled {
+            novelsEnabled = next.novels
+        }
+        if next.hidden != hiddenModes {
+            hiddenModes = next.hidden
+        }
+    }
+
     func setHidden(_ mode: MediaMode, _ hidden: Bool) {
-        guard mode != .manga else { return }
         if hidden {
             hiddenModes.insert(mode)
         } else {

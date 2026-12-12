@@ -96,7 +96,7 @@ class YorinAccount(
     private val context: Context,
     val preferences: AccountPreferences,
     internal val mangaSource: AccountMangaSource,
-    private val mediaSource: AccountMediaSource,
+    internal val mediaSource: AccountMediaSource,
     private val novelSource: AccountNovelSource,
     private val opdsServers: OpdsServers,
     @AppCoroutineScope private val scope: CoroutineScope,
@@ -654,6 +654,11 @@ class YorinAccount(
     /** Library's "From friends" dismissed: every unseen recommendation becomes seen. */
     suspend fun markAllSeen() {
         val ids = _social.value.unseen.map { it.id }
+        ids.forEach { runCatching { markSeen(it) } }
+    }
+
+    /** Marks just these recommendations seen (For you with a type filter marks only the ones it shows). */
+    suspend fun markSeen(ids: Collection<String>) {
         ids.forEach { runCatching { markSeen(it) } }
     }
 

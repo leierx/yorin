@@ -1,7 +1,5 @@
 package mihon.feature.sources
 
-import android.content.ClipboardManager
-import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -12,18 +10,21 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
@@ -33,12 +34,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -47,28 +51,36 @@ import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.BuildConfig
+import eu.kanade.tachiyomi.ui.browse.extension.ExtensionFilterScreen
 import eu.kanade.tachiyomi.ui.browse.migration.sources.migrateSourceTab
 import eu.kanade.tachiyomi.util.system.LocaleHelper
-import eu.kanade.tachiyomi.util.system.openInBrowser
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import mihon.feature.account.setup.setupLine
 import mihon.feature.managesources.ExtensionsScreen
 import mihon.feature.managesources.ExtensionsTab
+import mihon.feature.managesources.ManageSection
 import mihon.feature.managesources.ManageSourcesScreen
 import mihon.feature.managesources.ManageSourcesViewModel
 import mihon.feature.managesources.ManagedItem
+import mihon.feature.managesources.ManagedRef
 import mihon.feature.managesources.RemovalPlan
 import mihon.feature.managesources.RemoveDialog
-import mihon.feature.managesources.SelectionBar
+import mihon.feature.media.stremio.ui.StremioAddonScreen
 import mihon.feature.media.ui.MediaMode
-import mihon.feature.media.ui.extensions.MediaExtensionsScreen
-import mihon.feature.media.ui.extensions.SourcesSection
+import mihon.feature.media.ui.label
 import mihon.feature.sourcehealth.SourceHealthScreen
+import mihon.feature.sources.browse.RepoProgress
+import mihon.feature.sources.browse.SourcesSettingsPlanner
+import mihon.feature.sources.browse.rememberModesOn
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Add
+import mihon.icons.materialsymbols.rounded.ChevronRight
 import mihon.icons.materialsymbols.rounded.MoreVert
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.IosSearchField
+import tachiyomi.presentation.core.components.IosSwitch
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
@@ -76,17 +88,16 @@ import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.theme.GroupedSectionHeader
 import tachiyomi.presentation.core.theme.IosColors
 import tachiyomi.presentation.core.theme.card
-import tachiyomi.presentation.core.util.LocalIsTv
 import cafe.adriel.voyager.core.screen.Screen as VoyagerScreen
 
-/** Folded lists show this many rows before "Show all". */
-private const val FOLD_ABOVE = 8
-private const val FOLDED_ROWS = 5
-
-/** Sources: one page for repos, extensions, add-ons, plugins and servers of every kind (`docs/sources-page.md`). */
+/**
+ * Settings › Sources: one section per type that is on, with its repositories, servers and add-ons, then what holds for
+ * every type (`docs/design/browse-sources`). [initialKind] scrolls to that type's section.
+ */
 class SourcesScreen(
     private val initialKind: SourceKind = SourceKind.ALL,
     private val link: String? = null,
+    private val query: String = "",
     /** Debug builds: adds a pasted repo without installing anything, so a screenshot run needs no taps. */
     private val debugAddOnly: Boolean = false,
 ) : Screen() {
@@ -95,6 +106,7 @@ class SourcesScreen(
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
+        val scope = rememberCoroutineScope()
         val manage = metroViewModel<ManageSourcesViewModel>()
         val vm = metroViewModel<SourcesViewModel>()
         val managed by manage.state.collectAsStateWithLifecycle()
@@ -105,16 +117,17 @@ class SourcesScreen(
         val titles by manage.libraryTitles.collectAsStateWithLifecycle()
         val monitor = remember { context.appGraph.sourceHealthMonitor }
         val status by remember { monitor.records.map { monitor.snapshot() } }.collectAsStateWithLifecycle(emptyMap())
+        val problems by remember { monitor.problemCount() }.collectAsStateWithLifecycle(0)
         val account = remember { context.appGraph.yorinAccount }
         val setup by account.setup.collectAsStateWithLifecycle()
+        val addons by context.appGraph.stremioAddonManager.addons.collectAsStateWithLifecycle()
+        val modes = rememberModesOn()
 
-        var kind by rememberSaveable { mutableStateOf(initialKind) }
-        var query by rememberSaveable { mutableStateOf("") }
+        var search by rememberSaveable { mutableStateOf(query) }
         var opened by remember { mutableStateOf<ManagedItem?>(null) }
         var removing by remember { mutableStateOf<RemovalPlan?>(null) }
-        var showAll by rememberSaveable { mutableStateOf(false) }
         var menu by remember { mutableStateOf(false) }
-        val selecting = managed.selection != null
+        val listState = rememberLazyListState()
 
         LaunchedEffect(link) { link?.let(vm::open) }
         LaunchedEffect(adding) {
@@ -122,71 +135,50 @@ class SourcesScreen(
             if (BuildConfig.DEBUG && debugAddOnly && repo != null && !repo.busy) vm.addRepo(emptyList())
         }
 
-        val offeredBy = remember(data.available) { data.available.groupingBy { it.repoUrl }.eachCount() }
-        val page = remember(managed.items, kind, query, data.updates, status, offeredBy) {
-            SourcesPageBuilder.build(managed.items, kind, query, data.updates, status, offeredBy)
+        val sections = remember(modes) { SourcesSettingsPlanner.sections(modes) }
+        val page = remember(managed.items, search, data.updates, status) {
+            SourcesPageBuilder.build(managed.items, SourceKind.ALL, search, data.updates, status, emptyMap())
         }
-        val more = remember(data.available, kind, languages, query) {
-            val inKind = data.available.filter { kind == SourceKind.ALL || it.kind == kind }
-                .filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
-            SourceGrouping.group(inKind, languages)
+        val searching = search.isNotBlank()
+        val updateNames = remember(data.updates) { data.updates.map { it.name } }
+        val leading = 2 + if (updateNames.isNotEmpty() && !searching) 1 else 0
+
+        LaunchedEffect(initialKind, managed.loaded) {
+            val mode = initialKind.mode ?: return@LaunchedEffect
+            val at = sections.indexOf(mode)
+            if (managed.loaded && at >= 0 && query.isBlank()) listState.scrollToItem(leading + at)
         }
-        val moreRows = remember(more) { more.sections.filter { it.open }.flatMap { it.sources }.take(FOLDED_ROWS) }
-        val empty = managed.items.isEmpty()
-        val allLanguages = remember(data.available) { data.available.map { it.lang }.distinct().sorted() }
 
         Scaffold(
             topBar = {
                 AppBar(
                     title = stringResource(MR.strings.src_title),
-                    subtitle = summary(page),
+                    subtitle = stringResource(MR.strings.ms_subtitle),
                     navigateUp = navigator::pop,
                     actions = {
-                        TextButton(onClick = { if (selecting) manage.endSelection() else vm.open("") }) {
-                            Text(stringResource(if (selecting) MR.strings.action_cancel else MR.strings.src_add_title))
+                        IconButton(onClick = { vm.open("") }) {
+                            Icon(
+                                MaterialSymbols.Rounded.Add,
+                                contentDescription = stringResource(MR.strings.src_add_title),
+                            )
                         }
                         Box {
                             IconButton(onClick = { menu = true }) {
                                 Icon(MaterialSymbols.Rounded.MoreVert, contentDescription = null)
                             }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                MenuItem(MR.strings.src_menu_select) {
-                                    menu = false
-                                    manage.startSelection()
-                                }
-                                MenuItem(MR.strings.src_menu_migration) {
-                                    menu = false
-                                    navigator.push(MigrationScreen())
-                                }
                                 MenuItem(MR.strings.src_menu_extensions) {
                                     menu = false
                                     navigator.push(ExtensionsScreen(ExtensionsTab.ALL))
                                 }
                                 MenuItem(MR.strings.src_menu_repositories) {
                                     menu = false
-                                    navigator.push(ManageSourcesScreen(kind.mode ?: MediaMode.MANGA))
-                                }
-                                MenuItem(MR.strings.src_menu_media_hub) {
-                                    menu = false
-                                    navigator.push(MediaExtensionsScreen())
-                                }
-                                MenuItem(MR.strings.src_menu_health) {
-                                    menu = false
-                                    navigator.push(SourceHealthScreen())
+                                    navigator.push(ManageSourcesScreen(initialKind.mode ?: MediaMode.MANGA))
                                 }
                             }
                         }
                     },
                 )
-            },
-            bottomBar = {
-                if (selecting) {
-                    SelectionBar(
-                        count = managed.selected.size,
-                        onSelectAll = { manage.selectAll(page.installed.map { it.item }) },
-                        onRemove = { removing = manage.plan(managed.selected) },
-                    )
-                }
             },
             snackbarHost = { SnackbarHost(manage.snackbar) },
         ) { padding ->
@@ -194,77 +186,96 @@ class SourcesScreen(
                 LoadingScreen()
                 return@Scaffold
             }
-            LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 32.dp)) {
+            LazyColumn(
+                Modifier.fillMaxSize().padding(padding),
+                state = listState,
+                contentPadding = PaddingValues(bottom = 32.dp),
+            ) {
                 item(key = "search") {
-                    SearchBar(
-                        query = query,
-                        onQuery = { query = it },
-                        onOpen = { vm.open(it) },
+                    IosSearchField(
+                        query = search,
+                        onQueryChange = { search = it },
+                        placeholder = stringResource(MR.strings.ms_search_hint),
+                        onSearch = { if (SourceLinks.looksLikeLink(it)) vm.open(it.trim()) },
                     )
                 }
-                item(key = "chips") { KindChips(kind, managed.items, onSelect = { kind = it }) }
-                if (empty && query.isBlank()) {
-                    item(key = "empty") {
-                        SourcesEmpty(
-                            sources = setup.total,
-                            signedIn = account.state.value.signedIn,
-                            onCopy = account::openSetupSheet,
-                            onPaste = { pasteFrom(context)?.let(vm::open) ?: vm.open("") },
-                            onFind = { context.openInBrowser("https://yorin.app/sources") },
+                item(key = "chips") {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        sections.forEachIndexed { index, mode ->
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    search = ""
+                                    scope.launch { listState.animateScrollToItem(leading + index) }
+                                },
+                                label = { Text(mode.label()) },
+                            )
+                        }
+                    }
+                }
+                if (updateNames.isNotEmpty() && !searching) {
+                    item(key = "updates") { UpdatesStrip(updateNames, onUpdateAll = { vm.update() }) }
+                }
+                if (searching) {
+                    item(key = "results") {
+                        Results(
+                            page = page,
+                            installs = installs,
+                            onRepo = { row ->
+                                val url = SourcesPageBuilder.repoUrl(row.item.ref)
+                                navigator.push(BigRepoScreen(url, row.item.kinds.firstOrNull() ?: SourceKind.ALL))
+                            },
+                            onOpen = { opened = it.item },
+                            onAction = { row, action ->
+                                when (action) {
+                                    HealthAction.UPDATE -> vm.update(listOf(row.item.ref.key))
+                                    else -> opened = row.item
+                                }
+                            },
                         )
                     }
-                    return@LazyColumn
-                }
-                if (setup.enabled && setup.result != null && query.isBlank()) {
-                    item(key = "account") {
-                        GroupedCardRow(
-                            title = stringResource(MR.strings.src_from_account),
-                            subtitle = setupLine(setup),
-                            onClick = account::openSetupSheet,
+                } else {
+                    sections.forEach { mode ->
+                        item(key = "type-${mode.name}") {
+                            TypeSection(
+                                mode = mode,
+                                items = managed.items,
+                                available = data.available,
+                                updates = data.updates,
+                                addons = addons.orEmpty().associateBy { it.key },
+                                onRepo = { item ->
+                                    navigator.push(
+                                        BigRepoScreen(
+                                            SourcesPageBuilder.repoUrl(item.ref),
+                                            SourceKind.of(mode),
+                                        ),
+                                    )
+                                },
+                                onItem = { opened = it },
+                                onAddon = { navigator.push(StremioAddonScreen(it)) },
+                                onToggle = { addon, on ->
+                                    scope.launch { context.appGraph.stremioAddonManager.setEnabled(addon, on) }
+                                },
+                                onAdd = { vm.open("") },
+                            )
+                        }
+                    }
+                    item(key = "every") {
+                        EveryType(
+                            languages = languages.joinToString(", ") { LocaleHelper.getSourceDisplayName(it, context) },
+                            problems = problems,
+                            accountLine = if (setup.enabled && setup.result != null) setupLine(setup) else null,
+                            onLanguages = { navigator.push(ExtensionFilterScreen()) },
+                            onHealth = { navigator.push(SourceHealthScreen()) },
+                            onMigrate = { navigator.push(MigrationScreen()) },
+                            onAccount = account::openSetupSheet,
                         )
                     }
                 }
-                if (page.updates.isNotEmpty() && query.isBlank()) {
-                    item(key = "updates") {
-                        UpdatesBanner(page.updates.size, onUpdateAll = { vm.update() })
-                    }
-                }
-                if (kind.watches && query.isBlank()) {
-                    watchSection(kind, managed.items, vm, navigator::push)
-                }
-                installedSection(
-                    page = page,
-                    expanded = showAll || query.isNotBlank(),
-                    onToggle = { showAll = !showAll },
-                    selection = managed.selection,
-                    installs = installs,
-                    onClick = { row ->
-                        if (managed.selection != null) manage.toggleSelected(row.item) else opened = row.item
-                    },
-                    onAction = { row, action -> handleAction(context, vm, row, action) { opened = row.item } },
-                )
-                moreSection(
-                    rows = moreRows,
-                    total = more.total,
-                    repoCount = offeredBy.size,
-                    languages = languages,
-                    allLanguages = allLanguages,
-                    loading = data.loading,
-                    installs = installs,
-                    onGet = { vm.install(listOf(it)) },
-                    onBrowseAll = {
-                        val url = more.sections.firstOrNull()?.sources?.firstOrNull()?.repoUrl
-                        navigator.push(BigRepoScreen(url, kind))
-                    },
-                    onLanguages = vm::setLanguages,
-                )
-                reposSection(
-                    page = page,
-                    onOpen = { row ->
-                        val url = SourcesPageBuilder.repoUrl(row.item.ref)
-                        if (row.offered >= BIG_REPO) navigator.push(BigRepoScreen(url, kind)) else opened = row.item
-                    },
-                )
             }
         }
 
@@ -302,305 +313,412 @@ class SourcesScreen(
     }
 }
 
-const val BIG_REPO = 400
-
 @Composable
 private fun MenuItem(label: dev.icerock.moko.resources.StringResource, onClick: () -> Unit) {
     DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = onClick)
 }
 
-private fun pasteFrom(context: Context): String? {
-    val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    return clip.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.trim()
-        ?.takeIf { SourceLinks.looksLikeLink(it) }
+@Composable
+private fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Column(
+        modifier.padding(horizontal = 16.dp).fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.card),
+    ) { content() }
 }
 
 @Composable
-private fun summary(page: SourcesPage): String {
-    val count = page.installed.size
-    if (count == 0) return stringResource(MR.strings.src_nothing_installed)
-    val base = pluralStringResource(MR.plurals.src_installed_count, count, count)
-    return when (page.problems) {
-        0 -> base
-        1 -> "$base · " + stringResource(MR.strings.src_all_working_but, 1)
-        else -> "$base · " + stringResource(MR.strings.src_need_a_look, page.problems)
-    }
-}
-
-@Composable
-private fun SearchBar(query: String, onQuery: (String) -> Unit, onOpen: (String) -> Unit) {
-    val context = LocalContext.current
-    val tv = LocalIsTv.current
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IosSearchField(
-                query = query,
-                onQueryChange = onQuery,
-                placeholder = stringResource(MR.strings.src_search_hint),
-                modifier = Modifier.weight(1f),
-                onSearch = { if (SourceLinks.looksLikeLink(it)) onOpen(it.trim()) },
-            )
-            if (!tv) {
-                TextButton(onClick = {
-                    val pasted = pasteFrom(context)
-                    if (pasted != null) onOpen(pasted) else onOpen("")
-                }) { Text(stringResource(MR.strings.src_paste)) }
+private fun UpdatesStrip(names: List<String>, onUpdateAll: () -> Unit) {
+    Row(
+        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.card)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row {
+            names.take(2).forEachIndexed { index, name ->
+                Box(Modifier.offset(x = (-10 * index).dp)) { SourceMono(name, null, 32.dp) }
             }
         }
-        if (SourceLinks.looksLikeLink(query)) {
-            GroupedCardRow(
-                title = stringResource(MR.strings.src_add_link),
-                subtitle = query.trim(),
-                onClick = { onOpen(query.trim()) },
+        Column(Modifier.weight(1f)) {
+            Text(
+                pluralStringResource(MR.plurals.bs_updates_count, names.size, names.size),
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                names.joinToString(", "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        TextButton(
+            onClick = onUpdateAll,
+            modifier = Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+        ) { Text(stringResource(MR.strings.ext_update_all)) }
+    }
+}
+
+@Composable
+private fun Results(
+    page: SourcesPage,
+    installs: Map<String, InstallStep>,
+    onRepo: (RepoRow) -> Unit,
+    onOpen: (InstalledRow) -> Unit,
+    onAction: (InstalledRow, HealthAction) -> Unit,
+) {
+    Column {
+        if (page.installed.isNotEmpty()) {
+            GroupedSectionHeader(stringResource(MR.strings.src_installed_section) + " · ${page.installed.size}")
+            Card {
+                page.installed.forEachIndexed { index, row ->
+                    if (index > 0) HorizontalDivider(Modifier.padding(start = 60.dp), 0.5.dp)
+                    InstalledSourceRow(
+                        row = row,
+                        selected = null,
+                        updating = installs[row.item.ref.key] == InstallStep.WORKING,
+                        onClick = { onOpen(row) },
+                        onAction = { onAction(row, it) },
+                    )
+                }
+            }
+        }
+        if (page.repos.isNotEmpty()) {
+            GroupedSectionHeader(stringResource(MR.strings.ms_extension_repos))
+            Card {
+                page.repos.forEachIndexed { index, row ->
+                    if (index > 0) HorizontalDivider(Modifier.padding(start = 60.dp), 0.5.dp)
+                    RepoRowView(row.item, RepoProgress(row.installed, row.offered, 0), onClick = { onRepo(row) })
+                }
+            }
+        }
+        if (page.installed.isEmpty() && page.repos.isEmpty()) {
+            Text(
+                stringResource(MR.strings.bs_no_match),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 32.dp, vertical = 12.dp),
             )
         }
     }
 }
 
 @Composable
-private fun KindChips(selected: SourceKind, items: List<ManagedItem>, onSelect: (SourceKind) -> Unit) {
+private fun SubHeader(text: String) {
+    Text(
+        text.uppercase(),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+    )
+}
+
+@Composable
+private fun RepoRowView(item: ManagedItem, progress: RepoProgress, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+        Modifier.fillMaxWidth().focusRing().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        mihon.feature.managesources.ItemIcon(item, 36.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(item.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val counts = if (progress.offered > 0) {
+                stringResource(MR.strings.ms_installed_of, progress.installed, progress.offered)
+            } else {
+                pluralStringResource(MR.plurals.src_installed_count, progress.installed, progress.installed)
+            }
+            Row {
+                Text(
+                    counts,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (progress.updates > 0) {
+                    Text(
+                        " · " + pluralStringResource(MR.plurals.bs_updates_count, progress.updates, progress.updates),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            if (progress.offered > 0) {
+                LinearProgressIndicator(
+                    progress = { progress.fraction },
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                    gapSize = 0.dp,
+                    drawStopIndicator = {},
+                )
+            }
+        }
+        Icon(MaterialSymbols.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun AddRow(label: String, onClick: () -> Unit) {
+    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+    Row(
+        Modifier.fillMaxWidth().focusRing().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SourceKind.entries.forEach { kind ->
-            val count = items.count { !it.ref.isRepository && (kind == SourceKind.ALL || kind in it.kinds) }
-            FilterChip(
-                selected = kind == selected,
-                onClick = { onSelect(kind) },
-                label = { Text(kindLabel(kind) + if (count > 0) " $count" else "") },
-            )
-        }
+        Icon(
+            MaterialSymbols.Rounded.Add,
+            null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(label, color = MaterialTheme.colorScheme.primary)
     }
 }
 
 @Composable
-fun kindLabel(kind: SourceKind): String = stringResource(
-    when (kind) {
-        SourceKind.ALL -> MR.strings.all
-        SourceKind.MANGA -> MR.strings.media_mode_manga
-        SourceKind.ANIME -> MR.strings.media_mode_anime
-        SourceKind.MOVIES_TV -> MR.strings.media_mode_movies_tv
-        SourceKind.NOVELS -> MR.strings.media_mode_novels
-        SourceKind.BOOKS -> MR.strings.src_kind_books
-    },
-)
+private fun TypeSection(
+    mode: MediaMode,
+    items: List<ManagedItem>,
+    available: List<AvailableSource>,
+    updates: List<SourceUpdate>,
+    addons: Map<String, mihon.feature.media.stremio.InstalledAddon>,
+    onRepo: (ManagedItem) -> Unit,
+    onItem: (ManagedItem) -> Unit,
+    onAddon: (String) -> Unit,
+    onToggle: (mihon.feature.media.stremio.InstalledAddon, Boolean) -> Unit,
+    onAdd: () -> Unit,
+) {
+    val kinds = SourcesSettingsPlanner.kindsOf(mode)
+    val inType = items.filter { item -> item.kinds.any { it in kinds } }
+    val repos = inType.filter {
+        it.ref.isRepository && it.ref !is ManagedRef.PluginRepo
+    }.sortedBy { it.title.lowercase() }
+    val pluginRepos = inType.filter { it.ref is ManagedRef.PluginRepo }
+    val servers = inType.filter { it.section == ManageSection.SERVERS }
+    val addonRows = inType.filter { it.ref is ManagedRef.StremioAddon }
+    val installedCount = inType.count {
+        !it.ref.isRepository && it.section == ManageSection.INSTALLED && it.ref !is ManagedRef.StremioAddon
+    }
+    val summary = listOfNotNull(
+        pluralStringResource(MR.plurals.ms_sources_installed, installedCount, installedCount)
+            .takeIf { installedCount > 0 },
+        pluralStringResource(MR.plurals.ms_addons_count, addonRows.size, addonRows.size)
+            .takeIf { addonRows.isNotEmpty() },
+    ).joinToString(" · ").ifEmpty { stringResource(MR.strings.ms_nothing_yet) }
 
-@Composable
-fun GroupedCardRow(title: String, subtitle: String?, onClick: () -> Unit) {
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.card)
-                .focusRing()
-                .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+    Column(Modifier.padding(top = 20.dp)) {
+        Row(
+            Modifier.padding(horizontal = 32.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            if (subtitle != null) {
+            Box(
+                Modifier.size(36.dp).clip(RoundedCornerShape(9.dp)).background(typeColor(mode)),
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(
-                    subtitle,
+                    mode.label().take(1),
+                    color = androidx.compose.ui.graphics.Color.White,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            Column {
+                Text(mode.label(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    summary,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
+        Text(
+            stringResource(
+                when (mode) {
+                    MediaMode.MANGA -> MR.strings.ms_manga_explain
+                    MediaMode.ANIME -> MR.strings.ms_anime_explain
+                    MediaMode.MOVIES_TV -> MR.strings.ms_movies_explain
+                    MediaMode.NOVELS -> MR.strings.ms_books_explain
+                },
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
+        )
+        Card {
+            if (repos.isNotEmpty()) {
+                SubHeader(
+                    stringResource(
+                        if (mode == MediaMode.NOVELS) MR.strings.ms_plugin_repos else MR.strings.ms_extension_repos,
+                    ),
+                )
+                repos.forEachIndexed { index, repo ->
+                    if (index > 0) HorizontalDivider(Modifier.padding(start = 64.dp), 0.5.dp)
+                    RepoRowView(
+                        repo,
+                        SourcesSettingsPlanner.repoProgress(
+                            repo,
+                            SourcesPageBuilder.repoUrl(repo.ref),
+                            mode,
+                            available,
+                            items,
+                            updates,
+                        ),
+                        onClick = { onRepo(repo) },
+                    )
+                }
+            }
+            if (servers.isNotEmpty()) {
+                SubHeader(
+                    stringResource(if (mode == MediaMode.NOVELS) MR.strings.ms_catalogs else MR.strings.ms_servers),
+                )
+                servers.forEachIndexed { index, server ->
+                    if (index > 0) HorizontalDivider(Modifier.padding(start = 64.dp), 0.5.dp)
+                    PlainRow(server, onClick = { onItem(server) })
+                }
+            }
+            if (addonRows.isNotEmpty() || pluginRepos.isNotEmpty()) {
+                SubHeader(stringResource(MR.strings.ms_addons))
+                addonRows.forEachIndexed { index, row ->
+                    if (index > 0) HorizontalDivider(Modifier.padding(start = 64.dp), 0.5.dp)
+                    val addon = addons[(row.ref as ManagedRef.StremioAddon).addonKey]
+                    val also = SourcesSettingsPlanner.alsoIn(row, mode)
+                    PlainRow(
+                        row,
+                        tag = "STREMIO",
+                        detail = also?.let {
+                            stringResource(
+                                MR.strings.ms_also_in,
+                                MediaMode.entries.first { m ->
+                                    m ==
+                                        it
+                                }.label(),
+                            )
+                        },
+                        onClick = { onAddon(addon?.key ?: return@PlainRow) },
+                        trailing = addon?.let {
+                            { IosSwitch(checked = it.enabled, onCheckedChange = { on -> onToggle(it, on) }) }
+                        },
+                    )
+                }
+                pluginRepos.forEachIndexed { index, row ->
+                    if (index > 0 || addonRows.isNotEmpty()) HorizontalDivider(Modifier.padding(start = 64.dp), 0.5.dp)
+                    PlainRow(row, tag = "PLUGINS", onClick = { onItem(row) })
+                }
+            }
+            AddRow(
+                stringResource(
+                    when (mode) {
+                        MediaMode.MANGA -> MR.strings.ms_add_repo_server
+                        MediaMode.ANIME -> MR.strings.ms_add_repo_addon
+                        MediaMode.MOVIES_TV -> MR.strings.ms_add_addon
+                        MediaMode.NOVELS -> MR.strings.ms_add_plugins_catalog
+                    },
+                ),
+                onAdd,
+            )
+        }
     }
 }
 
 @Composable
-private fun UpdatesBanner(count: Int, onUpdateAll: () -> Unit) {
+private fun typeColor(mode: MediaMode) = when (mode) {
+    MediaMode.MANGA -> IosColors.Blue
+    MediaMode.ANIME -> IosColors.Red
+    MediaMode.MOVIES_TV -> IosColors.Purple
+    MediaMode.NOVELS -> IosColors.Orange
+}
+
+@Composable
+private fun PlainRow(
+    item: ManagedItem,
+    onClick: () -> Unit,
+    tag: String? = null,
+    detail: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
     Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.card)
-            .padding(start = 16.dp, end = 8.dp),
+        Modifier.fillMaxWidth().focusRing().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
-            pluralStringResource(MR.plurals.src_updates_banner, count, count),
-            Modifier.weight(1f).padding(vertical = 10.dp),
-        )
-        TextButton(onClick = onUpdateAll) { Text(stringResource(MR.strings.ext_update_all)) }
-    }
-}
-
-private fun handleAction(
-    context: Context,
-    vm: SourcesViewModel,
-    row: InstalledRow,
-    action: HealthAction,
-    open: () -> Unit,
-) {
-    when (action) {
-        HealthAction.UPDATE -> vm.update(listOf(row.item.ref.key))
-        HealthAction.OPEN_SITE -> row.item.siteUrl?.let(context::openInBrowser)
-        else -> open()
-    }
-}
-
-private fun LazyListScope.installedSection(
-    page: SourcesPage,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-    selection: Set<String>?,
-    installs: Map<String, InstallStep>,
-    onClick: (InstalledRow) -> Unit,
-    onAction: (InstalledRow, HealthAction) -> Unit,
-) {
-    if (page.installed.isEmpty()) return
-    val folded = !expanded && page.installed.size > FOLD_ABOVE
-    val rows = if (folded) page.installed.take(FOLDED_ROWS) else page.installed
-    item(key = "installed-header") {
-        GroupedSectionHeader(stringResource(MR.strings.src_installed_section) + " · ${page.installed.size}")
-    }
-    itemsIndexedStable(rows, key = { "i-" + it.item.ref.key }) { index, row ->
-        GroupedItem(index, rows.size + if (page.installed.size > FOLD_ABOVE) 1 else 0) {
-            InstalledSourceRow(
-                row = row,
-                selected = selection?.contains(row.item.ref.key),
-                updating = installs[row.item.ref.key] == InstallStep.WORKING,
-                onClick = { onClick(row) },
-                onAction = { onAction(row, it) },
-            )
-        }
-    }
-    if (page.installed.size > FOLD_ABOVE) {
-        item(key = "installed-fold") {
-            GroupedItem(rows.size, rows.size + 1) {
-                Text(
-                    if (folded) {
-                        stringResource(MR.strings.src_show_all, page.installed.size)
-                    } else {
-                        stringResource(MR.strings.src_show_less)
-                    },
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.fillMaxWidth().focusRing().clickable(onClick = onToggle).padding(16.dp, 13.dp),
-                )
-            }
-        }
-    }
-}
-
-private fun <T> LazyListScope.itemsIndexedStable(
-    list: List<T>,
-    key: (T) -> Any,
-    content: @Composable (Int, T) -> Unit,
-) {
-    itemsIndexed(list, key = { _, row -> key(row) }) { index, row -> content(index, row) }
-}
-
-private fun LazyListScope.moreSection(
-    rows: List<AvailableSource>,
-    total: Int,
-    repoCount: Int,
-    languages: List<String>,
-    allLanguages: List<String>,
-    loading: Boolean,
-    installs: Map<String, InstallStep>,
-    onGet: (AvailableSource) -> Unit,
-    onBrowseAll: () -> Unit,
-    onLanguages: (Set<String>) -> Unit,
-) {
-    item(key = "more-header") {
-        val context = LocalContext.current
-        var menu by remember { mutableStateOf(false) }
-        Box {
-            GroupedSectionHeader(
-                title = stringResource(MR.strings.src_get_more),
-                trailing = {
+        mihon.feature.managesources.ItemIcon(item, 36.dp)
+        Column(Modifier.weight(1f)) {
+            Text(item.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                tag?.let {
                     Text(
-                        languages.joinToString(", ") {
-                            LocaleHelper.getSourceDisplayName(it, context)
-                        }.ifBlank { stringResource(MR.strings.src_languages_none) } +
-                            " ▾",
+                        it,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.clickable { menu = true },
-                    )
-                },
-            )
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.padding(0.dp)) {
-                (allLanguages + languages).distinct().sorted().forEach { lang ->
-                    DropdownMenuItem(
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(lang in languages, onCheckedChange = null)
-                                Text(LocaleHelper.getSourceDisplayName(lang, context), Modifier.padding(start = 8.dp))
-                            }
-                        },
-                        onClick = {
-                            val own = languages.toSet()
-                            onLanguages(if (lang in own) own - lang else own + lang)
-                        },
+                        modifier = Modifier.clip(RoundedCornerShape(4.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
                     )
                 }
-            }
-        }
-    }
-    if (rows.isEmpty()) {
-        item(key = "more-empty") {
-            Text(
-                stringResource(if (loading) MR.strings.src_loading_repos else MR.strings.src_no_available),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 32.dp, vertical = 6.dp),
-            )
-        }
-        return
-    }
-    val count = rows.size + 1
-    itemsIndexedStable(rows, key = { "a-" + it.id }) { index, source ->
-        GroupedItem(index, count) {
-            AvailableSourceRow(source, installs[source.id], onGet = { onGet(source) })
-        }
-    }
-    item(key = "more-all") {
-        GroupedItem(rows.size, count) {
-            Text(
-                if (repoCount == 1) {
-                    stringResource(MR.strings.src_browse_all_one, total)
-                } else {
-                    stringResource(MR.strings.src_browse_all, total, repoCount)
-                },
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.fillMaxWidth().focusRing().clickable(onClick = onBrowseAll).padding(16.dp, 13.dp),
-            )
-        }
-    }
-}
-
-private fun LazyListScope.reposSection(page: SourcesPage, onOpen: (RepoRow) -> Unit) {
-    if (page.repos.isEmpty()) return
-    item(key = "repos-header") { GroupedSectionHeader(stringResource(MR.strings.src_where_from)) }
-    itemsIndexedStable(page.repos, key = { "r-" + it.item.ref.key }) { index, row ->
-        GroupedItem(index, page.repos.size) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .focusRing()
-                    .clickable { onOpen(row) }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                mihon.feature.managesources.ItemIcon(row.item, 36.dp)
-                Column(Modifier.weight(1f)) {
-                    Text(row.item.title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                val line = detail ?: item.subtitle.takeIf { tag == null }
+                if (line != null) {
                     Text(
-                        row.item.subtitle,
+                        line,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Text(
-                    "${row.installed}/${row.offered}".takeIf { row.offered > 0 } ?: "${row.installed}",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
+            }
+        }
+        if (trailing != null) {
+            trailing()
+        } else {
+            Icon(MaterialSymbols.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun EveryType(
+    languages: String,
+    problems: Int,
+    accountLine: String?,
+    onLanguages: () -> Unit,
+    onHealth: () -> Unit,
+    onMigrate: () -> Unit,
+    onAccount: () -> Unit,
+) {
+    Column(Modifier.padding(top = 20.dp)) {
+        Text(
+            stringResource(MR.strings.ms_for_every_type),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
+        )
+        Card {
+            tachiyomi.presentation.core.components.GroupedRow(
+                title = stringResource(MR.strings.ms_languages_row),
+                subtitle = languages.ifBlank { stringResource(MR.strings.src_languages_none) },
+                onClick = onLanguages,
+            )
+            HorizontalDivider(Modifier.padding(start = 16.dp), 0.5.dp)
+            tachiyomi.presentation.core.components.GroupedRow(
+                title = stringResource(MR.strings.source_health),
+                subtitle = if (problems > 0) {
+                    pluralStringResource(MR.plurals.source_health_failing, problems, problems)
+                } else {
+                    null
+                },
+                onClick = onHealth,
+            )
+            HorizontalDivider(Modifier.padding(start = 16.dp), 0.5.dp)
+            tachiyomi.presentation.core.components.GroupedRow(
+                title = stringResource(MR.strings.ms_migrate_titles),
+                subtitle = stringResource(MR.strings.ms_migrate_titles_detail),
+                onClick = onMigrate,
+            )
+            if (accountLine != null) {
+                HorizontalDivider(Modifier.padding(start = 16.dp), 0.5.dp)
+                tachiyomi.presentation.core.components.GroupedRow(
+                    title = stringResource(MR.strings.src_from_account),
+                    subtitle = accountLine,
+                    onClick = onAccount,
                 )
             }
         }

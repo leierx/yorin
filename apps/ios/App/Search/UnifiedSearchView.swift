@@ -33,7 +33,7 @@ struct UnifiedSearchView: View {
     @State private var books: [UnifiedSearchHit]?
 
     private var sections: Set<UnifiedSearch.Section> {
-        MediaModeStore.shared.novelsEnabled ? scopes.scope.sections : scopes.scope.sections.subtracting([.books])
+        scopes.scope.sections.subtracting(SearchScope.hiddenSections(modes: MediaModeStore.shared.visibleModes))
     }
 
     var body: some View {

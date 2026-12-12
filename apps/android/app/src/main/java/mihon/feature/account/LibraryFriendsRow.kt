@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -39,7 +40,8 @@ import yorin.account.Recommendation
 import tachiyomi.presentation.core.util.collectAsState as collectPreference
 
 /**
- * Library's "From friends": unseen recommendations, newest first. Opening one marks it seen; Dismiss marks them all
+ * Library's "From friends": unseen recommendations, newest first, each marked In library or with a + that adds
+ * it. Opening one marks it seen; Dismiss marks them all
  * seen. Nothing shows when signed out or when everything was seen.
  */
 @Composable
@@ -50,7 +52,13 @@ fun LibraryFriendsRow() {
     val account = context.appGraph.yorinAccount
     val enabled by account.preferences.enabled.collectPreference()
     val social by account.social.collectAsState()
-    val unseen = if (enabled) social.unseen.sortedByDescending { it.createdAt } else emptyList()
+    val dismissed by account.preferences.dismissedRecommendations.collectPreference()
+    val unseen = if (enabled) {
+        RecommendationInbox.newestFirst(RecommendationInbox.visible(social.unseen, dismissed))
+    } else {
+        emptyList()
+    }
+    val library = rememberRecommendationLibrary(unseen)
 
     AnimatedVisibility(visible = unseen.isNotEmpty(), exit = shrinkVertically() + fadeOut()) {
         ShelfRow(
@@ -61,19 +69,36 @@ fun LibraryFriendsRow() {
         ) {
             items(unseen, key = { it.id }) { rec ->
                 val friend = social.friends.firstOrNull { it.userId == rec.sender }
-                FriendCard(rec, sender = friend?.displayName, avatarUrl = friend?.avatarUrl) {
+                val open: () -> Unit = {
                     scope.launch {
                         runCatching { account.markSeen(rec.id) }
                         RecommendationOpener.open(context, navigator, rec.kind, rec.item)
                     }
                 }
+                FriendCard(
+                    rec,
+                    sender = friend?.displayName,
+                    avatarUrl = friend?.avatarUrl,
+                    inLibrary = rec.id in library.inLibrary,
+                    adding = rec.id in library.adding,
+                    onAdd = { library.add(rec, needsChoice = open) },
+                    onClick = open,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun FriendCard(rec: Recommendation, sender: String?, avatarUrl: String?, onClick: () -> Unit) {
+private fun FriendCard(
+    rec: Recommendation,
+    sender: String?,
+    avatarUrl: String?,
+    inLibrary: Boolean,
+    adding: Boolean,
+    onAdd: () -> Unit,
+    onClick: () -> Unit,
+) {
     Column(
         modifier = Modifier
             .width(100.dp)
@@ -95,6 +120,13 @@ private fun FriendCard(rec: Recommendation, sender: String?, avatarUrl: String?,
             if (sender != null) {
                 Box(Modifier.padding(6.dp)) {
                     Avatar(url = avatarUrl, name = sender, sizeDp = 24)
+                }
+            }
+            Box(Modifier.align(Alignment.TopEnd).padding(6.dp)) {
+                if (inLibrary) {
+                    InLibraryBadge()
+                } else if (RecommendationInbox.addable(rec.kind)) {
+                    AddToLibraryButton(title = rec.item.title, onClick = onAdd, compact = true, busy = adding)
                 }
             }
         }

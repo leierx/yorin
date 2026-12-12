@@ -115,6 +115,13 @@ object MediaBackupFields {
     const val EXTRAS_SETTINGS = 5
     const val EXTRAS_NOVEL_REPOS = 6
 
+    /** Yorin JS repos and Aidoku source lists; never APK repos (Mihon's go in top-level 106). */
+    const val EXTRAS_MANGA_REPOS = 7
+
+    const val MANGA_REPO_URL = 1
+    const val MANGA_REPO_NAME = 2
+    const val MANGA_REPO_KIND = 3
+
     const val NOVEL_REPO_URL = 1
     const val NOVEL_REPO_NAME = 2
 

@@ -57,10 +57,10 @@ let package = Package(
             ]
         ),
 
-        // GRDB schema, migrations and repositories.
+        // GRDB schema, migrations and repositories. Reads SourceRuntime's ZIP reader for Paperback backups.
         .target(
             name: "MangaData",
-            dependencies: ["MangaCore", .product(name: "GRDB", package: "GRDB.swift")]
+            dependencies: ["MangaCore", "SourceRuntime", .product(name: "GRDB", package: "GRDB.swift")]
         ),
 
         // Folder sync between devices: each install writes its own file in a shared folder

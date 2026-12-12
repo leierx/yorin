@@ -11,6 +11,8 @@ public struct ShioriExtras: Equatable, Sendable {
     public var settings: [BackupSetting] = []
     /// LNReader plugin repos (field 6), never mixed into `mediaSourceRepos`.
     public var novelRepos: [BackupNovelSourceRepo] = []
+    /// Manga source repos (field 7): Yorin JS repos and Aidoku source lists, never APK repos.
+    public var mangaRepos: [BackupMangaSourceRepo] = []
 
     public static let iosAppID = "shiori-ios"
 
@@ -18,16 +20,19 @@ public struct ShioriExtras: Equatable, Sendable {
         stremioAddons: [BackupStremioAddon] = [],
         mediaSourceRepos: [BackupMediaSourceRepo] = [],
         settings: [BackupSetting] = [],
-        novelRepos: [BackupNovelSourceRepo] = []
+        novelRepos: [BackupNovelSourceRepo] = [],
+        mangaRepos: [BackupMangaSourceRepo] = []
     ) {
         self.stremioAddons = stremioAddons
         self.mediaSourceRepos = mediaSourceRepos
         self.settings = settings
         self.novelRepos = novelRepos
+        self.mangaRepos = mangaRepos
     }
 
     public var isEmpty: Bool {
         stremioAddons.isEmpty && mediaSourceRepos.isEmpty && settings.isEmpty && novelRepos.isEmpty
+            && mangaRepos.isEmpty
     }
 
     init(protobuf data: Data) throws {
@@ -43,6 +48,7 @@ public struct ShioriExtras: Equatable, Sendable {
             case Field.mediaSourceRepos: try mediaSourceRepos.append(BackupMediaSourceRepo(protobuf: value.data))
             case Field.settings: try settings.append(BackupSetting(protobuf: value.data))
             case Field.novelRepos: try novelRepos.append(BackupNovelSourceRepo(protobuf: value.data))
+            case Field.mangaRepos: try mangaRepos.append(BackupMangaSourceRepo(protobuf: value.data))
             default: break
             }
         }
@@ -64,6 +70,9 @@ public struct ShioriExtras: Equatable, Sendable {
         }
         for repo in novelRepos {
             writer.bytes(Field.novelRepos, repo.protobuf())
+        }
+        for repo in mangaRepos {
+            writer.bytes(Field.mangaRepos, repo.protobuf())
         }
         return writer.data
     }

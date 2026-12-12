@@ -41,15 +41,16 @@ import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import kotlinx.coroutines.flow.MutableStateFlow
+import mihon.app.di.appGraph
 import mihon.feature.managesources.ExtensionsScreen
 import mihon.feature.managesources.ExtensionsTab
 import mihon.feature.media.discover.Loadable
 import mihon.feature.media.servers.ConnectedServersSection
 import mihon.feature.media.servers.ServerScope
 import mihon.feature.media.ui.MediaMode
+import mihon.feature.media.ui.browse.DiscoverSourcesPicker
 import mihon.feature.sourcehealth.SourceHealthScreen
-import mihon.feature.sources.SourceKind
-import mihon.feature.sources.SourcesScreen
+import mihon.feature.sources.browse.BrowseSourcesBody
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
 import mihon.icons.materialsymbols.rounded.Check
@@ -63,6 +64,7 @@ import tachiyomi.presentation.core.components.SegmentedPicker
 import tachiyomi.presentation.core.components.material.PullRefresh
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
 
 /**
  * Modern Browse for manga: search, the featured carousel, then Continue reading, the pinned strip, a shelf per chosen
@@ -73,6 +75,8 @@ fun ModernMangaBrowse() {
     val navigator = LocalNavigator.currentOrThrow
     var picking by rememberSaveable { mutableStateOf(false) }
     var customizing by rememberSaveable { mutableStateOf(false) }
+    val discoverPreferences = LocalContext.current.appGraph.discoverPreferences
+    val segment by discoverPreferences.browseSegment.collectAsState()
     Scaffold(
         topBarScrollBehavior = tabRootScrollBehavior(),
         topBar = { scrollBehavior ->
@@ -82,33 +86,29 @@ fun ModernMangaBrowse() {
                 scrollBehavior = scrollBehavior,
                 actions = {
                     AppBarActions(
-                        listOf(
-                            AppBar.Action(
-                                title = stringResource(MR.strings.label_extensions),
-                                icon = MaterialSymbols.RoundedFilled.Extension,
-                                onClick = { navigator.push(SourcesScreen(SourceKind.MANGA)) },
+                        browseOptions(MediaMode.MANGA, onStyle = { picking = true }, onCustomize = {
+                            customizing = true
+                        }) + listOf(
+                            AppBar.OverflowAction(
+                                title = stringResource(MR.strings.label_migration),
+                                onClick = { navigator.push(ModernManageScreen(1)) },
                             ),
-                        ) +
-                            browseOptions(MediaMode.MANGA, onStyle = { picking = true }, onCustomize = {
-                                customizing =
-                                    true
-                            }) +
-                            listOf(
-                                AppBar.OverflowAction(
-                                    title = stringResource(MR.strings.label_migration),
-                                    onClick = { navigator.push(ModernManageScreen(1)) },
-                                ),
-                                AppBar.OverflowAction(
-                                    title = stringResource(MR.strings.source_health),
-                                    onClick = { navigator.push(SourceHealthScreen()) },
-                                ),
+                            AppBar.OverflowAction(
+                                title = stringResource(MR.strings.source_health),
+                                onClick = { navigator.push(SourceHealthScreen()) },
                             ),
+                        ),
                     )
                 },
+                bottomContent = { DiscoverSourcesPicker(segment, discoverPreferences.browseSegment::set) },
             )
         },
     ) { padding ->
-        ModernMangaContent(padding, onCustomize = { customizing = true })
+        if (segment == 1) {
+            BrowseSourcesBody(MediaMode.MANGA, padding)
+        } else {
+            ModernMangaContent(padding, onCustomize = { customizing = true })
+        }
     }
     if (picking) BrowseStyleDialog(onDismissRequest = { picking = false })
     if (customizing) CustomizeBrowseSheet(MediaMode.MANGA, onDismissRequest = { customizing = false })

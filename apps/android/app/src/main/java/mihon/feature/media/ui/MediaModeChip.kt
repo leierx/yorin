@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,7 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,8 +39,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.components.AdaptiveSheet
+import cafe.adriel.voyager.navigator.LocalNavigator
 import eu.kanade.presentation.components.DropdownMenu
+import eu.kanade.tachiyomi.ui.setting.SettingsScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
@@ -58,10 +57,7 @@ import mihon.icons.materialsymbols.rounded.Movie
 import mihon.icons.materialsymbols.rounded.SmartDisplay
 import mihon.icons.materialsymbols.rounded.Tune
 import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.components.GroupedDivider
-import tachiyomi.presentation.core.components.GroupedSwitchRow
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.theme.GroupedSection
 import tachiyomi.presentation.core.theme.IosColors
 import tachiyomi.presentation.core.theme.iosGlassCapsule
 import tachiyomi.presentation.core.util.collectAsState
@@ -117,7 +113,7 @@ fun rememberMediaMode(): MediaMode {
 
 /** Library counts per mode for the chip's menu. */
 @Composable
-private fun rememberModeCounts(active: Boolean): Map<MediaMode, Int> {
+fun rememberModeCounts(active: Boolean): Map<MediaMode, Int> {
     val graph = LocalContext.current.appGraph
     val counts by produceState(emptyMap<MediaMode, Int>(), active) {
         // Only the open menu shows them; counting at launch cost the first frames
@@ -155,7 +151,7 @@ fun MediaModeChip() {
     val mediaOn by prefs.enabled.collectAsState()
     val novelsOn by prefs.novelsEnabled.collectAsState()
     var expanded by remember { mutableStateOf(false) }
-    var manage by rememberSaveable { mutableStateOf(false) }
+    val navigator = LocalNavigator.current
     val chipDescription = stringResource(MR.strings.media_mode_chip_description, mode.label())
 
     Box {
@@ -211,12 +207,11 @@ fun MediaModeChip() {
             },
             onManage = {
                 expanded = false
-                manage = true
+                navigator?.push(SettingsScreen(SettingsScreen.Destination.Media))
             },
         )
         ModeChipCoachMark(mode)
     }
-    if (manage) ManageModesSheet(onDismissRequest = { manage = false })
 }
 
 @Composable
@@ -263,36 +258,6 @@ private fun ModeMenu(
             text = { Text(stringResource(MR.strings.media_manage_modes)) },
             onClick = onManage,
         )
-    }
-}
-
-/** Hide modes you don't use; the chip offers only the rest. */
-@Composable
-fun ManageModesSheet(onDismissRequest: () -> Unit) {
-    val prefs = LocalContext.current.appGraph.mediaPreferences
-    val hidden by prefs.hiddenModes.collectAsState()
-    val novelsOn by prefs.novelsEnabled.collectAsState()
-    val offered = MediaModes.offered(novelsOn)
-    AdaptiveSheet(onDismissRequest = onDismissRequest) {
-        Column(Modifier.padding(vertical = 20.dp)) {
-            Text(
-                text = stringResource(MR.strings.media_manage_modes_title),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-            )
-            GroupedSection(footer = stringResource(MR.strings.media_manage_modes_footer)) {
-                offered.forEachIndexed { index, item ->
-                    if (index > 0) GroupedDivider()
-                    GroupedSwitchRow(
-                        title = item.label(),
-                        checked = item.name !in hidden,
-                        onCheckedChange = { prefs.hiddenModes.set(MediaModes.toggleHidden(hidden, item, offered)) },
-                        icon = item.icon,
-                        iconColor = item.tint,
-                    )
-                }
-            }
-        }
     }
 }
 

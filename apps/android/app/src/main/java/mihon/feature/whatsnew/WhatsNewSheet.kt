@@ -27,6 +27,8 @@ import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.util.system.friendsConfigured
 import mihon.app.di.appGraph
+import mihon.feature.media.ui.MediaMode
+import mihon.feature.media.ui.MediaModes
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Autorenew
 import mihon.icons.materialsymbols.rounded.Bedtime
@@ -666,6 +668,20 @@ internal val notesByVersion: List<Pair<Int, List<Highlight>>> = listOf(
             MR.strings.whats_new_75_other_title,
         ),
     ),
+    76 to listOf(
+        Highlight(
+            MaterialSymbols.Rounded.Explore,
+            Color(0xFF007AFF),
+            MR.strings.whats_new_76_browse_title,
+            MR.strings.whats_new_76_browse,
+        ),
+        Highlight(
+            MaterialSymbols.Rounded.Tune,
+            Color(0xFFAF52DE),
+            MR.strings.whats_new_76_modes_title,
+            MR.strings.whats_new_76_modes,
+        ),
+    ),
 )
 
 /** The notes to show: every release after [sinceVersion] (so a skipped update isn't missed), else the latest. */
@@ -753,6 +769,11 @@ private fun WhatsNewList(versions: List<Int>, onDismissRequest: () -> Unit) {
                     header = stringResource(MR.strings.whats_new_switches),
                     footer = stringResource(MR.strings.whats_new_switches_footer),
                 ) {
+                    val mediaPreferences = graph.mediaPreferences
+                    val hidden by mediaPreferences.hiddenModes.collectAsState()
+                    val mediaOn by mediaPreferences.enabled.collectAsState()
+                    val novelsOn by mediaPreferences.novelsEnabled.collectAsState()
+                    val modeFlags = MediaModes.Flags(hidden, mediaOn, novelsOn)
                     switches.forEachIndexed { index, switch ->
                         if (index > 0) GroupedDivider()
                         when (switch) {
@@ -791,13 +812,19 @@ private fun WhatsNewList(versions: List<Int>, onDismissRequest: () -> Unit) {
                                 MR.strings.pref_media_enabled,
                                 MaterialSymbols.Rounded.SmartDisplay,
                                 Color(0xFFFF2D55),
-                            )
+                                enabled = !mediaOn || MediaModes.canTurnOffMedia(modeFlags),
+                            ) { on ->
+                                graph.mediaPreferences.let { it.apply(MediaModes.setMediaOn(it.flags(), on)) }
+                            }
                             WhatsNewSwitch.Novels -> PreferenceSwitch(
                                 graph.mediaPreferences.novelsEnabled,
                                 MR.strings.pref_novels_enabled,
                                 MaterialSymbols.Rounded.Book,
                                 IosColors.Novels,
-                            )
+                                enabled = !novelsOn || MediaModes.canTurnOff(modeFlags, MediaMode.NOVELS),
+                            ) { on ->
+                                graph.mediaPreferences.let { it.apply(MediaModes.setNovelsOn(it.flags(), on)) }
+                            }
                         }
                     }
                 }
@@ -813,13 +840,21 @@ private fun WhatsNewList(versions: List<Int>, onDismissRequest: () -> Unit) {
 }
 
 @Composable
-private fun PreferenceSwitch(preference: Preference<Boolean>, title: StringResource, icon: ImageVector, color: Color) {
+private fun PreferenceSwitch(
+    preference: Preference<Boolean>,
+    title: StringResource,
+    icon: ImageVector,
+    color: Color,
+    enabled: Boolean = true,
+    onChange: (Boolean) -> Unit = preference::set,
+) {
     val checked by preference.collectAsState()
     GroupedSwitchRow(
         title = stringResource(title),
         checked = checked,
-        onCheckedChange = preference::set,
+        onCheckedChange = onChange,
         icon = icon,
         iconColor = color,
+        enabled = enabled,
     )
 }

@@ -17,6 +17,7 @@ import eu.kanade.tachiyomi.ui.player.ResumeBehaviour
 import mihon.app.di.appGraph
 import mihon.feature.media.core.MediaLanguage
 import mihon.feature.media.core.SkipMode
+import mihon.feature.sources.browse.HowYouWatch
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -32,6 +33,14 @@ object SettingsWatchingScreen : SearchableSettings {
         val context = LocalContext.current
         val prefs = remember { context.appGraph.playerPreferences }
         return listOf(
+            Preference.PreferenceGroup(
+                title = stringResource(MR.strings.src_how_you_watch),
+                preferenceItems = listOf(
+                    Preference.PreferenceItem.CustomPreference(stringResource(MR.strings.src_how_you_watch)) {
+                        HowYouWatch()
+                    },
+                ),
+            ),
             playerGroup(prefs),
             flowGroup(prefs),
             subtitlesGroup(prefs),

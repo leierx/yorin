@@ -171,8 +171,11 @@ object MediaFixtureSummary {
         topLevelRecords(bytes).map { it.first }.toSortedSet().toList()
 
     /** Fields 1, 2 and 101 exactly as written, in order: what stock Mihon reads. */
-    fun mangaFieldBytes(bytes: ByteArray): ByteArray = topLevelRecords(bytes)
-        .filter { it.first in setOf(1, 2, 101) }
+    fun mangaFieldBytes(bytes: ByteArray): ByteArray = fieldBytes(bytes, setOf(1, 2, 101))
+
+    /** The whole records (tag, length and value) of the top-level [fields], in file order. */
+    fun fieldBytes(bytes: ByteArray, fields: Set<Int>): ByteArray = topLevelRecords(bytes)
+        .filter { it.first in fields }
         .fold(ByteArray(0)) { acc, (_, range) -> acc + bytes.copyOfRange(range.first, range.last + 1) }
 
     /** Each top-level field number with the byte range of its whole record. */

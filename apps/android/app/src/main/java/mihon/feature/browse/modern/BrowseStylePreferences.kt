@@ -36,6 +36,26 @@ class BrowseStylePreferences(preferenceStore: PreferenceStore) {
         preferenceStore.getString(Preference.appStateKey("browse_recent_searches_${it.layoutKey}"), "")
     }
 
+    /** "Show in Sources" (device settings, not synced): the sections of Browse › Sources, all on by default. */
+    val showLastUsed: Preference<Boolean> =
+        preferenceStore.getBoolean(Preference.appStateKey("browse_sources_last_used"), true)
+    val showPinned: Preference<Boolean> =
+        preferenceStore.getBoolean(Preference.appStateKey("browse_sources_pinned"), true)
+    val groupByLanguage: Preference<Boolean> =
+        preferenceStore.getBoolean(Preference.appStateKey("browse_sources_group_by_language"), true)
+
+    /** Also Settings › Browse › "Get more below your sources". */
+    val showGetMore: Preference<Boolean> =
+        preferenceStore.getBoolean(Preference.appStateKey("browse_sources_get_more"), true)
+
+    /** Settings › Browse › "Show every type as tabs": kind chips above the list, switching the kind in Browse only. */
+    val everyTypeAsTabs: Preference<Boolean> =
+        preferenceStore.getBoolean(Preference.appStateKey("browse_sources_every_type_tabs"), false)
+
+    /** The kind the chips picked (a [MediaMode] name), for Browse only. */
+    val chipMode: Preference<String> =
+        preferenceStore.getString(Preference.appStateKey("browse_sources_chip_mode"), MediaMode.MANGA.name)
+
     private var countedThisLaunch = false
 
     fun style(): BrowseStyle = BrowseStyle.of(styleKey.get())

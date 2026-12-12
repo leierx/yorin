@@ -68,6 +68,7 @@ pub(crate) fn restore(
     let mut summary = RestoreSummary::default();
     if options.manga {
         restore_manga_part(&tx, backup, now, &mut summary)?;
+        crate::manga_repos::restore_manga_repos(&tx, backup, now, &mut summary)?;
     }
     if options.media {
         restore_media_part(&tx, backup, now, &mut summary)?;

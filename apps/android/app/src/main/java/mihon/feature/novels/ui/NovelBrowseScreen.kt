@@ -20,10 +20,10 @@ import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.tabRootScrollBehavior
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import mihon.app.di.appGraph
-import mihon.feature.managesources.ExtensionsScreen
-import mihon.feature.managesources.ExtensionsTab
-import mihon.feature.sources.SourceKind
-import mihon.feature.sources.SourcesScreen
+import mihon.feature.media.ui.MediaMode
+import mihon.feature.media.ui.browse.DiscoverSourcesPicker
+import mihon.feature.sources.browse.BrowseSourcesBody
+import mihon.feature.sources.browse.browseSourcesOverflow
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Book
 import mihon.icons.materialsymbols.rounded.Public
@@ -56,9 +56,8 @@ fun NovelBrowseScreen() {
         viewModel.reload()
         onPauseOrDispose {}
     }
-    val hiddenIds by context.appGraph.novelPreferences.hiddenSources.collectAsState()
-    val shownPlugins = state.installed.filter { it.sourceId.toString() !in hiddenIds }
-    val manage = { navigator.push(SourcesScreen(SourceKind.NOVELS)) }
+    val discoverPreferences = context.appGraph.discoverPreferences
+    val segment by discoverPreferences.browseSegment.collectAsState()
 
     Scaffold(
         topBarScrollBehavior = tabRootScrollBehavior(),
@@ -67,22 +66,14 @@ fun NovelBrowseScreen() {
                 title = stringResource(MR.strings.browse),
                 largeTitle = true,
                 scrollBehavior = scrollBehavior,
-                actions = {
-                    AppBarActions(
-                        listOf(
-                            AppBar.Action(
-                                title = stringResource(MR.strings.label_extensions),
-                                icon = MaterialSymbols.RoundedFilled.Extension,
-                                iconTint = novelAccentText(),
-                                onClick = manage,
-                            ),
-                        ),
-                    )
-                },
+                actions = { AppBarActions(browseSourcesOverflow()) },
+                bottomContent = { DiscoverSourcesPicker(segment, discoverPreferences.browseSegment::set) },
             )
         },
     ) { padding ->
-        if (!state.loaded) {
+        if (segment == 1) {
+            BrowseSourcesBody(MediaMode.NOVELS, padding)
+        } else if (!state.loaded) {
             LoadingScreen(Modifier.padding(padding))
         } else {
             LazyColumn(
@@ -113,41 +104,6 @@ fun NovelBrowseScreen() {
                     )
                 }
                 item { NovelServersSection(servers) }
-                item {
-                    GroupedSection(header = stringResource(MR.strings.novels_sources)) {
-                        if (shownPlugins.isEmpty() && state.broken.isEmpty()) {
-                            GroupedRow(
-                                title = stringResource(MR.strings.novels_add_repo),
-                                subtitle = stringResource(MR.strings.novels_no_sources),
-                                icon = MaterialSymbols.Rounded.Public,
-                                iconColor = novelAccentText(),
-                                onClick = manage,
-                            )
-                        }
-                        shownPlugins.forEachIndexed { index, plugin ->
-                            if (index > 0) GroupedDivider()
-                            GroupedRow(
-                                title = plugin.name,
-                                subtitle = listOf(plugin.lang, plugin.version).filter {
-                                    it.isNotBlank()
-                                }.joinToString(" · "),
-                                icon = MaterialSymbols.Rounded.Book,
-                                iconColor = novelAccentText(),
-                                onClick = { navigator.push(NovelSourceScreen(plugin.sourceId)) },
-                            )
-                        }
-                        state.broken.forEach { plugin ->
-                            if (shownPlugins.isNotEmpty() || plugin != state.broken.first()) GroupedDivider()
-                            GroupedRow(
-                                title = plugin.name,
-                                subtitle = stringResource(MR.strings.novels_plugin_broken),
-                                icon = MaterialSymbols.Rounded.Public,
-                                iconColor = IosColors.Red,
-                                onClick = manage,
-                            )
-                        }
-                    }
-                }
             }
         }
     }

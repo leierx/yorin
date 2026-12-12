@@ -19,6 +19,9 @@ import eu.kanade.tachiyomi.ui.more.DownloadQueueState
 import eu.kanade.tachiyomi.ui.setting.SettingsScreen
 import mihon.app.di.appGraph
 import mihon.feature.account.AccountSettingsRows
+import mihon.feature.media.ui.MediaMode
+import mihon.feature.media.ui.MediaModes
+import mihon.feature.media.ui.label
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ChromeReaderMode
 import mihon.icons.materialsymbols.automirroredrounded.Help
@@ -147,11 +150,14 @@ fun MoreScreen(
             item {
                 // Kept near the top and shown even when off: it is where the media switch lives.
                 GroupedSection(modifier = Modifier.padding(top = SectionGap)) {
+                    val mediaPreferences = androidx.compose.ui.platform.LocalContext.current.appGraph.mediaPreferences
+                    val hiddenModes by mediaPreferences.hiddenModes.collectAsState()
+                    val novelsOn by mediaPreferences.novelsEnabled.collectAsState()
+                    val modesOn = MediaModes.on(MediaModes.Flags(hiddenModes, mediaEnabled, novelsOn))
+                    val modeLabels = MediaMode.entries.filter { it in modesOn }.map { it.label() }
                     GroupedRow(
-                        title = stringResource(MR.strings.pref_media_enabled),
-                        subtitle = stringResource(
-                            if (mediaEnabled) MR.strings.pref_media_on else MR.strings.pref_media_off,
-                        ),
+                        title = stringResource(MR.strings.media_manage_modes_title),
+                        subtitle = modeLabels.joinToString(),
                         icon = MaterialSymbols.Rounded.SmartDisplay,
                         iconColor = IosColors.Red,
                         onClick = { onClickSettings(SettingsScreen.Destination.Media) },

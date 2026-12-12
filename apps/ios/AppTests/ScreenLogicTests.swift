@@ -22,11 +22,12 @@ struct SourceSectionsTests {
             languages: ["all", "en"],
             lastUsed: 1
         )
-        #expect(sections.map(\.title) == ["Last used", "Pinned", "Multi", SourceSections.languageName("en")])
+        // The last used source and the pinned one are not repeated under their language, so English is empty and
+        // has no section; hidden and disabled sources are left out.
+        #expect(sections.map(\.title) == ["Last used", "Pinned", "Multi"])
         #expect(sections[0].sources.map(\.id) == [1])
         #expect(sections[1].sources.map(\.id) == [3])
-        // A pinned source is not repeated under its language; hidden and disabled ones are left out.
-        #expect(sections[3].sources.map(\.id) == [1])
+        #expect(sections[2].sources.map(\.id) == [2])
     }
 
     @Test func noLastUsedSectionWhenItIsNotVisible() {

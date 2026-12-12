@@ -69,7 +69,9 @@ private struct MediaOnboardingPresenter: ViewModifier {
                 .formSheetSizing()
             }
             .sheet(isPresented: $showingExtensions) {
-                RoutedStack { SourcesPage(tab: extensionsSegment == .sources ? .anime : .moviesTV, showsDone: true) }
+                RoutedStack {
+                    SettingsSourcesPage(jump: extensionsSegment == .sources ? .anime : .moviesTV, showsDone: true)
+                }
             }
             .task(id: trigger) {
                 try? await Task.sleep(for: .milliseconds(600))

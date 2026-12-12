@@ -39,6 +39,7 @@ object SettingsBrowseScreen : SearchableSettings {
         val getExtensionStoreCountAsFlow = remember { context.appGraph.getExtensionStoreCountAsFlow }
 
         val reposCount by getExtensionStoreCountAsFlow().collectAsState(0)
+        val browsePreferences = remember { context.appGraph.browseStylePreferences }
 
         return listOf(
             Preference.PreferenceGroup(
@@ -54,16 +55,31 @@ object SettingsBrowseScreen : SearchableSettings {
                 ),
             ),
             Preference.PreferenceGroup(
-                title = stringResource(MR.strings.label_sources),
+                title = stringResource(MR.strings.bs_settings_group),
                 preferenceItems = listOf(
                     Preference.PreferenceItem.SwitchPreference(
-                        preference = sourcePreferences.hideInLibraryItems,
-                        title = stringResource(MR.strings.pref_hide_in_library_items),
+                        preference = browsePreferences.showGetMore,
+                        title = stringResource(MR.strings.bs_get_more_below),
+                        subtitle = stringResource(MR.strings.bs_get_more_below_summary),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = browsePreferences.everyTypeAsTabs,
+                        title = stringResource(MR.strings.bs_every_type_tabs),
+                        subtitle = stringResource(MR.strings.bs_every_type_tabs_summary),
                     ),
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.manage_sources),
                         subtitle = stringResource(MR.strings.manage_sources_summary),
                         onClick = { navigator.push(SourcesScreen()) },
+                    ),
+                ),
+            ),
+            Preference.PreferenceGroup(
+                title = stringResource(MR.strings.label_sources),
+                preferenceItems = listOf(
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = sourcePreferences.hideInLibraryItems,
+                        title = stringResource(MR.strings.pref_hide_in_library_items),
                     ),
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.extensionStores),
