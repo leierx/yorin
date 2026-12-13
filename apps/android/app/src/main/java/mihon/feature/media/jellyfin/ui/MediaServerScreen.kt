@@ -46,6 +46,7 @@ import mihon.feature.media.jellyfin.JellyfinLibrary
 import mihon.feature.media.ui.MediaPosterCell
 import mihon.feature.media.ui.detail.MediaDetailScreen
 import mihon.feature.media.ui.mediaErrorMessage
+import mihon.feature.sources.RemoveServerRow
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.IosSearchField
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -127,6 +128,18 @@ class MediaServerScreen(private val sourceId: Long) : Screen() {
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
                 val loaded = home
+                val removeRow: (@Composable () -> Unit)? = record?.let { server ->
+                    {
+                        RemoveServerRow(
+                            name = server.name,
+                            message = stringResource(MR.strings.jellyfin_remove_message),
+                            onRemove = {
+                                servers.remove(sourceId)
+                                navigator.pop()
+                            },
+                        )
+                    }
+                }
                 val libraries = loaded?.getOrNull()?.libraries.orEmpty()
                 if (query.isBlank() && libraries.isNotEmpty()) {
                     Row(
@@ -153,9 +166,15 @@ class MediaServerScreen(private val sourceId: Long) : Screen() {
                 when {
                     query.isNotBlank() -> SearchResults(query, open)
                     loaded == null -> LoadingScreen()
-                    loaded.isFailure -> EmptyScreen(message = mediaErrorMessage(context, loaded.exceptionOrNull()!!))
-                    library != null -> LibraryGrid(library!!, open)
-                    loaded.getOrThrow().rows.isEmpty() -> EmptyScreen(stringResource(MR.strings.no_results_found))
+                    loaded.isFailure -> EmptyScreen(
+                        message = mediaErrorMessage(context, loaded.exceptionOrNull()!!),
+                        footer = removeRow,
+                    )
+                    library != null -> LibraryGrid(library!!, open, removeRow)
+                    loaded.getOrThrow().rows.isEmpty() -> EmptyScreen(
+                        stringResource(MR.strings.no_results_found),
+                        footer = removeRow,
+                    )
                     else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                         loaded.getOrThrow().rows.forEach { row ->
                             item(key = row.title) {
@@ -178,6 +197,7 @@ class MediaServerScreen(private val sourceId: Long) : Screen() {
                                 }
                             }
                         }
+                        removeRow?.let { row -> item(key = "remove") { row() } }
                     }
                 }
             }
@@ -210,7 +230,11 @@ class MediaServerScreen(private val sourceId: Long) : Screen() {
     }
 
     @Composable
-    private fun LibraryGrid(libraryId: String, open: (JellyfinCard) -> Unit) {
+    private fun LibraryGrid(
+        libraryId: String,
+        open: (JellyfinCard) -> Unit,
+        footer: (@Composable () -> Unit)?,
+    ) {
         val context = LocalContext.current
         val servers = context.appGraph.jellyfinServers
         var grid by remember(libraryId) { mutableStateOf(Grid()) }
@@ -241,6 +265,7 @@ class MediaServerScreen(private val sourceId: Long) : Screen() {
                 onMore = { if (!grid.loading && grid.error == null) requested++ },
                 onRetry = if (grid.error != null) ({ requested++ }) else null,
                 open = open,
+                footer = footer,
             )
         }
     }
@@ -253,6 +278,7 @@ class MediaServerScreen(private val sourceId: Long) : Screen() {
         onMore: () -> Unit,
         onRetry: (() -> Unit)?,
         open: (JellyfinCard) -> Unit,
+        footer: (@Composable () -> Unit)? = null,
     ) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(112.dp),
@@ -279,6 +305,7 @@ class MediaServerScreen(private val sourceId: Long) : Screen() {
                     }
                 }
             }
+            footer?.let { row -> item(key = "remove", span = { GridItemSpan(maxLineSpan) }) { row() } }
         }
     }
 }

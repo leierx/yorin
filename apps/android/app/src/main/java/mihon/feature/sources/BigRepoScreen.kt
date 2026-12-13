@@ -58,6 +58,7 @@ import tachiyomi.presentation.core.theme.groupedRow
 private fun AvailableSource.rowKey(): String? = when (val origin = origin) {
     is SourceOrigin.Apk -> ManagedRef.MangaExtension(origin.extension.pkgName).key
     is SourceOrigin.Js -> ManagedRef.JsExtension(origin.info.pkg).key
+    is SourceOrigin.Aniyomi -> ManagedRef.AniyomiExtension(origin.extension.pkgName).key
     is SourceOrigin.Media -> ManagedRef.MediaSource(origin.entry.sourceId).key
     is SourceOrigin.Novel -> ManagedRef.NovelPlugin(origin.entry.pluginId).key
     null -> null

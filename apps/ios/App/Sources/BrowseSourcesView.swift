@@ -21,6 +21,7 @@ struct BrowseSourcesView: View {
     @State private var detail: SourceListItem?
     @State private var pendingUnverified: AvailableItem?
     @State private var editingServer: BookServer?
+    @State private var removingServer: ServerRemovalTarget?
     @AppStorage(BrowseSourcesKeys.lastUsed) private var showLastUsed = true
     @AppStorage(BrowseSourcesKeys.pinned) private var showPinned = true
     @AppStorage(BrowseSourcesKeys.groupByLanguage) private var groupByLanguage = true
@@ -169,6 +170,7 @@ struct BrowseSourcesView: View {
             }
         }
         .sheet(item: $editingServer) { BookServerSheet(editing: $0) }
+        .serverRemovalDialog($removingServer)
         .task { await load() }
         .task { await ExtensionIcons.refreshOnce(app: app, repositories: preferences.extensionRepositories) }
         .onChange(of: queue.finished) { Task { await model.reloadInstalled(app: app, preferences: preferences) } }
@@ -484,8 +486,8 @@ struct BrowseSourcesView: View {
     private var serverSections: some View {
         switch kind {
         case .anime, .moviesTV:
-            MediaServersBrowseSection()
-            MediaSharesBrowseSection()
+            MediaServersBrowseSection(removing: $removingServer)
+            MediaSharesBrowseSection(removing: $removingServer)
         case .novels:
             Section {
                 NavigationLink(value: Route.gutenberg) {
@@ -499,9 +501,15 @@ struct BrowseSourcesView: View {
                         BookServerRow(symbol: server.preset.symbol, name: server.name, subtitle: server.preset.title)
                     }
                     .swipeActions {
-                        Button("Remove", role: .destructive) { app.novels.servers.remove(server) }
+                        Button("Remove", role: .destructive) {
+                            removingServer = ServerRemovalTarget(kind: .book(server.sourceID), name: server.name)
+                        }
                         Button("Edit") { editingServer = server }.tint(.blue)
                     }
+                    .removeServerMenu(
+                        ServerRemovalTarget(kind: .book(server.sourceID), name: server.name),
+                        request: $removingServer
+                    )
                 }
             } header: {
                 headerLabel("Catalogs")

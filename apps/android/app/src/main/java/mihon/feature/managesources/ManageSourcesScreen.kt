@@ -564,6 +564,9 @@ internal fun RemoveDialog(
                         Text(pluralStringResource(MR.plurals.manage_also_remove, plan.cascade.size, plan.cascade.size))
                     }
                 }
+                if (plan.items.any { it.section == ManageSection.SERVERS }) {
+                    Text(stringResource(MR.strings.manage_remove_server_note))
+                }
                 if (plan.systemUninstalls(cascade) > 0) {
                     Text(
                         stringResource(MR.strings.manage_remove_system_note),

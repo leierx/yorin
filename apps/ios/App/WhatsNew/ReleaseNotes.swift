@@ -39,6 +39,7 @@ struct ReleaseNotes: Identifiable, Equatable {
     /// Newest first.
     static var all: [ReleaseNotes] {
         [
+            removeServers2026,
             browseSources2026,
             chapterSelection2026,
             titlePages2026,
@@ -625,6 +626,25 @@ extension ReleaseNotes {
 extension ReleaseNotes {
     /// 0.22.17: customizable title pages, the other title under the name, three lines of description.
     /// 0.22.18: the chapter selection bar gives feedback.
+    /// 0.22.20: remove a server from Settings › Sources.
+    private static var removeServers2026: ReleaseNotes {
+        ReleaseNotes(
+            id: "2026-12-remove-servers",
+            version: "0.22.20",
+            title: "Remove a server",
+            date: DateComponents(year: 2026, month: 12),
+            highlights: [
+                Highlight(
+                    systemImage: "server.rack",
+                    color: .blue,
+                    title: "Remove a server",
+                    detail: "Long-press a server in Settings \u{203A} Sources, or use Remove server on its page. "
+                        + "It asks first, and your library titles stay."
+                ),
+            ]
+        )
+    }
+
     private static var chapterSelection2026: ReleaseNotes {
         ReleaseNotes(
             id: "2026-12-chapter-selection",

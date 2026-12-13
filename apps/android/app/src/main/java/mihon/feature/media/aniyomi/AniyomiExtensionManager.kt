@@ -17,6 +17,7 @@ import eu.kanade.tachiyomi.network.NetworkHelper
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -139,14 +140,24 @@ class AniyomiExtensionManager(
     }
 
     fun install(extension: AniyomiExtension.Available) {
-        val flow = extensionManager.installAnimeExtension(
-            pkgName = extension.pkgName,
-            apkUrl = extension.apkUrl,
-            storeName = extension.storeName,
-            signingKeys = setOf(extension.signingKey),
-        )
-        scope.launch {
-            flow.collect { step ->
+        scope.launch { installNow(extension) }
+    }
+
+    /** Installs [extension] and returns the step it ended on; [InstallStep.Installed] when it worked. */
+    suspend fun installNow(extension: AniyomiExtension.Available): InstallStep =
+        // Runs in the app scope so leaving the page that asked doesn't cancel the download mid-install
+        scope.async { runInstall(extension) }.await()
+
+    private suspend fun runInstall(extension: AniyomiExtension.Available): InstallStep {
+        var last: InstallStep = InstallStep.Idle
+        try {
+            extensionManager.installAnimeExtension(
+                pkgName = extension.pkgName,
+                apkUrl = extension.apkUrl,
+                storeName = extension.storeName,
+                signingKeys = setOf(extension.signingKey),
+            ).collect { step ->
+                last = step
                 steps.update { it + (extension.pkgName to step) }
                 if (step.isCompleted()) {
                     steps.update { it - extension.pkgName }
@@ -154,7 +165,10 @@ class AniyomiExtensionManager(
                     if (step == InstallStep.Installed) reload(extension.pkgName)
                 }
             }
+        } finally {
+            steps.update { it - extension.pkgName }
         }
+        return last
     }
 
     fun uninstall(pkgName: String) = extensionManager.uninstallPackage(pkgName)

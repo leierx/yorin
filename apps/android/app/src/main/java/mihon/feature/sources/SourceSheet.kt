@@ -24,6 +24,7 @@ import eu.kanade.tachiyomi.util.system.copyToClipboard
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import mihon.app.di.appGraph
 import mihon.feature.managesources.ItemIcon
+import mihon.feature.managesources.ManageSection
 import mihon.feature.managesources.ManagedItem
 import mihon.feature.managesources.ManagedRef
 import mihon.feature.managesources.settingsScreen
@@ -156,7 +157,13 @@ fun SourceSheet(
             }
             GroupedSection {
                 GroupedRow(
-                    title = stringResource(MR.strings.src_sheet_remove),
+                    title = stringResource(
+                        if (item.section == ManageSection.SERVERS) {
+                            MR.strings.jellyfin_remove
+                        } else {
+                            MR.strings.src_sheet_remove
+                        },
+                    ),
                     titleColor = IosColors.Red,
                     chevron = false,
                     onClick = onRemove,

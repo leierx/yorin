@@ -53,6 +53,7 @@ struct BookCatalogView: View {
     @State private var editing: BookServer?
     @Environment(AppModel.self) private var app
     @Environment(\.navigate) private var navigate
+    @Environment(\.dismiss) private var dismiss
 
     init(context: BookCatalogContext, startURL: String? = nil, title: String, isRoot: Bool = false) {
         self.context = context
@@ -108,11 +109,20 @@ struct BookCatalogView: View {
             failure(error)
         case .loaded:
             if model.isEmpty {
-                ContentUnavailableView(
-                    model.searched == nil ? "Nothing here" : "No results",
-                    systemImage: model.searched == nil ? "books.vertical" : "magnifyingglass",
-                    description: Text(model.searched.map { "No book matches \"\($0)\"." } ?? "This list is empty.")
-                )
+                ContentUnavailableView {
+                    Label(
+                        model.searched == nil ? "Nothing here" : "No results",
+                        systemImage: model.searched == nil ? "books.vertical" : "magnifyingglass"
+                    )
+                } description: {
+                    Text(model.searched.map { "No book matches \"\($0)\"." } ?? "This list is empty.")
+                } actions: {
+                    if isRoot, !context.isGutenberg {
+                        ServerRemoveRow(
+                            target: ServerRemovalTarget(kind: .book(context.sourceID), name: context.name)
+                        ) { dismiss() }
+                    }
+                }
             } else {
                 list
             }
@@ -142,6 +152,11 @@ struct BookCatalogView: View {
                 Button("Retry") { Task { await model.reload() } }
                     .buttonStyle(.borderedProminent)
                     .frame(minHeight: 44)
+            }
+            if isRoot, !context.isGutenberg {
+                ServerRemoveRow(target: ServerRemovalTarget(kind: .book(context.sourceID), name: context.name)) {
+                    dismiss()
+                }
             }
         }
     }
@@ -193,6 +208,12 @@ struct BookCatalogView: View {
                     Spacer()
                 }
                 .listRowBackground(Color.clear)
+            }
+            if isRoot, !context.isGutenberg {
+                ServerRemoveRow(target: ServerRemovalTarget(kind: .book(context.sourceID), name: context.name)) {
+                    dismiss()
+                }
+                .serverRemoveListRow()
             }
         }
         .listStyle(.insetGrouped)

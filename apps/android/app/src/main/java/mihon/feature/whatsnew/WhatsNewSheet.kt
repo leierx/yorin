@@ -682,6 +682,14 @@ internal val notesByVersion: List<Pair<Int, List<Highlight>>> = listOf(
             MR.strings.whats_new_76_modes,
         ),
     ),
+    77 to listOf(
+        Highlight(
+            MaterialSymbols.Rounded.Dns,
+            Color(0xFF007AFF),
+            MR.strings.whats_new_77_servers_title,
+            MR.strings.whats_new_77_servers,
+        ),
+    ),
 )
 
 /** The notes to show: every release after [sinceVersion] (so a skipped update isn't missed), else the latest. */

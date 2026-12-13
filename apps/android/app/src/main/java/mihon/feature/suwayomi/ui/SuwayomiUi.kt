@@ -45,6 +45,7 @@ import mihon.app.di.appGraph
 import mihon.feature.media.jellyfin.ui.SheetButton
 import mihon.feature.media.jellyfin.ui.SheetField
 import mihon.feature.media.ui.mediaErrorMessage
+import mihon.feature.sources.RemoveServerRow
 import mihon.feature.suwayomi.SuwayomiExtension
 import mihon.feature.suwayomi.SuwayomiRules
 import mihon.feature.suwayomi.SuwayomiServerRecord
@@ -339,6 +340,16 @@ class SuwayomiServerScreen(private val serverId: Long) : Screen() {
                             onClick = { uriHandler.openUri(record.url) },
                         )
                     }
+                }
+                item(key = "remove") {
+                    RemoveServerRow(
+                        name = record.name,
+                        message = stringResource(MR.strings.suwayomi_remove_message),
+                        onRemove = {
+                            servers.remove(serverId)
+                            navigator.pop()
+                        },
+                    )
                 }
             }
         }

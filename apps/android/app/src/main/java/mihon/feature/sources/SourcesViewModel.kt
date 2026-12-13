@@ -48,6 +48,7 @@ import mihon.feature.jssources.JS_HOST_API_LEVEL
 import mihon.feature.jssources.JsExtensionInfo
 import mihon.feature.jssources.JsExtensionManager
 import mihon.feature.managesources.ManagedRef
+import mihon.feature.media.aniyomi.AniyomiExtensionManager
 import mihon.feature.media.nuvio.NuvioPlugins
 import mihon.feature.media.runtime.MEDIA_API_LEVEL
 import mihon.feature.media.runtime.MediaRepoFormat
@@ -81,6 +82,7 @@ class SourcesViewModel(
     private val addExtensionStore: AddExtensionStore,
     private val jsManager: JsExtensionManager,
     private val mediaManager: MediaSourceManager,
+    private val aniyomi: AniyomiExtensionManager,
     private val novels: NovelSourceManager,
     private val plugins: NuvioPlugins,
     private val stremio: StremioAddonManager,
@@ -194,6 +196,12 @@ class SourcesViewModel(
         offered to updates
     }
 
+    private val anime =
+        combine(aniyomi.available, aniyomi.installed, aniyomi.untrusted) { available, installed, untrusted ->
+            AniyomiSources.offered(available.values.flatten(), installed.keys + untrusted.keys) to
+                AniyomiSources.updates(available.values.flatten(), installed.values)
+        }
+
     private val novel = combine(novelCatalog, novelInstalled, novelUpdates) { catalog, installed, updates ->
         val offered = catalog.map { entry ->
             AvailableSource(
@@ -228,15 +236,15 @@ class SourcesViewModel(
     val state: StateFlow<State> = combine(
         apk,
         js,
-        media,
+        combine(media, anime, ::Pair),
         novel,
         combine(loadingCatalog, seeded) { l, s ->
             l to s
         },
-    ) { a, j, m, n, (loading, seed) ->
+    ) { a, j, (m, y), n, (loading, seed) ->
         State(
-            available = a.first + j.first + m.first + n.first + seed,
-            updates = a.second + j.second + m.second + n.second,
+            available = a.first + j.first + m.first + y.first + n.first + seed,
+            updates = a.second + j.second + m.second + y.second + n.second,
             loading = loading,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), State())
@@ -317,6 +325,9 @@ class SourcesViewModel(
                 check(last != ApkStep.Error) { "Install failed" }
             }
             is SourceOrigin.Js -> jsManager.install(origin.info)
+            is SourceOrigin.Aniyomi -> check(aniyomi.installNow(origin.extension) != ApkStep.Error) {
+                "Install failed"
+            }
             is SourceOrigin.Media -> mediaManager.install(origin.entry)
             is SourceOrigin.Novel -> novels.install(origin.entry)
             null -> Unit
@@ -350,6 +361,12 @@ class SourcesViewModel(
             key.startsWith("js-ext:") -> {
                 val pkg = key.removePrefix("js-ext:")
                 jsManager.available.value.firstOrNull { it.pkg == pkg }?.let { jsManager.install(it) }
+            }
+            key.startsWith("aniyomi-ext:") -> {
+                val pkg = key.removePrefix("aniyomi-ext:")
+                val newest = aniyomi.available.value.values.flatten().filter { it.pkgName == pkg && it.isSupported }
+                    .maxWithOrNull(compareBy({ it.versionCode }, { it.libVersion })) ?: return
+                check(aniyomi.installNow(newest) != ApkStep.Error) { "Update failed" }
             }
             key.startsWith("media-source:") -> {
                 val id = key.removePrefix("media-source:").toLong()

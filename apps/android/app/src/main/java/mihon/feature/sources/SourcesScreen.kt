@@ -1,7 +1,9 @@
 package mihon.feature.sources
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,7 +42,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -256,6 +260,7 @@ class SourcesScreen(
                                     )
                                 },
                                 onItem = { opened = it },
+                                onRemoveServer = { removing = manage.plan(listOf(it)) },
                                 onAddon = { navigator.push(StremioAddonScreen(it)) },
                                 onToggle = { addon, on ->
                                     scope.launch { context.appGraph.stremioAddonManager.setEnabled(addon, on) }
@@ -482,6 +487,7 @@ private fun TypeSection(
     addons: Map<String, mihon.feature.media.stremio.InstalledAddon>,
     onRepo: (ManagedItem) -> Unit,
     onItem: (ManagedItem) -> Unit,
+    onRemoveServer: (ManagedItem) -> Unit,
     onAddon: (String) -> Unit,
     onToggle: (mihon.feature.media.stremio.InstalledAddon, Boolean) -> Unit,
     onAdd: () -> Unit,
@@ -571,7 +577,7 @@ private fun TypeSection(
                 )
                 servers.forEachIndexed { index, server ->
                     if (index > 0) HorizontalDivider(Modifier.padding(start = 64.dp), 0.5.dp)
-                    PlainRow(server, onClick = { onItem(server) })
+                    PlainRow(server, onClick = { onItem(server) }, onRemove = { onRemoveServer(server) })
                 }
             }
             if (addonRows.isNotEmpty() || pluginRepos.isNotEmpty()) {
@@ -626,6 +632,7 @@ private fun typeColor(mode: MediaMode) = when (mode) {
     MediaMode.NOVELS -> IosColors.Orange
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PlainRow(
     item: ManagedItem,
@@ -633,9 +640,22 @@ private fun PlainRow(
     tag: String? = null,
     detail: String? = null,
     trailing: (@Composable () -> Unit)? = null,
+    onRemove: (() -> Unit)? = null,
 ) {
+    val haptic = LocalHapticFeedback.current
+    var menu by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().focusRing().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().focusRing()
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onRemove?.let {
+                    {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        menu = true
+                    }
+                },
+            )
+            .padding(start = 16.dp, end = if (onRemove != null) 4.dp else 16.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -670,6 +690,26 @@ private fun PlainRow(
             trailing()
         } else {
             Icon(MaterialSymbols.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (onRemove != null) {
+            Box {
+                IconButton(onClick = { menu = true }) {
+                    Icon(
+                        MaterialSymbols.Rounded.MoreVert,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(MR.strings.jellyfin_remove), color = IosColors.Red) },
+                        onClick = {
+                            menu = false
+                            onRemove()
+                        },
+                    )
+                }
+            }
         }
     }
 }

@@ -24,6 +24,7 @@ struct SettingsSourcesPage: View {
     @State private var pendingUnverified: AvailableItem?
     @State private var jumped = false
     @State private var reordering = false
+    @State private var removingServer: ServerRemovalTarget?
     #if DEBUG
         @State private var debugRepo = false
     #endif
@@ -154,6 +155,7 @@ struct SettingsSourcesPage: View {
             Text("This source comes from a repo \(Brand.name) doesn't check. Its script runs in its own sandbox, "
                 + "but only install sources you trust.")
         }
+        .serverRemovalDialog($removingServer)
         .accessibilityIdentifier("settings.sources.page")
         #if DEBUG
             .navigationDestination(isPresented: $debugRepo) {
@@ -486,6 +488,7 @@ struct SettingsSourcesPage: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .removeServerMenu(ServerRemovalTarget(item), request: $removingServer)
     }
 
     private func serverTag(_ item: SourceListItem) -> String {

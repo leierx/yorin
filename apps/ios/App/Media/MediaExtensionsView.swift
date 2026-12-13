@@ -32,6 +32,7 @@ struct MediaSourcesSectionPage: View {
     @State private var pendingUnverified: MediaRepoEntry?
     @State private var addingAddon = false
     @State private var addingServer = false
+    @State private var removingServer: ServerRemovalTarget?
 
     var body: some View {
         List {
@@ -53,6 +54,7 @@ struct MediaSourcesSectionPage: View {
             }
         }
         .themedBackground()
+        .serverRemovalDialog($removingServer)
         .sheet(isPresented: $addingAddon) {
             StremioAddAddonSheet()
         }
@@ -91,8 +93,8 @@ struct MediaSourcesSectionPage: View {
     private var sourcesContent: some View {
         // Your Jellyfin / Emby servers and shared folders, listed with the sources and opening their libraries.
         if query.isEmpty {
-            MediaServersBrowseSection()
-            MediaSharesBrowseSection()
+            MediaServersBrowseSection(removing: $removingServer)
+            MediaSharesBrowseSection(removing: $removingServer)
         }
         Section {
             NavigationLink {

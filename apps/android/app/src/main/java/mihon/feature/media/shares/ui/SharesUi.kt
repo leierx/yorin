@@ -35,6 +35,7 @@ import mihon.feature.media.shares.ShareRecord
 import mihon.feature.media.shares.ShareRules
 import mihon.feature.media.ui.detail.MediaDetailScreen
 import mihon.feature.media.ui.mediaErrorMessage
+import mihon.feature.sources.RemoveServerRow
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Delete
 import tachiyomi.i18n.MR
@@ -157,15 +158,30 @@ class ShareFolderScreen(private val sourceId: Long, private val path: String) : 
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
                 val current = loaded
+                val removeRow: (@Composable () -> Unit)? = if (path == "/" && record != null) {
+                    {
+                        RemoveServerRow(
+                            name = record.name,
+                            message = stringResource(MR.strings.shares_remove_message),
+                            onRemove = {
+                                shares.remove(sourceId)
+                                navigator.pop()
+                            },
+                        )
+                    }
+                } else {
+                    null
+                }
                 when {
                     current == null -> LoadingScreen()
                     current.isFailure -> EmptyScreen(
                         message = mediaErrorMessage(context, current.exceptionOrNull()!!),
+                        footer = removeRow,
                     )
                     else -> {
                         val shown = ShareRules.search(current.getOrThrow(), query)
                         if (shown.isEmpty()) {
-                            EmptyScreen(stringResource(MR.strings.shares_empty_folder))
+                            EmptyScreen(stringResource(MR.strings.shares_empty_folder), footer = removeRow)
                         } else {
                             LazyColumn(
                                 contentPadding = PaddingValues(bottom = 32.dp),
@@ -198,6 +214,7 @@ class ShareFolderScreen(private val sourceId: Long, private val path: String) : 
                                         }
                                     }
                                 }
+                                removeRow?.let { item(key = "remove") { it() } }
                             }
                         }
                     }

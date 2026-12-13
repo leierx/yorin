@@ -55,6 +55,7 @@ import mihon.feature.novels.opds.Gutenberg
 import mihon.feature.novels.opds.Opds
 import mihon.feature.novels.opds.OpdsException
 import mihon.feature.novels.opds.OpdsPublication
+import mihon.feature.sources.RemoveServerRow
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Book
 import mihon.icons.materialsymbols.rounded.Edit
@@ -111,7 +112,12 @@ private fun rememberCover(
 }
 
 @Composable
-private fun CatalogError(error: Throwable, onRetry: () -> Unit, onEditServer: (() -> Unit)?) {
+private fun CatalogError(
+    error: Throwable,
+    onRetry: () -> Unit,
+    onEditServer: (() -> Unit)?,
+    footer: (@Composable () -> Unit)? = null,
+) {
     val auth = error is OpdsException.Unauthorized
     EmptyScreen(
         message = catalogErrorMessage(error),
@@ -124,6 +130,7 @@ private fun CatalogError(error: Throwable, onRetry: () -> Unit, onEditServer: ((
             },
             EmptyScreenAction(MR.strings.action_retry, MaterialSymbols.Rounded.Refresh, onRetry),
         ),
+        footer = footer,
     )
 }
 
@@ -238,6 +245,20 @@ class OpdsCatalogScreen(
         var editing by rememberSaveable { mutableStateOf(false) }
         val context = LocalContext.current
         val noSearch = stringResource(MR.strings.novels_catalog_no_search)
+        val removeRow: (@Composable () -> Unit)? = if (url.isBlank() && viewModel.server != null) {
+            {
+                RemoveServerRow(
+                    name = viewModel.server!!.name,
+                    message = stringResource(MR.strings.novels_server_remove_message),
+                    onRemove = {
+                        servers.remove(serverId)
+                        navigator.pop()
+                    },
+                )
+            }
+        } else {
+            null
+        }
 
         LaunchedEffect(Unit) {
             viewModel.events.collect { event ->
@@ -274,10 +295,12 @@ class OpdsCatalogScreen(
                         state.error!!,
                         onRetry = viewModel::reload,
                         onEditServer = { editing = true },
+                        footer = removeRow,
                     )
                     state.navigation.isEmpty() && state.groups.isEmpty() && state.items.isEmpty() -> EmptyScreen(
                         message = stringResource(MR.strings.novels_catalog_empty),
                         icon = MaterialSymbols.Rounded.Book,
+                        footer = removeRow,
                     )
                     else -> LazyVerticalGrid(
                         state = grid,
@@ -357,6 +380,9 @@ class OpdsCatalogScreen(
                         }
                         publicationCells(state.items, "item", viewModel)
                         if (state.loadingMore) loadingMoreItem()
+                        removeRow?.let { row ->
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "remove") { row() }
+                        }
                     }
                 }
             }

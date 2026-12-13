@@ -349,6 +349,7 @@ struct MediaServerAddSheet: View {
 /// Browse › Sources (Movies & TV): the servers, each opening its page.
 struct MediaServersBrowseSection: View {
     @Environment(AppModel.self) private var app
+    @Binding var removing: ServerRemovalTarget?
 
     var body: some View {
         let servers = app.media.jellyfin.servers
@@ -358,6 +359,10 @@ struct MediaServersBrowseSection: View {
                     NavigationLink(value: Route.mediaServer(sourceID: server.sourceID)) {
                         MediaServerRow(server: server, iconSize: 32)
                     }
+                    .removeServerMenu(
+                        ServerRemovalTarget(kind: .jellyfin(server.sourceID), name: server.name),
+                        request: $removing
+                    )
                 }
             }
             .themedRows()
@@ -431,6 +436,7 @@ struct MediaServerView: View {
     let sourceID: Int64
 
     @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
     @State private var model = MediaServerModel()
     @State private var tab = MediaServerModel.home
     @State private var query = ""
@@ -466,6 +472,11 @@ struct MediaServerView: View {
                     home
                 } else {
                     library
+                }
+                if let server {
+                    ServerRemoveRow(target: ServerRemovalTarget(kind: .jellyfin(sourceID), name: server.name)) {
+                        dismiss()
+                    }
                 }
             }
             .padding(.vertical, 10)

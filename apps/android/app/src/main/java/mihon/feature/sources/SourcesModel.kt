@@ -2,6 +2,7 @@ package mihon.feature.sources
 
 import eu.kanade.tachiyomi.extension.model.Extension
 import mihon.feature.jssources.JsExtensionInfo
+import mihon.feature.media.aniyomi.AniyomiExtension
 import mihon.feature.media.runtime.MediaRepoEntry
 import mihon.feature.novels.runtime.NovelRepoEntry
 
@@ -9,6 +10,7 @@ import mihon.feature.novels.runtime.NovelRepoEntry
 sealed interface SourceOrigin {
     data class Apk(val extension: Extension.Available) : SourceOrigin
     data class Js(val info: JsExtensionInfo) : SourceOrigin
+    data class Aniyomi(val extension: AniyomiExtension.Available) : SourceOrigin
     data class Media(val entry: MediaRepoEntry) : SourceOrigin
     data class Novel(val entry: NovelRepoEntry) : SourceOrigin
 }

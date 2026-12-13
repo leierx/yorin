@@ -3279,6 +3279,8 @@
     <string name="whats_new_76_browse">Each mode shows its own sources, with Get more from each repository and a floating Add button. Settings › Sources keeps everything in one place, with a page per repository.</string>
     <string name="whats_new_76_modes_title">One switch per mode</string>
     <string name="whats_new_76_modes">Settings › Modes turns Manga, Anime, Movies &amp; TV and Books on or off.</string>
+    <string name="whats_new_77_servers_title">Remove a server</string>
+    <string name="whats_new_77_servers">Long-press a server in Settings › Sources, tap its ⋮, or use Remove server on its page. It asks first, and your library titles stay.</string>
     <string name="whats_new_70_repo_links_title">Clearer repository links</string>
     <string name="whats_new_70_repo_links">Add repository now says what you can add there, and a link Yorin can\'t use gets a plain message with a hint for what to paste instead.</string>
     <string name="accounts_showcase_eyebrow">New · Yorin account (beta)</string>
@@ -3377,6 +3379,7 @@
     <string name="manage_remove_selected">Remove (%1$d)</string>
     <string name="manage_remove_title">Remove %1$s?</string>
     <string name="manage_remove_all_title">Remove %1$d items?</string>
+    <string name="manage_remove_server_note">Yorin forgets this server and its login. You can add it again later.</string>
     <string name="manage_remove_system_note">Android asks you to confirm each extension it uninstalls.</string>
     <string name="manage_remove_titles_stay">They stay in your library; migrate them to another source to keep updating them.</string>
     <string name="manage_remove_titles_stay_media">They stay in your library but won\'t update from it any more.</string>

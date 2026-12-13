@@ -203,6 +203,7 @@ struct SuwayomiServerView: View {
     let serverID: Int64
 
     @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
     @State private var error: String?
 
     var body: some View {
@@ -254,6 +255,10 @@ struct SuwayomiServerView: View {
                 Text("Titles you add from these sources go into your manga library and update like any other.")
             }
             .themedRows()
+            if let server {
+                ServerRemoveRow(target: ServerRemovalTarget(kind: .suwayomi(serverID), name: server.name)) { dismiss() }
+                    .serverRemoveListRow()
+            }
         }
         .themedBackground()
         .navigationTitle(server?.name ?? "Suwayomi")
