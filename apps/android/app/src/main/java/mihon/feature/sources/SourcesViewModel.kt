@@ -41,6 +41,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import logcat.LogPriority
+import mihon.core.common.extensions.readAtMost
 import mihon.domain.extension.interactor.AddExtensionStore
 import mihon.domain.extension.interactor.GetExtensionStores
 import mihon.feature.browse.repos.RepositoryLinkError
@@ -466,7 +467,7 @@ class SourcesViewModel(
                 .callTimeout(PROBE_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)
                 .build()
             client.newCall(Request.Builder().url(url).header("Range", "bytes=0-63").build()).awaitSuccess().use {
-                val bytes = it.body.byteStream().readNBytes(PROBE_BYTES)
+                val bytes = it.body.byteStream().readAtMost(PROBE_BYTES)
                 val head = bytes.toString(Charsets.UTF_8).trimStart('\uFEFF').trimStart()
                 head.startsWith("[") || head.startsWith("{") ||
                     (url.substringBefore('?').endsWith(".pb") && ApkIndexPreview.looksBinary(bytes))
@@ -545,7 +546,7 @@ class SourcesViewModel(
     private suspend fun fetchBytes(url: String): ByteArray? = withContext(Dispatchers.IO) {
         runCatching {
             network.client.newCall(Request.Builder().url(url).build()).awaitSuccess().use { response ->
-                response.body.byteStream().readNBytes(MAX_BODY)
+                response.body.byteStream().readAtMost(MAX_BODY)
             }
         }.getOrNull()
     }
