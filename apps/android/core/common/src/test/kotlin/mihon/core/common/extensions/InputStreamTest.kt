@@ -2,6 +2,7 @@ package mihon.core.common.extensions
 
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 
@@ -22,11 +23,18 @@ class InputStreamTest {
     }
 
     @Test
-    fun `returns empty array for non-positive limit`() {
+    fun `returns empty array for zero limit`() {
         val stream = ByteArrayInputStream("abc".toByteArray())
 
         stream.readAtMost(0) shouldBe ByteArray(0)
-        stream.readAtMost(-5) shouldBe ByteArray(0)
+        stream.readBytes().decodeToString() shouldBe "abc"
+    }
+
+    @Test
+    fun `rejects negative limit`() {
+        val stream = ByteArrayInputStream("abc".toByteArray())
+
+        assertThrows<IllegalArgumentException> { stream.readAtMost(-1) }
         stream.readBytes().decodeToString() shouldBe "abc"
     }
 
