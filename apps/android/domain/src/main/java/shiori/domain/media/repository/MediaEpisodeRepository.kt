@@ -27,4 +27,7 @@ interface MediaEpisodeRepository {
     suspend fun getHistoryByMediaIds(mediaIds: List<Long>): Map<Long, List<MediaHistory>>
 
     suspend fun upsertHistory(episodeId: Long, lastSeen: Long, watchDurationMs: Long)
+
+    /** Drops the watch history rows of these titles' episodes; watched marks and progress stay. */
+    suspend fun deleteHistoryByMediaIds(mediaIds: List<Long>)
 }

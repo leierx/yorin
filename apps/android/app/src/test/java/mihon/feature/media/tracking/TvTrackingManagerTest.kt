@@ -105,6 +105,7 @@ class TvTrackingManagerTest {
         override suspend fun update(episode: MediaEpisode) = Unit
         override suspend fun updateProgress(id: Long, seen: Boolean, positionMs: Long, durationMs: Long) = Unit
         override suspend fun getHistoryByMediaIds(mediaIds: List<Long>) = emptyMap<Long, List<MediaHistory>>()
+        override suspend fun deleteHistoryByMediaIds(mediaIds: List<Long>) = Unit
         override suspend fun upsertHistory(episodeId: Long, lastSeen: Long, watchDurationMs: Long) = Unit
     }
 

@@ -13,6 +13,7 @@ class RepoSiblingsTest {
         assertEquals(
             listOf(
                 "https://example.org/repo/index.json",
+                "https://example.org/repo/index.pb",
                 "https://example.org/repo/index.min.json",
                 "https://example.org/repo/plugins.json",
                 "https://example.org/repo/plugins.min.json",
@@ -31,7 +32,7 @@ class RepoSiblingsTest {
     @Test
     fun `a github page probes the default branch and the repo branch`() {
         val found = RepoSiblings.candidates("https://github.com/owner/name")
-        assertEquals(10, found.size)
+        assertEquals(12, found.size)
         assertTrue("https://raw.githubusercontent.com/owner/name/HEAD/index.json" in found)
         assertTrue("https://raw.githubusercontent.com/owner/name/repo/media.json" in found)
         assertTrue(RepoSiblings.isGithubRepoPage("https://github.com/owner/name"))
@@ -41,7 +42,7 @@ class RepoSiblingsTest {
     fun `a github tree link probes that branch and folder only`() {
         val found = RepoSiblings.candidates("https://github.com/owner/name/tree/dev/lists")
         assertEquals("https://raw.githubusercontent.com/owner/name/dev/lists/index.json", found.first())
-        assertEquals(5, found.size)
+        assertEquals(6, found.size)
     }
 
     @Test
@@ -75,5 +76,21 @@ class RepoSiblingsTest {
         assertTrue("https://raw.githubusercontent.com/o/r/main/dir/media.json" in found)
         assertFalse("https://raw.githubusercontent.com/o/r/main/dir/index.min.json" in found)
         assertTrue(found.none { it.startsWith("https://github.com") })
+    }
+
+    @Test
+    fun `a github raw link maps to its raw file and the protobuf index is probed first`() {
+        assertEquals(
+            "https://raw.githubusercontent.com/o/r/main/index.pb",
+            RepoSiblings.rawUrl("https://github.com/o/r/raw/main/index.pb"),
+        )
+        val found = RepoSiblings.candidates("https://github.com/o/r/raw/main/index.pb")
+        assertTrue("https://raw.githubusercontent.com/o/r/main/index.min.json" in found)
+        assertFalse("https://raw.githubusercontent.com/o/r/main/index.pb" in found)
+        val page = RepoSiblings.candidates("https://github.com/o/r")
+        assertTrue(
+            page.indexOf("https://raw.githubusercontent.com/o/r/HEAD/index.pb") <
+                page.indexOf("https://raw.githubusercontent.com/o/r/HEAD/index.min.json"),
+        )
     }
 }

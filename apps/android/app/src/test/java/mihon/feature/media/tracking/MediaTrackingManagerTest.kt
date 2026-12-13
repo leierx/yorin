@@ -94,6 +94,7 @@ class MediaTrackingManagerTest {
             list = list.map { if (it.id == id) it.copy(seen = seen) else it }
         }
         override suspend fun getHistoryByMediaIds(mediaIds: List<Long>) = emptyMap<Long, List<MediaHistory>>()
+        override suspend fun deleteHistoryByMediaIds(mediaIds: List<Long>) = Unit
         override suspend fun upsertHistory(episodeId: Long, lastSeen: Long, watchDurationMs: Long) = Unit
     }
 

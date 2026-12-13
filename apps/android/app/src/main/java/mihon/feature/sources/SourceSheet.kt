@@ -38,7 +38,7 @@ import tachiyomi.presentation.core.theme.IosColors
 import tachiyomi.presentation.core.util.collectAsState
 import cafe.adriel.voyager.core.screen.Screen as VoyagerScreen
 
-/** One source: its health and the fix, Browse settings, About and Remove. */
+/** One source: its health and the fix, Browse settings, About and Remove (Uninstall for an extension). */
 @Composable
 fun SourceSheet(
     item: ManagedItem,
@@ -158,10 +158,11 @@ fun SourceSheet(
             GroupedSection {
                 GroupedRow(
                     title = stringResource(
-                        if (item.section == ManageSection.SERVERS) {
-                            MR.strings.jellyfin_remove
-                        } else {
-                            MR.strings.src_sheet_remove
+                        when {
+                            item.section == ManageSection.SERVERS -> MR.strings.jellyfin_remove
+                            item.isExtension -> MR.strings.src_sheet_uninstall
+                            item.canUninstall -> MR.strings.ext_uninstall
+                            else -> MR.strings.src_sheet_remove
                         },
                     ),
                     titleColor = IosColors.Red,

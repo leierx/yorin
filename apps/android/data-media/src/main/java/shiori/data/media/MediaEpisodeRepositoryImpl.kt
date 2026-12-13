@@ -101,11 +101,15 @@ class MediaEpisodeRepositoryImpl(
     }
 
     override suspend fun getHistoryByMediaIds(mediaIds: List<Long>): Map<Long, List<MediaHistory>> {
-        return database.media_historyQueries.getHistoryByMediaIds(mediaIds) { mediaId, id, episodeId, lastSeen, ms ->
-            mediaId to MediaHistory(id, episodeId, lastSeen, ms)
-        }
-            .awaitAsList()
-            .groupBy({ it.first }, { it.second })
+        return mediaIds.chunked(ID_CHUNK).flatMap { chunk ->
+            database.media_historyQueries.getHistoryByMediaIds(chunk) { mediaId, id, episodeId, lastSeen, ms ->
+                mediaId to MediaHistory(id, episodeId, lastSeen, ms)
+            }.awaitAsList()
+        }.groupBy({ it.first }, { it.second })
+    }
+
+    override suspend fun deleteHistoryByMediaIds(mediaIds: List<Long>) {
+        mediaIds.chunked(ID_CHUNK).forEach { database.media_historyQueries.deleteByMediaIds(it) }
     }
 
     override suspend fun upsertHistory(episodeId: Long, lastSeen: Long, watchDurationMs: Long) {
@@ -114,5 +118,10 @@ class MediaEpisodeRepositoryImpl(
             lastSeen = lastSeen,
             watchDurationMs = watchDurationMs,
         )
+    }
+
+    private companion object {
+        /** Stays under SQLite's 999 variables on older Android versions. */
+        const val ID_CHUNK = 500
     }
 }

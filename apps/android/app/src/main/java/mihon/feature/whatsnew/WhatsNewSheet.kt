@@ -36,6 +36,7 @@ import mihon.icons.materialsymbols.rounded.Book
 import mihon.icons.materialsymbols.rounded.BugReport
 import mihon.icons.materialsymbols.rounded.CalendarMonth
 import mihon.icons.materialsymbols.rounded.Code
+import mihon.icons.materialsymbols.rounded.Delete
 import mihon.icons.materialsymbols.rounded.Dns
 import mihon.icons.materialsymbols.rounded.Download
 import mihon.icons.materialsymbols.rounded.Explore
@@ -688,6 +689,14 @@ internal val notesByVersion: List<Pair<Int, List<Highlight>>> = listOf(
             Color(0xFF007AFF),
             MR.strings.whats_new_77_servers_title,
             MR.strings.whats_new_77_servers,
+        ),
+    ),
+    78 to listOf(
+        Highlight(
+            MaterialSymbols.Rounded.Delete,
+            Color(0xFFFF3B30),
+            MR.strings.whats_new_78_uninstall_title,
+            MR.strings.whats_new_78_uninstall,
         ),
     ),
 )

@@ -83,6 +83,7 @@ import mihon.feature.novels.NovelPluginImageFetcher
 import mihon.feature.novels.update.NovelUpdateJob
 import mihon.feature.sourcehealth.SourceHealthWorker
 import mihon.feature.suwayomi.SuwayomiServers
+import okhttp3.OkHttp
 import okhttp3.OkHttpClient
 import okio.Path.Companion.toOkioPath
 import org.conscrypt.Conscrypt
@@ -161,6 +162,9 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         thread(name = "PreferencesPreload") { PreferenceManager.getDefaultSharedPreferences(this) }
         // The first use of Dispatchers.Main finds its factory with a ServiceLoader, which reads the APK
         thread(name = "MainDispatcherPreload") { Dispatchers.Main }
+        // OkHttp reads its public suffix list from the app's assets through this context (cookies, top private
+        // domain); the manifest drops its startup initializer, which used to set it
+        OkHttp.initialize(this)
         // The first OkHttp client sets up its platform (Conscrypt scans the APK for resources), which takes long
         thread(name = "OkHttpPreload") { OkHttpClient() }
 

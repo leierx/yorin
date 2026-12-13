@@ -35,7 +35,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,6 +55,7 @@ import eu.kanade.tachiyomi.util.system.LocaleHelper
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import mihon.app.di.appGraph
 import mihon.feature.managesources.ManageSourcesViewModel
+import mihon.feature.managesources.ManagedItem
 import mihon.feature.media.servers.ConnectedServersSection
 import mihon.feature.media.servers.ServerScope
 import mihon.feature.media.stremio.ui.StremioAddonScreen
@@ -72,8 +75,11 @@ import mihon.feature.sources.SourceKind
 import mihon.feature.sources.SourcesAddHost
 import mihon.feature.sources.SourcesPageBuilder
 import mihon.feature.sources.SourcesViewModel
+import mihon.feature.sources.UninstallDialog
+import mihon.feature.sources.UninstallMenu
 import mihon.feature.sources.focusRing
 import mihon.feature.sources.kinds
+import mihon.feature.sources.uninstallableFor
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
 import mihon.icons.materialsymbols.rounded.ChevronRight
@@ -142,6 +148,7 @@ fun BrowseSourcesBody(mode: MediaMode, padding: PaddingValues) {
 
     var query by rememberSaveable { mutableStateOf("") }
     var viewing by rememberSaveable { mutableStateOf(false) }
+    var uninstalling by remember { mutableStateOf<ManagedItem?>(null) }
 
     val plan = remember(entries.sources, query, options) { BrowseSourcesPlanner.plan(entries.sources, query, options) }
     val addons = remember(entries.addons, query) {
@@ -236,6 +243,8 @@ fun BrowseSourcesBody(mode: MediaMode, padding: PaddingValues) {
                         onLong = { entry ->
                             (entry.target as? BrowseTarget.Manga)?.let { manga.showSourceDialog(it.source) }
                         },
+                        uninstallOf = { entry -> entry.uninstallableIn(managed.items) },
+                        onUninstall = { uninstalling = it },
                     )
                     if (addons.isNotEmpty()) {
                         item(key = "addons-header") { GroupedSectionHeader(stringResource(MR.strings.bs_addons)) }
@@ -344,8 +353,15 @@ fun BrowseSourcesBody(mode: MediaMode, padding: PaddingValues) {
                 manga.closeDialog()
             },
             onDismiss = manga::closeDialog,
+            onClickUninstall = uninstallableFor(managed.items, dialog.source.id)?.let { item ->
+                {
+                    manga.closeDialog()
+                    uninstalling = item
+                }
+            },
         )
     }
+    uninstalling?.let { item -> UninstallDialog(item, manage) { uninstalling = null } }
 }
 
 private enum class Section { LAST_USED, PINNED }
@@ -378,6 +394,8 @@ private fun LazyListScope.sourceSections(
     open: (BrowseEntry, Boolean) -> Unit,
     onPin: (BrowseEntry) -> Unit,
     onLong: (BrowseEntry) -> Unit,
+    uninstallOf: (BrowseEntry) -> ManagedItem?,
+    onUninstall: (ManagedItem) -> Unit,
 ) {
     fun LazyListScope.rows(
         rows: List<BrowseEntry>,
@@ -389,7 +407,8 @@ private fun LazyListScope.sourceSections(
                 onClick = { open(entry, false) },
                 onLatest = { open(entry, true) },
                 onPin = { onPin(entry) },
-                onLong = { onLong(entry) },
+                onLong = { onLong(entry) }.takeIf { entry.target is BrowseTarget.Manga },
+                onUninstall = uninstallOf(entry)?.let { item -> { onUninstall(item) } },
             )
         }
     }
@@ -463,8 +482,12 @@ private fun EntryRow(
     onLatest: (() -> Unit)? = null,
     onPin: (() -> Unit)? = null,
     onLong: (() -> Unit)? = null,
+    /** A source that is not a manga one: its long-press menu offers Uninstall. */
+    onUninstall: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    var menu by remember { mutableStateOf(false) }
     Row(
         Modifier
             .fillMaxWidth()
@@ -472,6 +495,14 @@ private fun EntryRow(
             .then(
                 if (onLong != null) {
                     Modifier.combinedClickable(onClick = onClick, onLongClick = onLong)
+                } else if (onUninstall != null) {
+                    Modifier.combinedClickable(
+                        onClick = onClick,
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            menu = true
+                        },
+                    )
                 } else {
                     Modifier.clickable(onClick = onClick)
                 },
@@ -481,6 +512,7 @@ private fun EntryRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         EntryIcon(entry)
+        if (onUninstall != null) UninstallMenu(menu, onDismiss = { menu = false }, onUninstall = onUninstall)
         Column(Modifier.weight(1f)) {
             Text(entry.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
             val line = entry.subtitle.takeIf { entry.tag != null }

@@ -342,7 +342,7 @@
             android:value="true" />
 
 
-        <!-- OkHttp only stores the application context here, which nothing in OkHttp reads, and builds its platform
+        <!-- OkHttp stores the application context here (App.onCreate sets it instead) and builds its platform
              in a provider before App.onCreate; it builds it on first use otherwise -->
         <provider
             android:name="androidx.startup.InitializationProvider"

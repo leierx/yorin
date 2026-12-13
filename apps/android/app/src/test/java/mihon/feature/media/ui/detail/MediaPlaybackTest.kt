@@ -30,6 +30,7 @@ class MediaPlaybackTest {
             progress += Progress(id, seen, positionMs, durationMs)
         }
         override suspend fun getHistoryByMediaIds(mediaIds: List<Long>) = emptyMap<Long, List<MediaHistory>>()
+        override suspend fun deleteHistoryByMediaIds(mediaIds: List<Long>) = Unit
         override suspend fun upsertHistory(episodeId: Long, lastSeen: Long, watchDurationMs: Long) {
             history += episodeId to lastSeen
         }

@@ -4,12 +4,12 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * The other index files a repository may serve next to the one that was pasted (`index.json` for JS manga sources,
- * `index.min.json` for Mihon/Aniyomi apps, `media.json`, `plugins.json`), as addresses to probe. Pure: no network.
+ * `index.pb` and `index.min.json` for Mihon/Aniyomi apps, the protobuf one first as Mihon prefers it, `media.json`, `plugins.json`), as addresses to probe. Pure: no network.
  */
 object RepoSiblings {
 
     /** The index file names a repository can serve, in the order they are tried. */
-    val files = listOf("index.json", "index.min.json", "media.json", "plugins.json", "plugins.min.json")
+    val files = listOf("index.json", "index.pb", "index.min.json", "media.json", "plugins.json", "plugins.min.json")
 
     private val rawHost = "raw.githubusercontent.com"
     private val reservedOwners = setOf(
@@ -40,12 +40,15 @@ object RepoSiblings {
         return bases.flatMap { base -> files.map { base + it } }.filter { normalize(it) != self }.distinct()
     }
 
-    /** The raw file behind a `github.com/<owner>/<repo>/blob/<branch>/<path>` link, or null for any other link. */
+    /** The raw file behind a `github.com/<owner>/<repo>/(blob|raw)/<branch>/<path>` link, or null for another link. */
     fun rawUrl(link: String): String? {
         val url = link.trim().toHttpUrlOrNull() ?: return null
         if (url.host.lowercase() !in githubHosts) return null
         val parts = url.pathSegments.filter { it.isNotEmpty() }
-        if (parts.size < 5 || parts[2] != "blob" || parts[0].lowercase() in reservedOwners) return null
+        val fileKind = parts.getOrNull(2)
+        if (parts.size < 5 || (fileKind != "blob" && fileKind != "raw") || parts[0].lowercase() in reservedOwners) {
+            return null
+        }
         return "https://$rawHost/${parts[0]}/${parts[1]}/${parts[3]}/" + parts.drop(4).joinToString("/")
     }
 

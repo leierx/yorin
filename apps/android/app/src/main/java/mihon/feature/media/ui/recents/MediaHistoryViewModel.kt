@@ -7,12 +7,14 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import logcat.LogPriority
 import mihon.feature.media.ui.MediaMode
 import mihon.feature.media.ui.library.MediaLibraryGrouping
 import shiori.domain.media.model.Media
@@ -20,6 +22,7 @@ import shiori.domain.media.model.MediaEpisode
 import shiori.domain.media.model.MediaHistory
 import shiori.domain.media.repository.MediaEpisodeRepository
 import shiori.domain.media.repository.MediaRepository
+import tachiyomi.core.common.util.system.logcat
 import kotlin.time.Instant
 
 /** One watched episode in Recents. [next] is what Play continues with for this title. */
@@ -78,6 +81,22 @@ class MediaHistoryViewModel(
                 history = episodeRepository.getHistoryByMediaIds(ids),
             )
             _state.value = State(loading = false, items = items)
+        }
+    }
+
+    /** Clears the watch history shown for [mode], as manga's Clear history does: rows only, not watched marks. */
+    fun clear(mode: MediaMode) {
+        viewModelScope.launch {
+            val ids = forMode(mode, _state.value.items).map { it.media.id }.distinct()
+            try {
+                episodeRepository.deleteHistoryByMediaIds(ids)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Could not clear the media history" }
+                return@launch
+            }
+            refresh()
         }
     }
 

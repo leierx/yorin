@@ -433,12 +433,24 @@ class SourcesViewModel(
             async {
                 runCatching {
                     if (!probe(url)) return@runCatching null
-                    val body = fetch(url) ?: return@runCatching null
-                    val state = when (SourceLinks.detect(url, body)) {
+                    val bytes = fetchBytes(url) ?: return@runCatching null
+                    if (ApkIndexPreview.looksBinary(bytes)) {
+                        val state = binaryApkPreview(url, bytes)
+                        return@runCatching (state as? AddState.Repo)?.takeIf { it.picks.isNotEmpty() }
+                    }
+                    val body = bytes.toString(Charsets.UTF_8)
+                    val kind = SourceLinks.detect(url, body)
+                    val store = if (kind == SourceLinkKind.UNSUPPORTED && ApkIndexPreview.maybeStore(url, body)) {
+                        binaryApkPreview(url, bytes)
+                    } else {
+                        null
+                    }
+                    val state = when (kind) {
                         SourceLinkKind.MANGA_REPO -> jsPreview(url, body, languages)
                         SourceLinkKind.MEDIA_REPO -> mediaPreview(url, body, languages)
                         SourceLinkKind.NOVEL_REPO -> novelPreview(url, body, languages)
-                        SourceLinkKind.UNSUPPORTED -> if (isApkRepo(body)) apkPreview(url, body, languages) else null
+                        SourceLinkKind.UNSUPPORTED ->
+                            store ?: if (isApkRepo(body)) apkPreview(url, body, languages) else null
                         else -> null
                     }
                     (state as? AddState.Repo)?.takeIf { it.picks.isNotEmpty() }
@@ -447,31 +459,51 @@ class SourcesViewModel(
         }.awaitAll().filterNotNull().distinctBy { it.flavor }
     }
 
-    /** True when [url] answers with the start of a JSON document; reads a few bytes only. */
+    /** True when [url] answers with the start of a JSON document or a protobuf index; reads a few bytes only. */
     private suspend fun probe(url: String): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             val client = network.client.newBuilder()
                 .callTimeout(PROBE_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)
                 .build()
             client.newCall(Request.Builder().url(url).header("Range", "bytes=0-63").build()).awaitSuccess().use {
-                val head = it.body.byteStream().readNBytes(PROBE_BYTES).toString(Charsets.UTF_8).trimStart('\uFEFF')
-                head.trimStart().startsWith("[") || head.trimStart().startsWith("{")
+                val bytes = it.body.byteStream().readNBytes(PROBE_BYTES)
+                val head = bytes.toString(Charsets.UTF_8).trimStart('\uFEFF').trimStart()
+                head.startsWith("[") || head.startsWith("{") ||
+                    (url.substringBefore('?').endsWith(".pb") && ApkIndexPreview.looksBinary(bytes))
             }
         }.getOrDefault(false)
     }
 
     private suspend fun readOne(link: String): AddState {
         // The body wins over the address, so every http(s) link is fetched; add-on and CloudStream schemes are not
-        val body = if (link.startsWith("http", ignoreCase = true)) fetch(link) else null
+        val bytes = if (link.startsWith("http", ignoreCase = true)) fetchBytes(link) else null
+        val binary = bytes?.takeIf { ApkIndexPreview.looksBinary(it) }
+        // A gzipped text reply reads like a plain one once unpacked
+        val body = when {
+            bytes == null -> null
+            binary == null -> bytes.toString(Charsets.UTF_8)
+            else -> ApkIndexPreview.asText(binary)
+        }
         val kind = SourceLinks.detect(link, body)
         val languages = languages.value
+        val storeCandidate = kind == SourceLinkKind.UNSUPPORTED && ApkIndexPreview.maybeStore(link, body)
+        if (bytes != null && (binary != null || storeCandidate)) {
+            binaryApkPreview(link, bytes)?.let { return it }
+        }
+        if (binary != null && body == null) {
+            return if (kind == SourceLinkKind.UNSUPPORTED) AddState.AniyomiRepo(link) else AddState.Unknown(link)
+        }
         return when {
             kind == SourceLinkKind.AIDOKU_LIST -> AddState.Aidoku(link)
             kind == SourceLinkKind.UNSUPPORTED && body != null && isApkRepo(body) -> apkPreview(link, body, languages)
             kind == SourceLinkKind.UNSUPPORTED -> AddState.AniyomiRepo(link)
-            kind == SourceLinkKind.MANGA_REPO -> jsPreview(link, requireNotNull(body), languages)
-            kind == SourceLinkKind.MEDIA_REPO -> mediaPreview(link, requireNotNull(body), languages)
-            kind == SourceLinkKind.NOVEL_REPO -> novelPreview(link, requireNotNull(body), languages)
+            body == null && (
+                kind == SourceLinkKind.MANGA_REPO || kind == SourceLinkKind.MEDIA_REPO ||
+                    kind == SourceLinkKind.NOVEL_REPO
+                ) -> AddState.Unknown(link)
+            kind == SourceLinkKind.MANGA_REPO -> jsPreview(link, body.orEmpty(), languages)
+            kind == SourceLinkKind.MEDIA_REPO -> mediaPreview(link, body.orEmpty(), languages)
+            kind == SourceLinkKind.NOVEL_REPO -> novelPreview(link, body.orEmpty(), languages)
             kind == SourceLinkKind.STREMIO_ADDON -> {
                 val preview = stremio.preview(link)
                 val manifest = preview.manifest
@@ -508,34 +540,56 @@ class SourcesViewModel(
         Json.parseToJsonElement(body).jsonArray.any { (it as? JsonObject)?.containsKey("apk") == true }
     }.getOrDefault(false)
 
-    private suspend fun fetch(url: String): String? = withContext(Dispatchers.IO) {
+    private suspend fun fetch(url: String): String? = fetchBytes(url)?.toString(Charsets.UTF_8)
+
+    private suspend fun fetchBytes(url: String): ByteArray? = withContext(Dispatchers.IO) {
         runCatching {
             network.client.newCall(Request.Builder().url(url).build()).awaitSuccess().use { response ->
-                response.body.byteStream().readNBytes(MAX_BODY).toString(Charsets.UTF_8)
+                response.body.byteStream().readNBytes(MAX_BODY)
             }
         }.getOrNull()
+    }
+
+    /** A Mihon store index in protobuf (`index.pb`), an Aniyomi one for Aniyomi, or null when [data] isn't one. */
+    private suspend fun binaryApkPreview(link: String, data: ByteArray): AddState? {
+        val entries = ApkIndexPreview.read(data) { fetchBytes(it) } ?: return null
+        if (entries.any { "animeextension" in it.pkg }) return AddState.AniyomiRepo(link)
+        return apkState(link, entries)
     }
 
     private suspend fun apkPreview(link: String, body: String, languages: List<String>): AddState {
         val anime = body.contains("animeextension")
         if (anime) return AddState.AniyomiRepo(link)
         val array = Json.parseToJsonElement(body).jsonArray.mapNotNull { it as? JsonObject }
-        val stores = getExtensionStores.get()
-        val list = array.mapNotNull { o ->
+        val entries = array.mapNotNull { o ->
             val pkg = o["pkg"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
             val version = o["version"]?.jsonPrimitive?.contentOrNull.orEmpty()
-            val lib = version.split('.').take(2).joinToString(".").toDoubleOrNull()
-            AvailableSource(
-                id = "apk:$pkg",
-                name = (o["name"]?.jsonPrimitive?.contentOrNull ?: pkg).removePrefix("Tachiyomi: "),
+            ApkIndexEntry(
+                pkg = pkg,
+                name = o["name"]?.jsonPrimitive?.contentOrNull ?: pkg,
                 lang = o["lang"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                runnable = lib != null && lib in APK_LIB_VERSIONS,
+                version = version,
+                lib = version.split('.').take(2).joinToString(".").toDoubleOrNull(),
+                nsfw = (o["nsfw"] as? JsonPrimitive)?.let { it.booleanOrNull ?: (it.contentOrNull == "1") } ?: false,
+            )
+        }
+        return apkState(link, entries)
+    }
+
+    private suspend fun apkState(link: String, entries: List<ApkIndexEntry>): AddState.Repo {
+        val stores = getExtensionStores.get()
+        val list = entries.map { e ->
+            AvailableSource(
+                id = "apk:${e.pkg}",
+                name = e.name.removePrefix("Tachiyomi: "),
+                lang = e.lang,
+                runnable = e.lib != null && e.lib in APK_LIB_VERSIONS,
                 installed = false,
                 kind = SourceKind.MANGA,
                 repoUrl = link,
-                version = version,
+                version = e.version,
                 icon = null,
-                nsfw = (o["nsfw"] as? JsonPrimitive)?.let { it.booleanOrNull ?: (it.contentOrNull == "1") } ?: false,
+                nsfw = e.nsfw,
             )
         }
         val installed = extensionManager.loadedExtensionsFlow.first().map { it.pkgName }.toSet()

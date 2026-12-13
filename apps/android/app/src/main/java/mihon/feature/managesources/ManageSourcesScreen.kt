@@ -535,6 +535,8 @@ internal fun RemoveDialog(
     onDismiss: () -> Unit,
     onConfirm: (cascade: Boolean) -> Unit,
     onMigrate: (sourceId: Long) -> Unit,
+    /** Worded as an uninstall (one installed source), as from a source row's menu. */
+    uninstall: Boolean = false,
 ) {
     var cascade by rememberSaveable { mutableStateOf(true) }
     val all = plan.repos + plan.items
@@ -544,7 +546,10 @@ internal fun RemoveDialog(
         title = {
             Text(
                 if (all.size == 1) {
-                    stringResource(MR.strings.manage_remove_title, all.single().title)
+                    stringResource(
+                        if (uninstall) MR.strings.manage_uninstall_title else MR.strings.manage_remove_title,
+                        all.single().title,
+                    )
                 } else {
                     stringResource(MR.strings.manage_remove_all_title, all.size)
                 },
@@ -610,7 +615,10 @@ internal fun RemoveDialog(
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(cascade) }) {
-                Text(stringResource(MR.strings.action_remove), color = IosColors.Red)
+                Text(
+                    stringResource(if (uninstall) MR.strings.ext_uninstall else MR.strings.action_remove),
+                    color = IosColors.Red,
+                )
             }
         },
         dismissButton = {

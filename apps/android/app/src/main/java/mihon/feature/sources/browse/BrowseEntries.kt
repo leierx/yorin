@@ -11,9 +11,11 @@ import eu.kanade.presentation.browse.SourceUiModel
 import mihon.app.di.appGraph
 import mihon.feature.managesources.ManageTab
 import mihon.feature.managesources.ManageTabs
+import mihon.feature.managesources.ManagedItem
 import mihon.feature.media.stremio.AnimeStremio
 import mihon.feature.media.ui.MediaMode
 import mihon.feature.novels.ui.NovelSourcesViewModel
+import mihon.feature.sources.uninstallableFor
 import tachiyomi.domain.source.model.Pin
 import tachiyomi.domain.source.model.Source
 import tachiyomi.presentation.core.util.collectAsState
@@ -41,6 +43,17 @@ data class BrowseEntry(
     val pinButton: Boolean = false,
     val latest: Boolean = false,
 ) : Listed
+
+/** The installed row to uninstall for this entry, if any: its source id is one the row provides. */
+fun BrowseEntry.uninstallableIn(items: List<ManagedItem>): ManagedItem? {
+    val id = when (val t = target) {
+        is BrowseTarget.Manga -> t.source.id
+        is BrowseTarget.Media -> t.sourceId
+        is BrowseTarget.Novel -> t.sourceId
+        is BrowseTarget.Addon -> return null
+    }
+    return uninstallableFor(items, id)
+}
 
 /** The installed sources of one mode; [addons] are the Stremio add-ons that serve it. */
 data class BrowseEntries(

@@ -130,6 +130,7 @@ class SourcesScreen(
         var search by rememberSaveable { mutableStateOf(query) }
         var opened by remember { mutableStateOf<ManagedItem?>(null) }
         var removing by remember { mutableStateOf<RemovalPlan?>(null) }
+        var uninstalling by remember { mutableStateOf<ManagedItem?>(null) }
         var menu by remember { mutableStateOf(false) }
         val listState = rememberLazyListState()
 
@@ -234,6 +235,7 @@ class SourcesScreen(
                                 navigator.push(BigRepoScreen(url, row.item.kinds.firstOrNull() ?: SourceKind.ALL))
                             },
                             onOpen = { opened = it.item },
+                            onUninstall = { uninstalling = it },
                             onAction = { row, action ->
                                 when (action) {
                                     HealthAction.UPDATE -> vm.update(listOf(row.item.ref.key))
@@ -293,13 +295,14 @@ class SourcesScreen(
                 onDismiss = { opened = null },
                 onRemove = {
                     opened = null
-                    removing = manage.plan(listOf(item))
+                    if (item.canUninstall) uninstalling = item else removing = manage.plan(listOf(item))
                 },
                 onUpdate = { vm.update(listOf(item.ref.key)) },
                 hasUpdate = data.updates.any { it.rowKey == item.ref.key },
                 open = { navigator.push(it) },
             )
         }
+        uninstalling?.let { item -> UninstallDialog(item, manage) { uninstalling = null } }
         removing?.let { plan ->
             RemoveDialog(
                 plan = plan,
@@ -372,6 +375,7 @@ private fun Results(
     onRepo: (RepoRow) -> Unit,
     onOpen: (InstalledRow) -> Unit,
     onAction: (InstalledRow, HealthAction) -> Unit,
+    onUninstall: (ManagedItem) -> Unit,
 ) {
     Column {
         if (page.installed.isNotEmpty()) {
@@ -385,6 +389,7 @@ private fun Results(
                         updating = installs[row.item.ref.key] == InstallStep.WORKING,
                         onClick = { onOpen(row) },
                         onAction = { onAction(row, it) },
+                        onUninstall = row.item.takeIf { it.canUninstall }?.let { item -> { onUninstall(item) } },
                     )
                 }
             }

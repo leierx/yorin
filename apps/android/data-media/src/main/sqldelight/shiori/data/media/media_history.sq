@@ -21,6 +21,10 @@ ON CONFLICT(episode_id) DO UPDATE SET
     last_seen = excluded.last_seen,
     watch_duration_ms = excluded.watch_duration_ms;
 
+deleteByMediaIds:
+DELETE FROM media_history
+WHERE episode_id IN (SELECT id FROM media_episode WHERE media_id IN :mediaIds);
+
 getHistoryByMediaIds:
 SELECT ME.media_id, MH.*
 FROM media_history MH

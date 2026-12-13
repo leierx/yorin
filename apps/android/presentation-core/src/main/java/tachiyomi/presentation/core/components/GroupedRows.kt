@@ -13,12 +13,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchColors
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -147,15 +149,26 @@ fun IosSwitch(
     )
 }
 
+/**
+ * White thumb on the accent track, except on a light accent (dark themes such as Monochrome, Yin & Yang or the
+ * pastel palettes), where a white thumb vanished into the track and the switch read as a flat white box: there
+ * the thumb takes the palette's `onPrimary`, which contrasts with that accent.
+ */
 @Composable
-fun iosSwitchColors() = SwitchDefaults.colors(
-    checkedThumbColor = Color.White,
-    checkedTrackColor = MaterialTheme.colorScheme.primary,
-    checkedBorderColor = Color.Transparent,
-    uncheckedThumbColor = Color.White,
-    uncheckedTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
-    uncheckedBorderColor = Color.Transparent,
-)
+fun iosSwitchColors(): SwitchColors {
+    val scheme = MaterialTheme.colorScheme
+    val lightTrack = scheme.primary.luminance() > LIGHT_TRACK_LUMINANCE
+    return SwitchDefaults.colors(
+        checkedThumbColor = if (lightTrack) scheme.onPrimary else Color.White,
+        checkedTrackColor = scheme.primary,
+        checkedBorderColor = Color.Transparent,
+        uncheckedThumbColor = Color.White,
+        uncheckedTrackColor = scheme.onSurface.copy(alpha = 0.14f),
+        uncheckedBorderColor = Color.Transparent,
+    )
+}
+
+private const val LIGHT_TRACK_LUMINANCE = 0.4f
 
 /** Leading inset of the separator under a [GroupedRow] with an icon. */
 val GroupedRowIconInset = IosDefaults.IconRowSeparatorInset

@@ -88,6 +88,7 @@ class BigRepoScreen(private val repoUrl: String?, private val kind: SourceKind) 
 
         var query by rememberSaveable { mutableStateOf("") }
         var removing by remember { mutableStateOf(false) }
+        var uninstalling by remember { mutableStateOf<mihon.feature.managesources.ManagedItem?>(null) }
 
         val inRepo = remember(data.available, repoUrl) {
             data.available.filter {
@@ -220,6 +221,8 @@ class BigRepoScreen(private val repoUrl: String?, private val kind: SourceKind) 
                                     { vm.update(listOf(key)) }
                                 },
                                 updateLabel = source.rowKey() in updateKeys,
+                                onUninstall = uninstallableByKey(managed.items, source.rowKey())
+                                    ?.let { item -> { uninstalling = item } },
                             )
                         }
                     }
@@ -255,6 +258,8 @@ class BigRepoScreen(private val repoUrl: String?, private val kind: SourceKind) 
                 }
             }
         }
+
+        uninstalling?.let { item -> UninstallDialog(item, manage) { uninstalling = null } }
 
         if (removing && repoItem != null) {
             AlertDialog(

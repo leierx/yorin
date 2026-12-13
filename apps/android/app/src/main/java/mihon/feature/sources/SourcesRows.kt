@@ -1,8 +1,11 @@
 package mihon.feature.sources
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,6 +32,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -34,6 +42,8 @@ import coil3.compose.AsyncImage
 import dev.icerock.moko.resources.StringResource
 import mihon.feature.managesources.ItemIcon
 import mihon.feature.managesources.ManagedItem
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.MoreVert
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.IosColors
@@ -120,6 +130,7 @@ fun HealthLine(health: SourceHealth) {
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun InstalledSourceRow(
     row: InstalledRow,
@@ -127,12 +138,24 @@ fun InstalledSourceRow(
     updating: Boolean,
     onClick: () -> Unit,
     onAction: (HealthAction) -> Unit,
+    /** Long-press menu entry; null when this row cannot be uninstalled. */
+    onUninstall: (() -> Unit)? = null,
 ) {
+    val haptic = LocalHapticFeedback.current
+    var menu by remember { mutableStateOf(false) }
     Row(
         Modifier
             .fillMaxWidth()
             .focusRing()
-            .clickable(onClick = onClick)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onUninstall?.let {
+                    {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        menu = true
+                    }
+                },
+            )
             .defaultMinSize(minHeight = 60.dp)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -163,6 +186,7 @@ fun InstalledSourceRow(
                 Text(stringResource(actionLabel(action)))
             }
         }
+        if (onUninstall != null) UninstallMenu(menu, onDismiss = { menu = false }, onUninstall = onUninstall)
     }
 }
 
@@ -182,6 +206,7 @@ fun SourceMono(name: String, icon: Any?, size: Dp = 36.dp) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AvailableSourceRow(
     source: AvailableSource,
@@ -191,12 +216,39 @@ fun AvailableSourceRow(
     onGet: (() -> Unit)? = null,
     /** An installed source with a newer version: the button reads Update instead of Install. */
     updateLabel: Boolean = false,
+    /** An installed source: Uninstall from its long-press menu and the ⋮ button. */
+    onUninstall: (() -> Unit)? = null,
 ) {
+    val haptic = LocalHapticFeedback.current
+    var menu by remember { mutableStateOf(false) }
     Row(
         Modifier
             .fillMaxWidth()
             .focusRing()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(
+                if (onClick != null) {
+                    Modifier.combinedClickable(
+                        onClick = onClick,
+                        onLongClick = onUninstall?.let {
+                            {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                menu = true
+                            }
+                        },
+                    )
+                } else if (onUninstall != null) {
+                    Modifier.pointerInput(Unit) {
+                        detectTapGestures(
+                            onLongPress = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                menu = true
+                            },
+                        )
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .defaultMinSize(minHeight = 56.dp)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -235,6 +287,18 @@ fun AvailableSourceRow(
                 Text(stringResource(MR.strings.action_retry), color = IosColors.Red)
             }
             onGet != null -> TextButton(onClick = onGet) { Text(stringResource(MR.strings.ext_install)) }
+        }
+        if (source.installed && onUninstall != null) {
+            Box {
+                IconButton(onClick = { menu = true }) {
+                    Icon(
+                        MaterialSymbols.Rounded.MoreVert,
+                        contentDescription = stringResource(MR.strings.ext_uninstall),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                UninstallMenu(menu, onDismiss = { menu = false }, onUninstall = onUninstall)
+            }
         }
     }
 }

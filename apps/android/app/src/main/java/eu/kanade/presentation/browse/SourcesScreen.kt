@@ -201,6 +201,8 @@ fun SourceOptionsDialog(
     onClickPin: () -> Unit,
     onClickDisable: () -> Unit,
     onDismiss: () -> Unit,
+    /** Set when the source's extension can be uninstalled from here. */
+    onClickUninstall: (() -> Unit)? = null,
 ) {
     AlertDialog(
         title = {
@@ -221,6 +223,16 @@ fun SourceOptionsDialog(
                         text = stringResource(MR.strings.action_disable),
                         modifier = Modifier
                             .clickable(onClick = onClickDisable)
+                            .fillMaxWidth()
+                            .padding(vertical = 16.dp),
+                    )
+                }
+                if (onClickUninstall != null) {
+                    Text(
+                        text = stringResource(MR.strings.ext_uninstall),
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier
+                            .clickable(onClick = onClickUninstall)
                             .fillMaxWidth()
                             .padding(vertical = 16.dp),
                     )

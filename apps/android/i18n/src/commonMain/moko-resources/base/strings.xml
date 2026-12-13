@@ -3281,6 +3281,8 @@
     <string name="whats_new_76_modes">Settings › Modes turns Manga, Anime, Movies &amp; TV and Books on or off.</string>
     <string name="whats_new_77_servers_title">Remove a server</string>
     <string name="whats_new_77_servers">Long-press a server in Settings › Sources, tap its ⋮, or use Remove server on its page. It asks first, and your library titles stay.</string>
+    <string name="whats_new_78_uninstall_title">Uninstall extensions, clear history</string>
+    <string name="whats_new_78_uninstall">Long-press a source in Browse, or use ⋮ › Uninstall on a repository page; it asks first. Recents for Anime and Movies &amp; TV can now be cleared, and your watched marks stay.</string>
     <string name="whats_new_70_repo_links_title">Clearer repository links</string>
     <string name="whats_new_70_repo_links">Add repository now says what you can add there, and a link Yorin can\'t use gets a plain message with a hint for what to paste instead.</string>
     <string name="accounts_showcase_eyebrow">New · Yorin account (beta)</string>
@@ -3378,6 +3380,7 @@
     <string name="manage_select">Select</string>
     <string name="manage_remove_selected">Remove (%1$d)</string>
     <string name="manage_remove_title">Remove %1$s?</string>
+    <string name="manage_uninstall_title">Uninstall %1$s?</string>
     <string name="manage_remove_all_title">Remove %1$d items?</string>
     <string name="manage_remove_server_note">Yorin forgets this server and its login. You can add it again later.</string>
     <string name="manage_remove_system_note">Android asks you to confirm each extension it uninstalls.</string>
@@ -4113,6 +4116,7 @@
     <string name="src_sheet_from">From</string>
     <string name="src_sheet_titles">Used by %1$d titles in your library</string>
     <string name="src_sheet_remove">Remove source</string>
+    <string name="src_sheet_uninstall">Uninstall extension</string>
     <string name="src_empty_title">Add your first source</string>
     <string name="src_empty_body">Yorin comes without sources. Bring your own, and install them right here.</string>
     <string name="src_empty_copy">Copy from your other devices</string>

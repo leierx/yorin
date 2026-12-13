@@ -98,6 +98,8 @@ are planned only in Friends-build work.
 | Discover (AniList, TMDB), schedule, onboarding | `anilist-seasons` | ✅ `App/Media/Discover` | ✅ `mihon/feature/media/discover` | ✅ `src/routes/(app)/discover`, `tracking/discover.rs` | ➖ | Desktop asks for its own TMDB key |
 | Show page, seasons, episodes | `anime-match`, `anizip` | ✅ `App/MediaShow`, `App/Media/SeasonPicker.swift` | ✅ `mihon/feature/media/ui/detail` | ✅ `src/lib/media/MediaTitle.svelte` | ➖ | |
 | Media library, continue watching, updates | – | ✅ `App/Media/MediaLibraryView.swift` | ✅ `mihon/feature/media/ui/library` | ✅ `src/lib/media/library.svelte.ts` | ➖ | |
+| Clear all media history (Anime, Movies & TV) | – | ❌ removes per title only | ✅ Recents › Clear history (watched marks and progress stay) | ➖ | ➖ | No task yet |
+| Remove one title from media history | – | ✅ | ❌ | ➖ | ➖ | No task yet |
 | Media extensions (repos) | `media-host` | ✅ `App/Media/MediaExtensionsView.swift` | ✅ `mihon/feature/media/aniyomi` | ✅ `media_repo_add` | ➖ | |
 | Stremio add-ons | `stremio` | ✅ `App/Media/Stremio` | ✅ `mihon/feature/media/stremio` | ✅ `crates/yorin-stremio` | ➖ | |
 | Nuvio plugins | `nuvio` | ✅ `App/Media/Nuvio` | ✅ `mihon/feature/media/nuvio` | ✅ `crates/yorin-nuvio` | ➖ | |

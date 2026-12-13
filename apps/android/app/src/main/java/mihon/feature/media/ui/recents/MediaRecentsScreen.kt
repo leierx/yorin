@@ -18,8 +18,11 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -34,8 +37,10 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.relativeDateText
 import eu.kanade.presentation.components.tabRootScrollBehavior
+import eu.kanade.presentation.history.components.HistoryDeleteAllDialog
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import mihon.feature.media.core.AniListAiring
@@ -48,6 +53,7 @@ import mihon.feature.media.ui.mediaErrorMessage
 import mihon.feature.titles.displayTitle
 import mihon.feature.titles.titleKind
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.DeleteSweep
 import mihon.icons.materialsymbols.rounded.History
 import mihon.icons.materialsymbols.rounded.NewReleases
 import shiori.domain.media.model.Media
@@ -77,6 +83,7 @@ fun MediaRecentsScreen(mode: MediaMode, updates: Boolean, onSelectSegment: (Int)
     val refreshing by updatesModel.refreshing.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val launcher = context.appGraph.mediaPlaybackLauncher
+    var clearing by rememberSaveable { mutableStateOf(false) }
 
     LifecycleResumeEffect(Unit) {
         viewModel.refresh()
@@ -101,6 +108,19 @@ fun MediaRecentsScreen(mode: MediaMode, updates: Boolean, onSelectSegment: (Int)
                 title = stringResource(MR.strings.label_recents),
                 largeTitle = true,
                 scrollBehavior = scrollBehavior,
+                actions = {
+                    if (!updates && state.items.any { it.media.kind in mode.kinds }) {
+                        AppBarActions(
+                            listOf(
+                                AppBar.Action(
+                                    title = stringResource(MR.strings.pref_clear_history),
+                                    icon = MaterialSymbols.Rounded.DeleteSweep,
+                                    onClick = { clearing = true },
+                                ),
+                            ),
+                        )
+                    }
+                },
                 bottomContent = {
                     SegmentedPicker(
                         options = listOf(
@@ -116,6 +136,12 @@ fun MediaRecentsScreen(mode: MediaMode, updates: Boolean, onSelectSegment: (Int)
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
+        if (clearing) {
+            HistoryDeleteAllDialog(
+                onDismissRequest = { clearing = false },
+                onDelete = { viewModel.clear(mode) },
+            )
+        }
         val items = remember(state.items, mode) { viewModel.forMode(mode, state.items) }
         val groups = remember(updatesState.groups, mode) { updatesModel.forMode(mode, updatesState.groups) }
         val upcoming = remember(updatesState.upcoming, mode) {

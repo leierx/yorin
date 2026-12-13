@@ -93,6 +93,25 @@ class MediaRepositoriesTest {
     }
 
     @Test
+    fun `clearing watch history keeps episode progress and other titles' history`() = runTest {
+        val db = inMemoryMediaDatabase()
+        val repository = MediaRepositoryImpl(db)
+        val episodes = MediaEpisodeRepositoryImpl(db)
+        val first = repository.insert(Media.create(1, "/a", "A"))
+        val second = repository.insert(Media.create(1, "/b", "B"))
+        val (firstEpisode) = episodes.insert(listOf(MediaEpisode.create("/e1", "E1").copy(mediaId = first)))
+        val (secondEpisode) = episodes.insert(listOf(MediaEpisode.create("/e2", "E2").copy(mediaId = second)))
+        episodes.updateProgress(firstEpisode, seen = true, positionMs = 5, durationMs = 10)
+        episodes.upsertHistory(firstEpisode, lastSeen = 1, watchDurationMs = 1)
+        episodes.upsertHistory(secondEpisode, lastSeen = 2, watchDurationMs = 2)
+
+        episodes.deleteHistoryByMediaIds(listOf(first))
+
+        episodes.getHistoryByMediaIds(listOf(first, second)).keys shouldContainExactly listOf(second)
+        episodes.getByMediaId(first).single().seen shouldBe true
+    }
+
+    @Test
     fun `categories append in order and are set per media`() = runTest {
         val db = inMemoryMediaDatabase()
         val categories = MediaCategoryRepositoryImpl(db)
