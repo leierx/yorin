@@ -3,6 +3,7 @@ package mihon.feature.novels.reader
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import mihon.core.common.extensions.readAtMost
 import java.io.File
 
 /**
@@ -21,7 +22,7 @@ class NovelCustomFont(context: Context) {
     /** Copies [uri] in (replacing the old font) and returns the family name to store; null when it is no font. */
     fun import(uri: Uri): String? {
         val resolver = appContext.contentResolver
-        val head = resolver.openInputStream(uri)?.use { it.readNBytes(4) } ?: return null
+        val head = resolver.openInputStream(uri)?.use { it.readAtMost(4) } ?: return null
         val extension = extensionOf(head) ?: return null
         val size = resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
             if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null

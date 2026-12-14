@@ -1,5 +1,6 @@
 package mihon.feature.novels.runtime
 
+import mihon.core.common.extensions.readAtMost
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -52,9 +53,7 @@ object NovelBookDetector {
     }
 
     private fun detectOrThrow(file: File): Result {
-        val head = ByteArray(HEAD)
-        val read = file.inputStream().use { it.readNBytes(head, 0, HEAD) }
-        val bytes = head.copyOf(read)
+        val bytes = file.inputStream().use { it.readAtMost(HEAD) }
         return when {
             isHtml(bytes) -> Result.Html
             ascii(bytes, 0, 1024).contains("%PDF-") -> Result.Format("pdf")
@@ -84,7 +83,7 @@ object NovelBookDetector {
                 runCatching {
                     entry.size <= MIMETYPE_LIMIT &&
                         zip.getInputStream(entry)
-                            .use { String(it.readNBytes(MIMETYPE_LIMIT + 1), Charsets.ISO_8859_1) }
+                            .use { String(it.readAtMost(MIMETYPE_LIMIT + 1), Charsets.ISO_8859_1) }
                             .trim { c -> c in WHITE } == "application/epub+zip"
                 }.getOrDefault(false)
             } == true

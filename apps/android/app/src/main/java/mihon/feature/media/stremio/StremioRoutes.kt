@@ -84,7 +84,7 @@ object StremioRoutes {
         )
 
     /** Like `encodeURIComponent`, keeping `:` readable. */
-    fun encode(value: String): String = URLEncoder.encode(value, Charsets.UTF_8)
+    fun encode(value: String): String = URLEncoder.encode(value, Charsets.UTF_8.name())
         .replace("+", "%20")
         .replace("%3A", ":")
         .replace("%7E", "~")
