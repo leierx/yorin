@@ -244,6 +244,21 @@ class PlayerViewModelTest {
     }
 
     @Test
+    fun `a TV stop while a torrent retry is pending keeps the retried stream paused`() {
+        val torrent = stream("P2P").copy(torrent = TorrentRef("08ada5a7a6183aae1e09d831df6748d566095a10"))
+        val vm = viewModel(resolve = { listOf(torrent) })
+        scope.runCurrent()
+        assertTrue(engine.playWhenReady)
+        engine.emit(EngineEvent.Error("HTTP 503"))
+        vm.onStop(isTv = true)
+        advance(PlayerViewModel.TORRENT_RELOAD_MS + 1)
+        assertEquals(listOf(torrent, torrent), engine.loaded.map { it.first })
+        engine.ready()
+        assertEquals(PlayerPhase.PAUSED, vm.state.value.phase)
+        assertEquals(false, engine.playing)
+    }
+
+    @Test
     fun `a TorBox stream plays before P2P torrents, without the torrent explanation`() {
         val ref = TorrentRef("a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", 1)
         val p2p = MediaStream(
@@ -340,6 +355,22 @@ class PlayerViewModelTest {
         assertNull(vm.state.value.upNext)
         assertEquals("e1", vm.state.value.episode?.id)
         assertEquals(1, engine.loaded.size)
+    }
+
+    @Test
+    fun `leaving TV playback during Up next does not load another episode`() {
+        val vm = viewModel()
+        scope.runCurrent()
+        engine.ready()
+        engine.emit(EngineEvent.Ended)
+        advance(2_000)
+        assertEquals(3, vm.state.value.upNext?.countdown)
+        vm.onStop(isTv = true)
+        advance(PlayerViewModel.UP_NEXT_COUNTDOWN * 1_000L + 1)
+        assertNull(vm.state.value.upNext)
+        assertEquals("e1", vm.state.value.episode?.id)
+        assertEquals(1, engine.loaded.size)
+        assertEquals(false, vm.state.value.playRequested)
     }
 
     @Test
@@ -503,6 +534,31 @@ class PlayerViewModelTest {
         vm.next()
         scope.runCurrent()
         assertEquals("e2", vm.state.value.episode?.id)
+    }
+
+    @Test
+    fun `session commands follow neighbors in playback order excluding specials`() {
+        val special = PlayerEpisode("special", 1.0, season = 0)
+        val vm = viewModel(episodes = listOf(episodes[2], special, episodes[1], episodes[0]))
+        assertNull(engine.previous)
+        engine.next!!.invoke()
+        assertEquals("e2", vm.state.value.episode?.id)
+        assertNotNull(engine.previous)
+        engine.next!!.invoke()
+        assertEquals("e3", vm.state.value.episode?.id)
+        assertNull(engine.next)
+        engine.previous!!.invoke()
+        assertEquals("e2", vm.state.value.episode?.id)
+        vm.playEpisode(special)
+        assertNull(engine.previous)
+        assertNull(engine.next)
+    }
+
+    @Test
+    fun `movie sessions have no episode commands`() {
+        viewModel(kind = PlayerMediaKind.MOVIE)
+        assertNull(engine.previous)
+        assertNull(engine.next)
     }
 
     @Test
@@ -815,22 +871,31 @@ class PlayerViewModelTest {
         var positionMs = 0L
         var durationMs = 0L
         var playing = false
+        var playWhenReady = false
+        var next: (() -> Unit)? = null
+        var previous: (() -> Unit)? = null
         var ignoreStart = false
         var text: String? = null
         var audio: String? = null
 
-        override fun load(stream: MediaStream, startPositionMs: Long) {
+        override fun load(stream: MediaStream, startPositionMs: Long, playWhenReady: Boolean) {
+            this.playWhenReady = playWhenReady
             loaded += stream to startPositionMs
             positionMs = if (ignoreStart) 0 else startPositionMs
             durationMs = 0
             playing = false
         }
 
+        override fun setEpisodeNavigation(next: (() -> Unit)?, previous: (() -> Unit)?) {
+            this.next = next
+            this.previous = previous
+        }
+
         fun ready(duration: Long = MINUTES_24) {
             durationMs = duration
-            playing = true
+            playing = playWhenReady
             emit(EngineEvent.Ready)
-            emit(EngineEvent.PlayingChanged(true))
+            emit(EngineEvent.PlayingChanged(playing))
         }
 
         fun emit(event: EngineEvent) {
@@ -838,11 +903,13 @@ class PlayerViewModelTest {
         }
 
         override fun play() {
+            playWhenReady = true
             playing = true
             emit(EngineEvent.PlayingChanged(true))
         }
 
         override fun pause() {
+            playWhenReady = false
             playing = false
             emit(EngineEvent.PlayingChanged(false))
         }
@@ -875,6 +942,36 @@ class PlayerViewModelTest {
     }
 
     // region Play button
+
+    @Test
+    fun `toggle label follows the action before and after the resolver returns`() {
+        val vm = viewModel()
+        assertEquals(PlayerPhase.RESOLVING, vm.state.value.phase)
+        assertTrue(vm.state.value.toggleWillPause)
+        vm.togglePlay()
+        assertEquals(false, vm.state.value.toggleWillPause)
+        scope.runCurrent()
+        assertEquals(PlayerPhase.LOADING, vm.state.value.phase)
+        assertEquals(false, engine.playWhenReady)
+        vm.togglePlay()
+        assertTrue(vm.state.value.toggleWillPause)
+        assertTrue(engine.playWhenReady)
+        vm.togglePlay()
+        assertEquals(false, engine.playWhenReady)
+        assertEquals(false, vm.state.value.toggleWillPause)
+    }
+
+    @Test
+    fun `media session pause during resolution persists through load`() {
+        val vm = viewModel()
+        engine.emit(EngineEvent.SessionPlayRequest(false))
+        scope.runCurrent()
+        engine.ready()
+        assertEquals(PlayerPhase.PAUSED, vm.state.value.phase)
+        assertEquals(false, engine.playing)
+        engine.emit(EngineEvent.SessionPlayRequest(true))
+        assertEquals(PlayerPhase.PLAYING, vm.state.value.phase)
+    }
 
     @Test
     fun `paused while opening stays paused with Play showing`() {

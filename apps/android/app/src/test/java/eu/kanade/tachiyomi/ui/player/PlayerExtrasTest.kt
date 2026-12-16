@@ -32,6 +32,9 @@ class PlayerExtrasTest {
     fun `keyboard shortcuts`() {
         PlayerShortcuts.action(KeyEvent.KEYCODE_SPACE, false) shouldBe PlayerShortcut.PLAY_PAUSE
         PlayerShortcuts.action(KeyEvent.KEYCODE_K, false) shouldBe PlayerShortcut.PLAY_PAUSE
+        PlayerShortcuts.action(KeyEvent.KEYCODE_MEDIA_PLAY, false) shouldBe PlayerShortcut.PLAY
+        PlayerShortcuts.action(KeyEvent.KEYCODE_MEDIA_PAUSE, false) shouldBe PlayerShortcut.PAUSE
+        PlayerShortcuts.action(KeyEvent.KEYCODE_MEDIA_STOP, false) shouldBe PlayerShortcut.STOP
         PlayerShortcuts.action(KeyEvent.KEYCODE_DPAD_LEFT, false) shouldBe PlayerShortcut.SEEK_BACK
         PlayerShortcuts.action(KeyEvent.KEYCODE_L, false) shouldBe PlayerShortcut.SEEK_FORWARD
         PlayerShortcuts.action(KeyEvent.KEYCODE_N, true) shouldBe PlayerShortcut.NEXT

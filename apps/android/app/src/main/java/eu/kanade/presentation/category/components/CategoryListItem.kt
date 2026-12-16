@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.components.TvMoveButtons
 import mihon.feature.library.SmartCategory
 import mihon.feature.library.SmartCategoryRowContent
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -25,10 +26,14 @@ import tachiyomi.domain.category.model.Category
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.IosSwitch
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.LocalIsTv
 
 @Composable
 fun ReorderableCollectionItemScope.CategoryListItem(
     category: Category,
+    index: Int,
+    count: Int,
+    onMove: (from: Int, to: Int) -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
@@ -36,14 +41,15 @@ fun ReorderableCollectionItemScope.CategoryListItem(
     shown: Boolean? = null,
     onToggleShown: (Boolean) -> Unit = {},
 ) {
+    // Not clickable on TV, where the rename button does it: the remote can't reach buttons nested in a clickable row.
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onRename)
+            .then(if (LocalIsTv.current) Modifier else Modifier.clickable(onClick = onRename))
             .padding(start = 4.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        DragHandle()
+        DragHandle(index, count, onMove)
         Text(
             text = category.name,
             style = MaterialTheme.typography.bodyLarge,
@@ -80,19 +86,28 @@ fun ReorderableCollectionItemScope.CategoryListItem(
 fun ReorderableCollectionItemScope.SmartCategoryListItem(
     category: SmartCategory,
     sourceNames: Map<Long, String>,
+    index: Int,
+    count: Int,
+    onMove: (from: Int, to: Int) -> Unit,
     onEdit: () -> Unit,
     onToggleShown: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // On TV only the content is clickable: the remote can't reach the switch nested in a clickable row.
+    val isTv = LocalIsTv.current
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onEdit)
+            .then(if (isTv) Modifier else Modifier.clickable(onClick = onEdit))
             .padding(start = 4.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        DragHandle()
-        SmartCategoryRowContent(category, sourceNames, modifier = Modifier.weight(1f))
+        DragHandle(index, count, onMove)
+        SmartCategoryRowContent(
+            category,
+            sourceNames,
+            modifier = Modifier.weight(1f).then(if (isTv) Modifier.clickable(onClick = onEdit) else Modifier),
+        )
         val showLabel = stringResource(MR.strings.smart_category_show)
         IosSwitch(
             checked = !category.hidden,
@@ -105,7 +120,11 @@ fun ReorderableCollectionItemScope.SmartCategoryListItem(
 }
 
 @Composable
-private fun ReorderableCollectionItemScope.DragHandle() {
+private fun ReorderableCollectionItemScope.DragHandle(index: Int, count: Int, onMove: (from: Int, to: Int) -> Unit) {
+    if (LocalIsTv.current) {
+        TvMoveButtons(index, count, onMove)
+        return
+    }
     Icon(
         imageVector = MaterialSymbols.Rounded.DragHandle,
         contentDescription = null,

@@ -30,6 +30,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.InfoScreen
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 
 @Composable
 fun NewUpdateScreen(
@@ -47,6 +48,7 @@ fun NewUpdateScreen(
         val dismiss = { showSkipDialog = false }
         AlertDialog(
             onDismissRequest = dismiss,
+            modifier = Modifier.tvFocusOnEnter(),
             title = { Text(text = stringResource(MR.strings.update_check_skip_title, versionName)) },
             text = { Text(text = stringResource(MR.strings.update_check_skip_message)) },
             dismissButton = {

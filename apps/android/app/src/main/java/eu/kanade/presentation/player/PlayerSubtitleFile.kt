@@ -1,5 +1,6 @@
 package eu.kanade.presentation.player
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -39,7 +40,16 @@ fun rememberSubtitleFilePicker(viewModel: PlayerViewModel): () -> Unit {
             }
         }
     }
-    return remember(launcher) { { launcher.launch(CustomSubtitleFile.MIME_TYPES) } }
+    return remember(launcher) {
+        {
+            try {
+                launcher.launch(CustomSubtitleFile.MIME_TYPES)
+            } catch (_: ActivityNotFoundException) {
+                // Many TVs ship without a document picker.
+                Toast.makeText(context, context.stringResource(MR.strings.file_picker_error), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
 }
 
 /** The file's display name and bytes; null when it can't be read or is larger than any subtitle file. */

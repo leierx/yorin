@@ -20,10 +20,11 @@ fun ReaderPageIndicator(
     currentPage: Int,
     totalPages: Int,
     modifier: Modifier = Modifier,
+    spreadFirstPage: Int? = null,
 ) {
     if (currentPage <= 0 || totalPages <= 0) return
 
-    val text = "$currentPage / $totalPages"
+    val text = "${pageLabel(currentPage, spreadFirstPage)} / $totalPages"
 
     val style = TextStyle(
         color = Color(235, 235, 235),
@@ -50,6 +51,10 @@ fun ReaderPageIndicator(
         )
     }
 }
+
+/** The page number, or both of a two-page spread's ("4–5"). */
+fun pageLabel(currentPage: Int, spreadFirstPage: Int?): String =
+    if (spreadFirstPage == null) "$currentPage" else "$spreadFirstPage–$currentPage"
 
 @PreviewLightDark
 @Composable

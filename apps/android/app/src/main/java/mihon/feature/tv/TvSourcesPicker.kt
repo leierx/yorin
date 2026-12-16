@@ -1,8 +1,9 @@
 package mihon.feature.tv
 
-import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,12 +16,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -29,17 +34,25 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.core.net.toUri
 import androidx.tv.material3.Icon
 import androidx.tv.material3.ListItem
 import androidx.tv.material3.ListItemDefaults
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import mihon.feature.media.core.LaneState
 import mihon.feature.media.core.MediaStream
 import mihon.feature.media.core.StreamKind
@@ -63,12 +76,16 @@ import mihon.feature.media.ui.detail.unanswered
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.OpenInNew
 import mihon.icons.materialsymbols.rounded.Check
+import mihon.icons.materialsymbols.rounded.CheckBoxOutlineBlank
 import mihon.icons.materialsymbols.rounded.SmartDisplay
+import mihon.icons.materialsymbols.roundedfilled.CheckBox
+import mihon.icons.materialsymbols.roundedfilled.DisabledByDefault
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.tvFreshPress
 
 /**
  * The source picker on TV: a full-height panel on the right listing every stream, add-on by add-on (logo, name,
@@ -126,6 +143,7 @@ fun TvSourcesPicker(
             Box(
                 Modifier
                     .fillMaxSize()
+                    .tvFreshPress()
                     .background(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))),
                 contentAlignment = Alignment.CenterEnd,
             ) {
@@ -231,6 +249,7 @@ fun TvSourcesPicker(
                                     )
                                 }
                                 items(links, key = { "link:${it.url}" }) { link ->
+                                    val uriHandler = LocalUriHandler.current
                                     SourceRow(
                                         title = link.title,
                                         subtitle = if (link.trailer) {
@@ -240,11 +259,7 @@ fun TvSourcesPicker(
                                         },
                                         play = false,
                                         trailer = link.trailer,
-                                        onClick = {
-                                            runCatching {
-                                                context.startActivity(Intent(Intent.ACTION_VIEW, link.url.toUri()))
-                                            }
-                                        },
+                                        onClick = { runCatching { uriHandler.openUri(link.url) } },
                                         modifier = if (onPlayBest == null && best == null && link === links.first()) {
                                             Modifier.focusRequester(first)
                                         } else {
@@ -405,10 +420,111 @@ fun TvChoicePanel(
     onDismissRequest: () -> Unit,
     onPick: (String) -> Unit,
 ) {
+    val focusKey = current?.takeIf { key -> choices.any { it.first == key } } ?: choices.firstOrNull()?.first
+    TvSidePanel(title = title, onDismissRequest = onDismissRequest) { first ->
+        items(choices, key = { it.first }) { (key, label) ->
+            TvPanelRow(
+                label = label,
+                selected = key == current,
+                onClick = { onPick(key) },
+                modifier = if (key == focusKey) Modifier.focusRequester(first) else Modifier,
+                trailing = if (key == current) MaterialSymbols.Rounded.Check else null,
+            )
+        }
+    }
+}
+
+/** How a [TvToggle] reads: off, on (included) or, for tri-state filters, excluded. */
+enum class TvToggleState { Off, On, Excluded }
+
+internal val TvToggleState.icon: ImageVector
+    get() = when (this) {
+        TvToggleState.Off -> MaterialSymbols.Rounded.CheckBoxOutlineBlank
+        TvToggleState.On -> MaterialSymbols.RoundedFilled.CheckBox
+        TvToggleState.Excluded -> MaterialSymbols.RoundedFilled.DisabledByDefault
+    }
+
+/** One row of a [TvTogglePanel]; [onClick] advances its state, so the caller decides two- or three-state cycling. */
+class TvToggle(val key: String, val label: String, val state: TvToggleState, val onClick: () -> Unit)
+
+/**
+ * A side panel of toggles that stays open while they change (filters, categories), with optional [actions] rows
+ * below them (apply, reset, sub-panels). Focus starts on the first row.
+ */
+@Composable
+fun TvTogglePanel(
+    title: String,
+    toggles: List<TvToggle>,
+    onDismissRequest: () -> Unit,
+    actions: List<Pair<String, () -> Unit>> = emptyList(),
+) {
+    TvSidePanel(title = title, onDismissRequest = onDismissRequest) { first ->
+        itemsIndexed(toggles, key = { _, it -> it.key }) { index, toggle ->
+            TvPanelRow(
+                label = toggle.label,
+                selected = toggle.state != TvToggleState.Off,
+                onClick = toggle.onClick,
+                modifier = if (index == 0) Modifier.focusRequester(first) else Modifier,
+                trailing = toggle.state.icon,
+            )
+        }
+        itemsIndexed(actions, key = { index, _ -> "action-$index" }) { index, (label, onClick) ->
+            TvPanelRow(
+                label = label,
+                selected = false,
+                onClick = onClick,
+                modifier = if (toggles.isEmpty() && index == 0) Modifier.focusRequester(first) else Modifier,
+            )
+        }
+    }
+}
+
+/** A row of a [TvSidePanel]: a title-sized label, a filled highlight while focused and an optional end icon. */
+@Composable
+fun TvPanelRow(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    supporting: String? = null,
+    trailing: ImageVector? = null,
+) {
+    ListItem(
+        selected = selected,
+        onClick = onClick,
+        modifier = modifier,
+        headlineContent = { Text(label, style = MaterialTheme.typography.titleLarge, maxLines = 1) },
+        supportingContent = supporting?.let { { Text(it, maxLines = 2) } },
+        trailingContent = trailing?.let { { Icon(it, null, Modifier.size(26.dp)) } },
+        colors = ListItemDefaults.colors(
+            selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f),
+            focusedContainerColor = MaterialTheme.colorScheme.onSurface,
+            focusedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
+            focusedSelectedContainerColor = MaterialTheme.colorScheme.onSurface,
+            focusedSelectedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        ),
+    )
+}
+
+/**
+ * The TV side panel every picker and filter sheet opens in: a dialog sliding over the right edge with a [title] and
+ * a list. [content] tags the initially focused row unless [pageWithDpad] makes the list itself the reading target.
+ */
+@Composable
+fun TvSidePanel(
+    title: String,
+    onDismissRequest: () -> Unit,
+    pageWithDpad: Boolean = false,
+    content: LazyListScope.(first: FocusRequester) -> Unit,
+) {
     val first = remember { FocusRequester() }
+    // The dialog's list isn't measured on its first frame, and the tagged row isn't always the window's first one
     LaunchedEffect(Unit) {
-        withFrameNanos {}
-        runCatching { first.requestFocus() }
+        repeat(20) {
+            withFrameNanos {}
+            if (runCatching { first.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+            delay(50)
+        }
     }
     Dialog(
         onDismissRequest = onDismissRequest,
@@ -418,6 +534,7 @@ fun TvChoicePanel(
             Box(
                 Modifier
                     .fillMaxSize()
+                    .tvFreshPress()
                     .background(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))),
                 contentAlignment = Alignment.CenterEnd,
             ) {
@@ -429,35 +546,34 @@ fun TvChoicePanel(
                         .padding(top = TvDimens.SafeVertical, start = 28.dp, end = TvDimens.SafeHorizontal),
                 ) {
                     Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 2)
-                    val focusKey =
-                        current?.takeIf { key -> choices.any { it.first == key } } ?: choices.firstOrNull()?.first
+                    val list = rememberLazyListState()
+                    val navigation = if (pageWithDpad) {
+                        val scope = rememberCoroutineScope()
+                        Modifier
+                            .focusRequester(first)
+                            .onPreviewKeyEvent { event ->
+                                val direction = when (event.key) {
+                                    Key.DirectionDown -> 1
+                                    Key.DirectionUp -> -1
+                                    else -> return@onPreviewKeyEvent false
+                                }
+                                if (event.type == KeyEventType.KeyDown) {
+                                    val step = list.layoutInfo.viewportSize.height * 0.75f
+                                    scope.launch { list.scrollBy(direction * step) }
+                                }
+                                true
+                            }
+                            .focusable()
+                    } else {
+                        Modifier.focusGroup()
+                    }
                     LazyColumn(
-                        modifier = Modifier.focusGroup(),
+                        state = list,
+                        modifier = navigation,
                         contentPadding = PaddingValues(top = 16.dp, bottom = TvDimens.SafeVertical),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        items(choices, key = { it.first }) { (key, label) ->
-                            ListItem(
-                                selected = key == current,
-                                onClick = { onPick(key) },
-                                modifier = if (key == focusKey) Modifier.focusRequester(first) else Modifier,
-                                headlineContent = {
-                                    Text(label, style = MaterialTheme.typography.titleLarge, maxLines = 1)
-                                },
-                                trailingContent = if (key == current) {
-                                    { Icon(MaterialSymbols.Rounded.Check, null, Modifier.size(26.dp)) }
-                                } else {
-                                    null
-                                },
-                                colors = ListItemDefaults.colors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f),
-                                    focusedContainerColor = MaterialTheme.colorScheme.onSurface,
-                                    focusedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                                    focusedSelectedContainerColor = MaterialTheme.colorScheme.onSurface,
-                                    focusedSelectedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                                ),
-                            )
-                        }
+                        content(first)
                     }
                 }
             }

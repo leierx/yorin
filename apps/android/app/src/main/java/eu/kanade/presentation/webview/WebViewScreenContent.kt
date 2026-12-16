@@ -11,6 +11,7 @@ import android.webkit.WebView
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +32,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -49,6 +59,7 @@ import eu.kanade.tachiyomi.util.system.getHtml
 import eu.kanade.tachiyomi.util.system.setDefaultSettings
 import eu.kanade.tachiyomi.util.system.setUserAgent
 import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -64,6 +75,7 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.LocalIsTv
 
 class WebViewWindow(webContent: WebContent, val navigator: WebViewNavigator) {
     var state by mutableStateOf(WebViewState(webContent))
@@ -104,6 +116,9 @@ fun WebViewScreenContent(
 
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
+    val isTv = LocalIsTv.current
+    val toolbarFocus = remember { FocusRequester() }
+    val cursor = remember(isTv) { if (isTv) TvWebCursor(onLeave = { toolbarFocus.requestFocus() }) else null }
 
     var currentUrl by remember { mutableStateOf(url) }
     var showCloudflareHelp by remember { mutableStateOf(false) }
@@ -248,11 +263,41 @@ fun WebViewScreenContent(
 
     BackHandler(windowStack.size > 1, popState)
 
+    if (cursor != null) {
+        // The pointer hears the remote through the focused WebView, and the screen opens with nothing focused.
+        LaunchedEffect(currentWindow) {
+            repeat(20) {
+                val webView = currentWindow.webView
+                if (webView?.isFocused == true) return@LaunchedEffect
+                webView?.requestFocus()
+                delay(100)
+            }
+        }
+    }
+    // On TV, Down from the bar or the banner under it hands the remote back to the pointer.
+    val downToCursor = Modifier.onPreviewKeyEvent { event ->
+        if (event.key != Key.DirectionDown) return@onPreviewKeyEvent false
+        if (event.type == KeyEventType.KeyDown) currentWindow.webView?.requestFocus()
+        true
+    }
+
+    // On TV every action sits on the bar, one press away for the remote rather than behind the overflow menu.
+    fun barAction(title: String, icon: ImageVector, onClick: () -> Unit): AppBar.AppBarAction = if (isTv) {
+        AppBar.Action(title = title, icon = icon, onClick = onClick)
+    } else {
+        AppBar.OverflowAction(title = title, icon = icon, onClick = onClick)
+    }
+
     Scaffold(
         topBar = {
             Box {
                 Column {
                     AppBar(
+                        modifier = when {
+                            !isTv -> Modifier
+                            showCloudflareHelp -> Modifier.focusRequester(toolbarFocus).focusGroup()
+                            else -> Modifier.focusRequester(toolbarFocus).focusGroup().then(downToCursor)
+                        },
                         title = currentWindow.state.pageTitle ?: initialTitle,
                         subtitle = currentUrl,
                         navigateUp = onNavigateUp,
@@ -280,22 +325,22 @@ fun WebViewScreenContent(
                                         },
                                         enabled = navigator.canGoForward,
                                     ),
-                                    AppBar.OverflowAction(
+                                    barAction(
                                         title = stringResource(MR.strings.action_webview_refresh),
                                         icon = MaterialSymbols.Rounded.Refresh,
                                         onClick = { navigator.reload() },
                                     ),
-                                    AppBar.OverflowAction(
+                                    barAction(
                                         title = stringResource(MR.strings.action_share),
                                         icon = MaterialSymbols.Rounded.Share,
                                         onClick = { onShare(currentUrl) },
                                     ),
-                                    AppBar.OverflowAction(
+                                    barAction(
                                         title = stringResource(MR.strings.action_open_in_browser),
                                         icon = MaterialSymbols.AutoMirroredRounded.OpenInNew,
                                         onClick = { onOpenInBrowser(currentUrl) },
                                     ),
-                                    AppBar.OverflowAction(
+                                    barAction(
                                         title = stringResource(MR.strings.pref_clear_cookies),
                                         icon = MaterialSymbols.Rounded.DeleteSweep,
                                         onClick = { onClearCookies(currentUrl) },
@@ -323,6 +368,7 @@ fun WebViewScreenContent(
                             WarningBanner(
                                 textRes = MR.strings.information_cloudflare_help,
                                 modifier = Modifier
+                                    .then(if (isTv) downToCursor else Modifier)
                                     .clip(MaterialTheme.shapes.small)
                                     .clickable {
                                         uriHandler.openUri(
@@ -354,49 +400,62 @@ fun WebViewScreenContent(
         // not cause it to re-invoke the WebView factory and render the new current window's WebView. This lets us
         // completely reset the WebView composable when the current window switches.
         key(currentWindow) {
-            WebView(
-                state = currentWindow.state,
-                modifier = Modifier
+            Box(
+                Modifier
                     .fillMaxSize()
                     .padding(contentPadding),
-                navigator = navigator,
-                onCreated = { webView ->
-                    webView.setDefaultSettings()
+            ) {
+                WebView(
+                    state = currentWindow.state,
+                    modifier = Modifier.fillMaxSize(),
+                    navigator = navigator,
+                    onCreated = { webView ->
+                        webView.setDefaultSettings()
+                        // Otherwise focusing the WebView for the pointer focuses the page's first link or field.
+                        if (isTv) webView.settings.setNeedInitialFocus(false)
 
-                    // Debug mode (chrome://inspect/#devices)
-                    if (BuildConfig.DEBUG &&
-                        0 != webView.context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE
-                    ) {
-                        WebView.setWebContentsDebuggingEnabled(true)
-                    }
-
-                    webView.setUserAgent(headers["user-agent"] ?: defaultUserAgentProvider())
-                },
-                onDispose = { webView ->
-                    val window = windowStack.items.find { it.webView == webView }
-                    if (window == null) {
-                        // If we couldn't find any window on the stack that owns this WebView, it means that we can
-                        // safely dispose of it because the window containing it has been closed.
-                        webView.destroy()
-                    } else {
-                        // The composable is being disposed but the WebView object is not.
-                        // When the WebView element is recomposed, we will want the WebView to resume from its state
-                        // before it was unmounted, we won't want it to reset back to its original target.
-                        window.state.content = WebContent.NavigatorOnly
-                    }
-                },
-                client = webClient,
-                chromeClient = webChromeClient,
-                factory = { context ->
-                    currentWindow.webView
-                        ?: WebView(context).also { webView ->
-                            currentWindow.webView = webView
-                            currentWindow.popupMessage?.let {
-                                initializePopup(webView, it)
-                            }
+                        // Debug mode (chrome://inspect/#devices)
+                        if (BuildConfig.DEBUG &&
+                            0 != webView.context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE
+                        ) {
+                            WebView.setWebContentsDebuggingEnabled(true)
                         }
-                },
-            )
+
+                        webView.setUserAgent(headers["user-agent"] ?: defaultUserAgentProvider())
+                    },
+                    onDispose = { webView ->
+                        val window = windowStack.items.find { it.webView == webView }
+                        if (window == null) {
+                            // If we couldn't find any window on the stack that owns this WebView, it means that we can
+                            // safely dispose of it because the window containing it has been closed.
+                            webView.destroy()
+                        } else {
+                            // The composable is being disposed but the WebView object is not.
+                            // When the WebView element is recomposed, we will want the WebView to resume from its
+                            // state before it was unmounted, we won't want it to reset back to its original target.
+                            window.state.content = WebContent.NavigatorOnly
+                        }
+                    },
+                    client = webClient,
+                    chromeClient = webChromeClient,
+                    factory = { viewContext ->
+                        currentWindow.webView
+                            ?: run {
+                                val webView = if (cursor != null) {
+                                    TvWebView(viewContext).apply { onKey = { cursor.onKey(this, it) } }
+                                } else {
+                                    WebView(viewContext)
+                                }
+                                currentWindow.webView = webView
+                                currentWindow.popupMessage?.let {
+                                    initializePopup(webView, it)
+                                }
+                                webView
+                            }
+                    },
+                )
+                if (cursor != null) TvWebCursorOverlay(cursor, Modifier.matchParentSize())
+            }
         }
     }
 }

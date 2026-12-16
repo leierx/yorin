@@ -3,6 +3,9 @@ package eu.kanade.tachiyomi.ui.manga
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,15 +68,18 @@ import mihon.feature.friends.ui.SuggestToFriendViewModel
 import mihon.feature.migration.config.MigrationConfigScreen
 import mihon.feature.migration.dialog.MigrateMangaDialog
 import mihon.feature.ratings.TopListsScreen
+import mihon.feature.tv.TvBackground
+import mihon.feature.tv.TvMangaTitlePage
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.presentation.core.screens.LoadingScreen
+import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.source.local.isLocal
 
 class MangaScreen(
-    private val mangaId: Long,
+    val mangaId: Long,
     val fromSource: Boolean = false,
 ) : Screen(), AssistContentScreen {
 
@@ -93,9 +99,14 @@ class MangaScreen(
             }
 
         val state by viewModel.state.collectAsStateWithLifecycle()
+        val isTv = LocalIsTv.current
 
         if (state is MangaViewModel.State.Loading) {
-            LoadingScreen()
+            if (isTv) {
+                Box(Modifier.fillMaxSize().background(TvBackground))
+            } else {
+                LoadingScreen()
+            }
             return
         }
 
@@ -117,6 +128,32 @@ class MangaScreen(
                     logcat(LogPriority.ERROR, e) { "Failed to get manga URL" }
                 }
             }
+        }
+
+        val onSuggest = { showSuggestSheet = true }.takeIf { canSuggest && !successState.source.isLocal() }
+        if (isTv) {
+            TvMangaTitlePage(
+                viewModel = viewModel,
+                state = successState,
+                onRead = { continueReading(context, it) },
+                onChapterClick = { openChapter(context, it) },
+                onOpenPage = { chapterId, page ->
+                    context.startActivity(ReaderActivity.newIntent(context, successState.manga.id, chapterId, page))
+                },
+                onWebView = {
+                    openMangaInWebView(navigator, viewModel.manga, viewModel.source)
+                }.takeIf { isHttpSource },
+                onSuggest = onSuggest,
+            )
+            if (showSuggestSheet) {
+                SuggestToFriendSheet(
+                    viewModel = suggestViewModel,
+                    manga = successState.manga,
+                    source = successState.source,
+                    onDismissRequest = { showSuggestSheet = false },
+                )
+            }
+            return
         }
 
         MangaScreen(
@@ -175,7 +212,7 @@ class MangaScreen(
             onMigrateClicked = {
                 navigator.push(MigrationConfigScreen(successState.manga.id))
             }.takeIf { successState.manga.favorite },
-            onSuggestClicked = { showSuggestSheet = true }.takeIf { canSuggest && !successState.source.isLocal() },
+            onSuggestClicked = onSuggest,
             onRecommendClicked = { showRecommend = true }.takeIf { canRecommend && !successState.source.isLocal() },
             onEditNotesClicked = { navigator.push(MangaNotesScreen(manga = successState.manga)) },
             onMultiBookmarkClicked = viewModel::bookmarkChapters,

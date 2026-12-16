@@ -2,11 +2,17 @@ package mihon.feature.account.continueon
 
 import eu.kanade.tachiyomi.ui.player.PlaybackEvent
 import io.kotest.matchers.shouldBe
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
+import mihon.feature.account.AccountPreferences
+import mihon.feature.account.YorinAccount
+import mihon.feature.tv.TvWatchNextPublisher
 import org.junit.jupiter.api.Test
 import shiori.domain.media.model.Media
 import shiori.domain.media.model.MediaEpisode
@@ -162,6 +168,64 @@ class NowPlayingHooksTest {
         val last = NowPlayingReadingHooks.Unit("/c/43", "Ch. 43")
         hooks.page(last, 30, 31, isLastChapter = true)
         sink.sent.last().state shouldBe NowPlayingRecord.State.FINISHED
+    }
+
+    private val page = NowPlayingRecord(
+        "d", "TV", NowPlayingRecord.Kind.MANGA, "manga:5:/m/1", "ch:/c/42", 1, 4,
+        NowPlayingRecord.State.PAUSED, 1,
+    )
+
+    private fun watchNext(writes: MutableList<NowPlayingRecord>) = mockk<TvWatchNextPublisher> {
+        every { active } returns true
+        every { publish(any()) } answers { writes += firstArg<NowPlayingRecord>() }
+    }
+
+    @Test
+    fun `with cloud sharing off a finished chapter supersedes queued Watch Next page turns`() = runTest {
+        val writes = mutableListOf<NowPlayingRecord>()
+        val preferences = mockk<AccountPreferences> { every { shareNowPlaying.get() } returns false }
+        val publisher = NowPlayingPublisher(mockk(), preferences, watchNext(writes), this)
+        publisher.publishReadingLater(page)
+        advanceTimeBy(NowPlayingPublisher.READING_DEBOUNCE_MS + 1)
+        writes shouldBe listOf(page)
+
+        publisher.publishReadingLater(page.copy(position = 2))
+        advanceTimeBy(1_000)
+        val finished = page.copy(position = 3, state = NowPlayingRecord.State.FINISHED)
+        publisher.publish(finished)
+        advanceTimeBy(NowPlayingPublisher.READING_DEBOUNCE_MS + 1)
+
+        writes shouldBe listOf(page, finished)
+    }
+
+    @Test
+    fun `switching titles preserves each launcher tile but only the latest cloud record`() = runTest {
+        val launcher = mutableListOf<NowPlayingRecord>()
+        val cloud = mutableListOf<NowPlayingRecord>()
+        val preferences = mockk<AccountPreferences> { every { shareNowPlaying.get() } returns true }
+        val account = mockk<YorinAccount> {
+            every { canUseNowPlaying } returns true
+            coEvery { nowPlayingSet(any()) } answers { cloud += firstArg<NowPlayingRecord>() }
+        }
+        val publisher = NowPlayingPublisher(account, preferences, watchNext(launcher), this)
+        val latestPage = page.copy(position = 2)
+        val otherBook = page.copy(itemKey = "manga:5:/m/2")
+        val video = page.copy(kind = NowPlayingRecord.Kind.MEDIA, itemKey = "media:7:tt1", unitKey = "ep:1:1")
+
+        publisher.publishReadingLater(page)
+        publisher.publishReadingLater(latestPage)
+        advanceTimeBy(1_000)
+        launcher shouldBe emptyList()
+
+        publisher.publishReadingLater(otherBook)
+        launcher shouldBe listOf(latestPage)
+        advanceTimeBy(1_000)
+        cloud shouldBe emptyList()
+
+        publisher.publish(video)
+        advanceTimeBy(NowPlayingPublisher.READING_DEBOUNCE_MS + 1)
+        launcher shouldBe listOf(latestPage, otherBook, video)
+        cloud shouldBe listOf(video)
     }
 
     @Test

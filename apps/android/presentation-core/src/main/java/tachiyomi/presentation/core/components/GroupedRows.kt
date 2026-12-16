@@ -29,6 +29,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.ChevronRight
 import tachiyomi.presentation.core.theme.IosDefaults
 import tachiyomi.presentation.core.theme.SettingsIcon
+import tachiyomi.presentation.core.util.tvFocusKey
 
 /**
  * A row of an inset-grouped list, as in the iOS Settings app: an optional coloured icon, title and
@@ -52,7 +53,7 @@ fun GroupedRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.tvFocusKey(title).clickable(onClick = onClick) else Modifier)
             .defaultMinSize(minHeight = 48.dp)
             .padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,

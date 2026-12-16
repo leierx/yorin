@@ -6,10 +6,12 @@ import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import mihon.core.metro.AppCoroutineScope
 import mihon.feature.account.AccountPreferences
 import mihon.feature.account.YorinAccount
+import mihon.feature.tv.TvWatchNextPublisher
 import yorin.account.NowPlayingRecord
 
 /** What the player and reader hooks need of the publisher. */
@@ -39,6 +41,7 @@ interface NowPlayingSink {
 class NowPlayingPublisher(
     private val account: YorinAccount,
     private val preferences: AccountPreferences,
+    private val watchNext: TvWatchNextPublisher,
     @AppCoroutineScope private val scope: CoroutineScope,
 ) : NowPlayingSink {
 
@@ -50,37 +53,55 @@ class NowPlayingPublisher(
     private var readingJob: Job? = null
     private var laterReading: NowPlayingRecord? = null
 
-    override val active: Boolean get() = preferences.shareNowPlaying.get() && account.canUseNowPlaying
+    private val cloudActive: Boolean get() = preferences.shareNowPlaying.get() && account.canUseNowPlaying
+
+    override val active: Boolean get() = cloudActive || watchNext.active
 
     override val deviceId: String get() = account.device.id.lowercase()
 
     override fun now(): Long = account.serverNow()
 
     override fun publish(record: NowPlayingRecord) {
-        if (!active) return
         synchronized(lock) {
+            preserveOtherTileLocked(record)
             readingJob?.cancel()
             readingJob = null
             laterReading = null
-            pending = record
-            if (flushing) return
-            flushing = true
+            enqueueLocked(record)
         }
-        scope.launch { flush() }
+    }
+
+    private fun preserveOtherTileLocked(replacement: NowPlayingRecord) {
+        // The cloud has one row per device, but a different title cannot supersede a launcher tile.
+        val previous = laterReading ?: return
+        if (previous.itemKey != replacement.itemKey && watchNext.active) watchNext.publish(previous)
+    }
+
+    private fun enqueueLocked(record: NowPlayingRecord) {
+        if (watchNext.active) watchNext.publish(record)
+        if (!cloudActive) return
+        pending = record
+        if (!flushing) {
+            flushing = true
+            scope.launch { flush() }
+        }
     }
 
     override fun publishReadingLater(record: NowPlayingRecord) {
         if (!active) return
         synchronized(lock) {
+            preserveOtherTileLocked(record)
             laterReading = record
             if (readingJob != null) return
             readingJob = scope.launch {
                 delay(READING_DEBOUNCE_MS)
-                val next = synchronized(lock) {
-                    readingJob = null
-                    laterReading.also { laterReading = null }
+                synchronized(lock) {
+                    if (isActive) {
+                        readingJob = null
+                        laterReading?.let(::enqueueLocked)
+                        laterReading = null
+                    }
                 }
-                if (next != null) publish(next)
             }
         }
     }
@@ -109,7 +130,7 @@ class NowPlayingPublisher(
                 record to epoch
             }
             if (next == null) return
-            if (!active) continue
+            if (!cloudActive) continue
             synchronized(lock) { lastSentAt = System.currentTimeMillis() }
             // A clear that came while this waited must not be undone by the record it replaced.
             if (mine == synchronized(lock) { epoch }) runCatching { account.nowPlayingSet(next) }

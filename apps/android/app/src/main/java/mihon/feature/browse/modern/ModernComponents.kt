@@ -73,6 +73,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.IosColors
 import tachiyomi.presentation.core.theme.card
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 
 /** One title on a Modern shelf. [cover] and [art] are Coil models: a URL, or a manga's cover data. */
 @Immutable
@@ -197,7 +198,11 @@ fun ModernSectionHeader(
                         tint = accent,
                     )
                 }
-                DropdownMenu(expanded = open, onDismissRequest = { open = false }) { menu { open = false } }
+                DropdownMenu(
+                    expanded = open,
+                    onDismissRequest = { open = false },
+                    modifier = Modifier.tvFocusOnEnter(open),
+                ) { menu { open = false } }
             }
         }
         if (onSeeAll != null) {

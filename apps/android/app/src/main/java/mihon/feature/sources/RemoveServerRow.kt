@@ -16,6 +16,7 @@ import tachiyomi.presentation.core.components.GroupedRow
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.GroupedSection
 import tachiyomi.presentation.core.theme.IosColors
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 
 /** The destructive last row of a server's page: asks first, then [onRemove] forgets the server (the caller leaves). */
 @Composable
@@ -38,6 +39,7 @@ fun RemoveServerRow(
     if (asking) {
         AlertDialog(
             onDismissRequest = { asking = false },
+            modifier = Modifier.tvFocusOnEnter(),
             title = { Text(stringResource(MR.strings.jellyfin_remove_title, name)) },
             text = { Text(message) },
             confirmButton = {

@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -27,6 +28,7 @@ import mihon.feature.media.download.ui.MediaDownloadsScreen
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 
 /** Settings › Anime, Movies & TV › Downloads and storage (see docs/media-offline.md). */
 object SettingsMediaDownloadsScreen : SearchableSettings {
@@ -52,6 +54,7 @@ object SettingsMediaDownloadsScreen : SearchableSettings {
         if (confirmRemoveAll) {
             AlertDialog(
                 onDismissRequest = { confirmRemoveAll = false },
+                modifier = Modifier.tvFocusOnEnter(),
                 text = { Text(stringResource(MR.strings.media_downloads_remove_all_confirm)) },
                 confirmButton = {
                     TextButton(

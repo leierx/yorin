@@ -1,6 +1,8 @@
 package eu.kanade.tachiyomi.ui.player
 
 import android.content.Context
+import android.os.Build
+import android.view.accessibility.AccessibilityManager
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -19,6 +21,7 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheKeyFactory
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
@@ -42,7 +45,10 @@ class ExoEngine(
     private val offline: OfflineMedia? = null,
 ) : PlayerEngine {
 
-    val player: ExoPlayer = ExoPlayer.Builder(context)
+    val player: ExoPlayer = ExoPlayer.Builder(
+        context,
+        DefaultRenderersFactory(context).setEnableDecoderFallback(true),
+    )
         .setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
@@ -55,10 +61,21 @@ class ExoEngine(
         .setSeekForwardIncrementMs(10_000)
         .build()
         .apply {
-            trackSelectionParameters = trackSelectionParameters.buildUpon()
+            val builder = trackSelectionParameters.buildUpon()
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                .build()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val a11y = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+                if (a11y?.isAudioDescriptionRequested == true) {
+                    builder.setPreferredAudioRoleFlags(C.ROLE_FLAG_DESCRIBES_VIDEO)
+                }
+            }
+            trackSelectionParameters = builder.build()
         }
+
+    internal val sessionPlayer = EpisodeSessionPlayer(player) { listener?.invoke(EngineEvent.SessionPlayRequest(it)) }
+
+    override fun setEpisodeNavigation(next: (() -> Unit)?, previous: (() -> Unit)?) =
+        sessionPlayer.setNavigation(next, previous)
 
     override val supportsMkv: Boolean = true
 
@@ -131,7 +148,7 @@ class ExoEngine(
         player.addListener(playerListener)
     }
 
-    override fun load(stream: MediaStream, startPositionMs: Long) {
+    override fun load(stream: MediaStream, startPositionMs: Long, playWhenReady: Boolean) {
         readySent = false
         val online = streamDataSourceFactory(context, client, stream)
         val downloadId = stream.downloadId
@@ -178,8 +195,8 @@ class ExoEngine(
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             .build()
         player.setMediaSource(source, startPositionMs.coerceAtLeast(0))
+        player.playWhenReady = playWhenReady
         player.prepare()
-        player.playWhenReady = true
     }
 
     private fun audioSource(factory: DataSource.Factory, track: AudioTrackRef): MediaSource {

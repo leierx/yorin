@@ -2,6 +2,7 @@ package eu.kanade.presentation.more.settings.widget
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -17,6 +18,10 @@ import androidx.compose.ui.window.DialogProperties
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.LabeledCheckbox
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.rememberOpening
+import tachiyomi.presentation.core.util.tvFocusOnEnter
+import tachiyomi.presentation.core.util.tvInitialFocus
 
 @Composable
 fun <T> MultiSelectListPreferenceWidget(
@@ -63,13 +68,20 @@ fun <T> MultiSelectListPreferenceDialog(
             .filter { values.contains(it) }
             .toMutableStateList()
     }
+    val firstSelected = remember { entries.keys.firstOrNull { it in values } }
+    val isTv = LocalIsTv.current
+    val focusSelected = rememberOpening()
     AlertDialog(
         onDismissRequest = onDismissRequest,
+        // With a selection, that row takes focus instead of the first one
+        modifier = Modifier.tvFocusOnEnter(enabled = firstSelected == null),
         title = title?.let { { Text(text = it) } },
         text = {
             Column {
                 if (message != null) PreferenceDialogMessage(message)
-                LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
+                // On TV the first selected entry takes focus, so it has to be composed.
+                val state = rememberLazyListState(if (isTv) entries.keys.indexOf(firstSelected).coerceAtLeast(0) else 0)
+                LazyColumn(state = state, modifier = Modifier.weight(1f, fill = false)) {
                     entries.forEach { current ->
                         item {
                             val isSelected = selected.contains(current.key)
@@ -83,6 +95,8 @@ fun <T> MultiSelectListPreferenceDialog(
                                         selected.remove(current.key)
                                     }
                                 },
+                                modifier = Modifier
+                                    .then(tvInitialFocus(current.key == firstSelected && focusSelected)),
                             )
                         }
                     }

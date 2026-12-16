@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -65,6 +66,7 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.GroupedSection
 import tachiyomi.presentation.core.theme.GroupedSectionHeader
+import tachiyomi.presentation.core.util.LocalIsTv
 import yorin.account.Activity
 import yorin.account.Friend
 import yorin.account.FriendRequest
@@ -186,6 +188,7 @@ object FriendsScreen : Screen() {
                             OutlinedTextField(
                                 value = code,
                                 onValueChange = { code = it.uppercase().take(12) },
+                                keyboardOptions = KeyboardOptions(showKeyboardOnFocus = !LocalIsTv.current),
                                 singleLine = true,
                                 placeholder = { Text(stringResource(MR.strings.account_friend_code)) },
                                 modifier = Modifier.weight(1f),

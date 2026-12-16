@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -26,6 +27,8 @@ import tachiyomi.core.common.preference.Preference
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.LabeledCheckbox
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 
 /** The "Subtitle languages" list: the chosen ones first, then every other language by name, narrowed by a search. */
 object SubtitleLanguagePicker {
@@ -64,6 +67,7 @@ fun SubtitleLanguagesPreference(preference: Preference<Set<String>>) {
     val rows = SubtitleLanguagePicker.rows(picked, offered, query, MediaLanguage::displayName)
     AlertDialog(
         onDismissRequest = { open = false },
+        modifier = Modifier.tvFocusOnEnter(),
         title = { Text(stringResource(MR.strings.player_preferred_subtitles)) },
         text = {
             Column {
@@ -71,6 +75,7 @@ fun SubtitleLanguagesPreference(preference: Preference<Set<String>>) {
                     value = query,
                     onValueChange = { query = it },
                     placeholder = { Text(stringResource(MR.strings.action_search)) },
+                    keyboardOptions = KeyboardOptions(showKeyboardOnFocus = !LocalIsTv.current),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )

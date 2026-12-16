@@ -140,6 +140,7 @@ import mihon.icons.materialsymbols.rounded.DoneAll
 import mihon.icons.materialsymbols.rounded.Download
 import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import mihon.icons.materialsymbols.rounded.KeyboardArrowUp
+import mihon.icons.materialsymbols.rounded.MoreVert
 import mihon.icons.materialsymbols.rounded.Person
 import mihon.icons.materialsymbols.rounded.RemoveDone
 import mihon.icons.materialsymbols.rounded.Search
@@ -162,6 +163,9 @@ import tachiyomi.presentation.core.theme.IosColors
 import tachiyomi.presentation.core.theme.card
 import tachiyomi.presentation.core.theme.groupedRow
 import tachiyomi.presentation.core.theme.separator
+import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.isTelevision
+import tachiyomi.presentation.core.util.tvMenuKey
 import java.util.Date
 import mihon.icons.materialsymbols.roundedfilled.Bookmark as BookmarkFilled
 
@@ -345,9 +349,19 @@ class NovelDetailScreen(private val novelId: Long) : Screen() {
         val primaryClick: () -> Unit = {
             when (primary) {
                 NovelPageState.Primary.OPEN_EXTERNAL -> state.novel?.let { openInAnotherApp(context, it) }
-                NovelPageState.Primary.IMPORT_AGAIN -> pickFile.launch(
-                    arrayOf("application/epub+zip", "application/pdf", "application/octet-stream"),
-                )
+                NovelPageState.Primary.IMPORT_AGAIN -> try {
+                    pickFile.launch(
+                        arrayOf("application/epub+zip", "application/pdf", "application/octet-stream"),
+                    )
+                } catch (_: ActivityNotFoundException) {
+                    Toast.makeText(
+                        context,
+                        context.stringResource(
+                            if (context.isTelevision()) MR.strings.tv_no_file_picker else MR.strings.file_picker_error,
+                        ),
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
                 NovelPageState.Primary.BOOK_FILES -> viewModel.openBookFiles(readWhenDone = true)
                 else -> resume?.let(open)
             }
@@ -1036,6 +1050,7 @@ private fun ChapterRow(
     onToggleBookmark: () -> Unit,
 ) {
     val context = LocalContext.current
+    val tv = LocalIsTv.current
     val swipe = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
             when (value) {
@@ -1103,6 +1118,7 @@ private fun ChapterRow(
                 titleColor = MaterialTheme.colorScheme.onSurface.copy(alpha = dim),
                 modifier = Modifier
                     .weight(1f)
+                    .then(if (tv) Modifier.tvMenuKey(onLongClick) else Modifier)
                     .combinedClickable(onClick = onClick, onLongClick = onLongClick),
                 trailing = {
                     Row(
@@ -1140,6 +1156,12 @@ private fun ChapterRow(
                     }
                 },
             )
+            // The remote cannot swipe, and holding OK is hidden: read, bookmark and download sit in this sheet.
+            if (tv) {
+                IconButton(onClick = onLongClick) {
+                    Icon(MaterialSymbols.Rounded.MoreVert, stringResource(MR.strings.label_more))
+                }
+            }
         }
     }
 }

@@ -22,14 +22,19 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.LocalRippleThemeConfiguration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RippleConfiguration
+import androidx.compose.material3.RippleDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,9 +42,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.PreviewLightDark
@@ -59,6 +71,7 @@ import tachiyomi.presentation.core.components.material.Slider
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.header
+import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.secondaryItemAlpha
 
@@ -272,13 +285,27 @@ fun SelectItem(
     onSelect: (Int) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val navigation = if (LocalIsTv.current && !expanded) {
+        val focus = LocalFocusManager.current
+        // The read-only text field otherwise keeps vertical D-pad presses for cursor movement.
+        Modifier.onPreviewKeyEvent { event ->
+            val direction = when (event.key) {
+                Key.DirectionUp -> FocusDirection.Up
+                Key.DirectionDown -> FocusDirection.Down
+                else -> return@onPreviewKeyEvent false
+            }
+            event.type == KeyEventType.KeyDown && focus.moveFocus(direction)
+        }
+    } else {
+        Modifier
+    }
 
     ExposedDropdownMenuBox(
         expanded = expanded,
         onExpandedChange = { expanded = !expanded },
     ) {
         OutlinedTextField(
-            modifier = Modifier
+            modifier = navigation
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                 .fillMaxWidth()
                 .padding(
@@ -387,17 +414,42 @@ fun TextItem(label: String, value: String, onChange: (String) -> Unit) {
 fun SettingsChipRow(labelRes: StringResource, content: @Composable FlowRowScope.() -> Unit) {
     Column {
         HeadingItem(labelRes)
-        FlowRow(
-            modifier = Modifier.padding(
-                start = SettingsItemsPaddings.Horizontal,
-                top = 0.dp,
-                end = SettingsItemsPaddings.Horizontal,
-                bottom = SettingsItemsPaddings.Vertical,
-            ),
-            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-            content = content,
-        )
+        TvFocusRing {
+            FlowRow(
+                modifier = Modifier.padding(
+                    start = SettingsItemsPaddings.Horizontal,
+                    top = 0.dp,
+                    end = SettingsItemsPaddings.Horizontal,
+                    bottom = SettingsItemsPaddings.Vertical,
+                ),
+                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                content = content,
+            )
+        }
     }
+}
+
+/**
+ * On TV a focused chip or button gets a ring in its shape: the default focus layer looks just like a selected chip's
+ * fill, and barely shows on a tonal button.
+ */
+@Composable
+fun TvFocusRing(content: @Composable () -> Unit) {
+    if (!LocalIsTv.current) {
+        content()
+        return
+    }
+    CompositionLocalProvider(
+        LocalRippleThemeConfiguration provides RippleDefaults.InsetFocusRingThemeConfiguration,
+        LocalRippleConfiguration provides RippleConfiguration(
+            focus = RippleConfiguration.Focus.InsetRing(
+                outerStrokeColor = MaterialTheme.colorScheme.onSurface,
+                innerStrokeColor = MaterialTheme.colorScheme.primary,
+            ),
+            color = MaterialTheme.colorScheme.primary,
+        ),
+        content = content,
+    )
 }
 
 @Composable

@@ -98,6 +98,9 @@ import tachiyomi.presentation.core.theme.GroupedSection
 import tachiyomi.presentation.core.theme.GroupedSectionHeader
 import tachiyomi.presentation.core.theme.IosColors
 import tachiyomi.presentation.core.theme.card
+import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.tvFocusOnEnter
+import tachiyomi.presentation.core.util.tvMenuKey
 import cafe.adriel.voyager.core.screen.Screen as VoyagerScreen
 
 /** One place for the repositories, installed sources and servers of Manga, Anime and Movies & TV. */
@@ -301,7 +304,11 @@ private fun SectionAction(tab: ManageTab, section: ManageSection, onOpen: (Voyag
             TextButton(
                 onClick = { if (choices.size == 1) onOpen(choices.single().second()) else choosing = true },
             ) { Text(stringResource(MR.strings.action_add)) }
-            DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
+            DropdownMenu(
+                expanded = choosing,
+                onDismissRequest = { choosing = false },
+                modifier = Modifier.tvFocusOnEnter(choosing),
+            ) {
                 choices.forEach { (label, screen) ->
                     DropdownMenuItem(
                         text = { Text(stringResource(label)) },
@@ -384,10 +391,15 @@ private fun ItemRow(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     var menu by remember { mutableStateOf(false) }
+    val onLongClick: () -> Unit = {
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        if (selected != null) onToggleSelected() else menu = true
+    }
     Box {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(if (LocalIsTv.current) Modifier.tvMenuKey(onLongClick) else Modifier)
                 .combinedClickable(
                     onClick = {
                         when {
@@ -396,10 +408,7 @@ private fun ItemRow(
                             else -> menu = true
                         }
                     },
-                    onLongClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        if (selected != null) onToggleSelected() else menu = true
-                    },
+                    onLongClick = onLongClick,
                 )
                 .defaultMinSize(minHeight = 56.dp)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -439,7 +448,11 @@ private fun ItemRow(
                 }
             }
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+        DropdownMenu(
+            expanded = menu,
+            onDismissRequest = { menu = false },
+            modifier = Modifier.tvFocusOnEnter(menu),
+        ) {
             if (settings != null) {
                 DropdownMenuItem(
                     text = { Text(stringResource(MR.strings.action_settings)) },
@@ -550,6 +563,7 @@ internal fun RemoveDialog(
     val uses = plan.libraryUse(cascade, titlesBySource)
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.tvFocusOnEnter(),
         title = {
             Text(
                 if (all.size == 1) {

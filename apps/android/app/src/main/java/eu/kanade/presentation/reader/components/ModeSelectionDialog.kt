@@ -22,6 +22,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.SettingsItemsPaddings
+import tachiyomi.presentation.core.components.TvFocusRing
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -35,31 +36,33 @@ fun ModeSelectionDialog(
         Column {
             content()
 
-            Row(
-                modifier = Modifier.padding(
-                    horizontal = SettingsItemsPaddings.Horizontal,
-                ),
-            ) {
-                onUseDefault?.let {
-                    OutlinedButton(onClick = it) {
-                        Text(text = stringResource(MR.strings.action_revert_to_default))
-                    }
-                }
-
-                Spacer(modifier = Modifier.weight(1f))
-
-                FilledTonalButton(
-                    onClick = onApply,
+            TvFocusRing {
+                Row(
+                    modifier = Modifier.padding(
+                        horizontal = SettingsItemsPaddings.Horizontal,
+                    ),
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-                        verticalAlignment = Alignment.CenterVertically,
+                    onUseDefault?.let {
+                        OutlinedButton(onClick = it) {
+                            Text(text = stringResource(MR.strings.action_revert_to_default))
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.weight(1f))
+
+                    FilledTonalButton(
+                        onClick = onApply,
                     ) {
-                        Icon(
-                            imageVector = MaterialSymbols.Rounded.Check,
-                            contentDescription = null,
-                        )
-                        Text(text = stringResource(MR.strings.action_apply))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = MaterialSymbols.Rounded.Check,
+                                contentDescription = null,
+                            )
+                            Text(text = stringResource(MR.strings.action_apply))
+                        }
                     }
                 }
             }

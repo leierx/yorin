@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.player
 
+import android.app.AppOpsManager
 import android.app.PendingIntent
 import android.app.PictureInPictureParams
 import android.app.RemoteAction
@@ -17,9 +18,12 @@ import android.media.audiofx.LoudnessEnhancer
 import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Process
 import android.provider.Settings
 import android.util.Rational
+import android.view.Display
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.OrientationEventListener
 import android.view.SurfaceView
 import android.view.WindowManager
@@ -44,33 +48,45 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.media3.common.Format
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DecoderReuseEvaluation
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.player.PlayerScreen
 import eu.kanade.presentation.player.PlayerSpeeds
 import eu.kanade.presentation.player.PlayerSystemControls
 import eu.kanade.presentation.player.PlayerWindow
+import eu.kanade.presentation.player.TV_PLAYER_SCALE
+import eu.kanade.presentation.player.formatNumber
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.util.view.setComposeContent
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import mihon.app.di.appGraph
 import mihon.feature.media.core.AniSkipClient
 import mihon.feature.media.core.SubtitleCat
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.util.GamepadMaps
+import tachiyomi.presentation.core.util.GamepadTriggerMapper
 import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.TvFocusIndication
 import tachiyomi.presentation.core.util.isTelevision
+import tachiyomi.presentation.core.util.remapGamepad
 import tachiyomi.presentation.core.i18n.stringResource as composeString
 
 /**
@@ -112,6 +128,9 @@ class PlayerActivity : BaseActivity() {
     }
 
     private val audioManager by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
+
+    private val isTv by lazy { isTelevision() }
+    private val gamepadTriggers = GamepadTriggerMapper()
 
     private val system = object : PlayerSystemControls {
         override var brightness: Float
@@ -167,6 +186,54 @@ class PlayerActivity : BaseActivity() {
                 PIP_NEXT -> viewModel.next()
                 PIP_PREVIOUS -> viewModel.previous()
             }
+        }
+    }
+
+    /** "Match frame rate": the display mode picked for the video, 0 for the system's own. */
+    private var frameRateMode = 0
+
+    private val frameRateListener = object : AnalyticsListener {
+        override fun onVideoInputFormatChanged(
+            eventTime: AnalyticsListener.EventTime,
+            format: Format,
+            decoderReuseEvaluation: DecoderReuseEvaluation?,
+        ) {
+            matchFrameRate(format.frameRate)
+        }
+    }
+
+    private fun matchFrameRate(frameRate: Float) {
+        if (!preferences.matchFrameRate.get()) return
+        val display = ContextCompat.getDisplayOrDefault(this)
+        val mode = FrameRateMatch.pick(display.mode.spec(), display.supportedModes.map { it.spec() }, frameRate)
+            ?: return
+        frameRateMode = mode.id
+        if (!isInPictureInPictureMode) setDisplayMode(mode.id)
+    }
+
+    private fun Display.Mode.spec() = DisplayModeSpec(modeId, physicalWidth, physicalHeight, refreshRate)
+
+    /** Asks for display mode [id] (0: the system's choice) while the player's window shows. */
+    private fun setDisplayMode(id: Int) {
+        if (window.attributes.preferredDisplayModeId == id) return
+        val display = ContextCompat.getDisplayOrDefault(this)
+        if (id != 0 && display.mode.modeId != id && viewModel.state.value.playRequested) holdForSwitch(display, id)
+        window.attributes = window.attributes.apply { preferredDisplayModeId = id }
+    }
+
+    private var switchHold: Job? = null
+
+    /** The TV shows nothing for a few seconds while it changes mode: playback waits rather than run on unseen. */
+    private fun holdForSwitch(display: Display, id: Int) {
+        switchHold?.cancel()
+        viewModel.pause()
+        switchHold = lifecycleScope.launch {
+            withTimeoutOrNull(MODE_SWITCH_TIMEOUT_MS) {
+                while (display.mode.modeId != id) delay(100)
+            }
+            // The display reports the new mode at once; the TV's picture comes back after it resyncs.
+            delay(MODE_SWITCH_SETTLE_MS)
+            viewModel.play()
         }
     }
 
@@ -249,7 +316,7 @@ class PlayerActivity : BaseActivity() {
         // go of the player before the view model releases it.
         lifecycle.addObserver(
             LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_DESTROY && isFinishing) PlaybackService.detach(exo.player)
+                if (event == Lifecycle.Event.ON_DESTROY && isFinishing) PlaybackService.detach(exo.sessionPlayer)
             },
         )
 
@@ -260,7 +327,7 @@ class PlayerActivity : BaseActivity() {
             val isTv = LocalIsTv.current
             CompositionLocalProvider(
                 LocalDensity provides if (isTv) {
-                    Density(density.density * TV_SCALE, density.fontScale)
+                    Density(density.density * TV_PLAYER_SCALE, density.fontScale)
                 } else {
                     density
                 },
@@ -283,7 +350,7 @@ class PlayerActivity : BaseActivity() {
                     },
                     onBack = ::onPlayerBack,
                     onToggleFullscreen = ::toggleFullscreen,
-                    onEnterPip = if (pipSupported) ::enterPip else null,
+                    onEnterPip = if (pipAllowed()) ::enterPip else null,
                     onOpenTitle = PlaybackSessionHolder.get(sessionKey)?.titlePage?.let { page ->
                         { openTitlePage(page) }
                     },
@@ -322,7 +389,9 @@ class PlayerActivity : BaseActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.CREATED) {
                 viewModel.state
-                    .map { Triple(it.isPlaying, it.videoWidth to it.videoHeight, it.episode?.id) }
+                    .map {
+                        Triple(it.isPlaying, it.videoWidth to it.videoHeight, it.episode?.id to it.pipShowsPause)
+                    }
                     .distinctUntilChanged()
                     .collect { (playing, _, _) ->
                         if (playing) {
@@ -344,6 +413,11 @@ class PlayerActivity : BaseActivity() {
             )
             pipReceiverRegistered = true
         }
+        if (isTv) {
+            exo.player.addAnalyticsListener(frameRateListener)
+            // The view model outlived an earlier window, which took its display mode along.
+            exo.player.videoFormat?.let { matchFrameRate(it.frameRate) }
+        }
         connectMediaSession()
     }
 
@@ -356,7 +430,7 @@ class PlayerActivity : BaseActivity() {
         val old = sessionKey
         setIntent(intent.putExtra(EXTRA_OPENING, true))
         if (started) {
-            PlaybackService.detach(exo.player)
+            PlaybackService.detach(exo.sessionPlayer)
             viewModelStore.clear()
         }
         PlaybackSessionHolder.remove(old)
@@ -364,9 +438,11 @@ class PlayerActivity : BaseActivity() {
     }
 
     private fun connectMediaSession() {
-        PlaybackService.attach(exo.player)
-        val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
-        controllerFuture = MediaController.Builder(this, token).buildAsync()
+        PlaybackService.attach(exo.sessionPlayer, sessionKey)
+        if (controllerFuture == null) {
+            val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
+            controllerFuture = MediaController.Builder(this, token).buildAsync()
+        }
     }
 
     private fun isMetered(): Boolean =
@@ -411,12 +487,43 @@ class PlayerActivity : BaseActivity() {
         if (!playerWindow.wide && isLandscape) toggleFullscreen() else finish()
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (isTv) {
+            if (gamepadTriggers.consumeDuplicateKey(event)) return true
+            val mapped = event.remapGamepad(GamepadMaps.PLAYER)
+            if (mapped != null) {
+                super.dispatchKeyEvent(mapped)
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        if (isTv && gamepadTriggers.onMotion(ev, GamepadMaps.PLAYER, ::dispatchKeyEvent)) return true
+        return super.dispatchGenericMotionEvent(ev)
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (!started) return super.onKeyDown(keyCode, event)
+        // On TV an arrow that reaches here found nowhere to move focus: it must not change the volume or seek.
+        val arrow = keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
+            keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+        if (arrow && isTv) return super.onKeyDown(keyCode, event)
         val action = PlayerShortcuts.action(keyCode, event.isShiftPressed) ?: return super.onKeyDown(keyCode, event)
+        // A held remote key repeats: seeking and volume keep going, a toggle would flip many times a second.
+        val repeats = action == PlayerShortcut.SEEK_BACK || action == PlayerShortcut.SEEK_FORWARD ||
+            action == PlayerShortcut.VOLUME_UP || action == PlayerShortcut.VOLUME_DOWN
+        if (isTv && event.repeatCount > 0 && !repeats) return true
         val step = preferences.doubleTapSeconds.get() * 1000L
         when (action) {
             PlayerShortcut.PLAY_PAUSE -> viewModel.togglePlay()
+            PlayerShortcut.PLAY -> viewModel.play()
+            PlayerShortcut.PAUSE -> viewModel.pause()
+            PlayerShortcut.STOP -> {
+                viewModel.pause()
+                finish()
+            }
             PlayerShortcut.SEEK_BACK -> viewModel.seekBy(-step)
             PlayerShortcut.SEEK_FORWARD -> viewModel.seekBy(step)
             PlayerShortcut.VOLUME_UP -> system.volume = (system.volume + 0.1f).coerceAtMost(system.maxVolume)
@@ -440,30 +547,64 @@ class PlayerActivity : BaseActivity() {
         packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
     }
 
+    private fun pipAllowed(): Boolean {
+        if (!pipSupported) return false
+        val appOps = getSystemService(APP_OPS_SERVICE) as? AppOpsManager ?: return true
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            appOps.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_PICTURE_IN_PICTURE, Process.myUid(), packageName)
+        } else {
+            @Suppress("DEPRECATION")
+            appOps.checkOpNoThrow(AppOpsManager.OPSTR_PICTURE_IN_PICTURE, Process.myUid(), packageName)
+        }
+        return mode == AppOpsManager.MODE_ALLOWED
+    }
+
+    private val PlayerState.pipShowsPause: Boolean
+        get() = if (isTv) toggleWillPause else isPlaying
+
     private fun pipParams(): PictureInPictureParams {
         val state = viewModel.state.value
         val (width, height) = PlayerGestures.pipAspect(state.videoWidth, state.videoHeight)
         val builder = PictureInPictureParams.Builder()
             .setAspectRatio(Rational(width, height))
             .setActions(
-                listOf(
-                    pipAction(PIP_PREVIOUS, R.drawable.ic_player_previous, stringResource(MR.strings.player_previous)),
-                    if (state.isPlaying) {
-                        pipAction(PIP_PLAY_PAUSE, R.drawable.ic_player_pause, stringResource(MR.strings.player_pause))
-                    } else {
-                        pipAction(PIP_PLAY_PAUSE, R.drawable.ic_player_play, stringResource(MR.strings.player_play))
-                    },
-                    pipAction(PIP_NEXT, R.drawable.ic_player_next, stringResource(MR.strings.player_next)),
-                ),
+                buildList {
+                    if (!isTv || state.hasPreviousEpisode) {
+                        add(pipAction(PIP_PREVIOUS, R.drawable.ic_player_previous, MR.strings.player_previous))
+                    }
+                    add(
+                        if (state.pipShowsPause) {
+                            pipAction(PIP_PLAY_PAUSE, R.drawable.ic_player_pause, MR.strings.player_pause)
+                        } else {
+                            pipAction(PIP_PLAY_PAUSE, R.drawable.ic_player_play, MR.strings.player_play)
+                        },
+                    )
+                    if (!isTv || state.hasNextEpisode) {
+                        add(pipAction(PIP_NEXT, R.drawable.ic_player_next, MR.strings.player_next))
+                    }
+                },
             )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            builder.setAutoEnterEnabled(state.isPlaying && preferences.pipOnLeave.get())
+            // TV-IE: Android TV forbids auto-entering PiP on Home; require explicit user action.
+            builder.setAutoEnterEnabled(!isTv && state.isPlaying && preferences.pipOnLeave.get())
                 .setSeamlessResizeEnabled(false)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (state.title.isNotBlank()) builder.setTitle(state.title)
+            if (!state.single) {
+                state.episode?.let { ep ->
+                    val number = formatNumber(ep.number)
+                    val code = ep.season?.let { stringResource(MR.strings.player_season_episode, it, number) }
+                        ?: stringResource(MR.strings.player_episode_short, number)
+                    builder.setSubtitle(listOfNotNull(code, ep.title?.takeIf { it.isNotBlank() }).joinToString(" · "))
+                }
+            }
         }
         return builder.build()
     }
 
-    private fun pipAction(code: Int, icon: Int, title: String): RemoteAction {
+    private fun pipAction(code: Int, icon: Int, label: StringResource): RemoteAction {
+        val title = stringResource(label)
         val intent = PendingIntent.getBroadcast(
             this,
             code,
@@ -474,7 +615,7 @@ class PlayerActivity : BaseActivity() {
     }
 
     private fun enterPip() {
-        if (!pipSupported) return
+        if (!pipAllowed()) return
         try {
             enterPictureInPictureMode(pipParams())
         } catch (_: IllegalStateException) {
@@ -484,7 +625,7 @@ class PlayerActivity : BaseActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (!started) return
+        if (!started || isTv) return
         // API 31+ enters on its own through setAutoEnterEnabled.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
             viewModel.state.value.isPlaying &&
@@ -498,8 +639,12 @@ class PlayerActivity : BaseActivity() {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         if (!started) return
         viewModel.onPipChanged(isInPictureInPictureMode)
+        // The small window shouldn't hold the TV in the film's mode for whatever plays around it.
+        if (isTv) setDisplayMode(if (isInPictureInPictureMode) 0 else frameRateMode)
         // Closing the PiP window stops the activity without resuming it: pause.
-        if (!isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) viewModel.pause()
+        if (!isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            if (isTv) viewModel.onStop(isTv = true) else viewModel.pause()
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -528,18 +673,41 @@ class PlayerActivity : BaseActivity() {
         }
     }
 
+    override fun onPause() {
+        super.onPause()
+        if (!isFinishing) return
+        // Stopped before the screen closes: video still running while its surface goes reads as a stutter.
+        if (started && isTv) viewModel.onStop(isTv = true)
+        setDisplayMode(0)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (started && isTv) connectMediaSession()
+    }
+
     override fun onStop() {
         super.onStop()
+        gamepadTriggers.reset()
+        switchHold?.cancel()
         if (isFinishing || !started || isChangingConfigurations) return
         if (isInPictureInPictureMode) return
-        // Background play: the service (foreground while playing) keeps the sound going without the surface.
-        if (!(preferences.backgroundPlay.get() && viewModel.state.value.isPlaying)) viewModel.pause()
-        viewModel.onStop()
+        // Background play: phones keep sound going without the surface; TV-NP pauses video and drops the session.
+        if (isTv) {
+            viewModel.onStop(isTv = true)
+            controllerFuture?.let { MediaController.releaseFuture(it) }
+            controllerFuture = null
+            PlaybackService.detach(exo.sessionPlayer)
+        } else {
+            if (!preferences.backgroundPlay.get() || !viewModel.state.value.isPlaying) viewModel.pause()
+            viewModel.onStop()
+        }
     }
 
     override fun onDestroy() {
         if (forcedLandscape != null) orientationListener.disable()
         if (pipReceiverRegistered) unregisterReceiver(pipReceiver)
+        if (started && isTv) exo.player.removeAnalyticsListener(frameRateListener)
         controllerFuture?.let { MediaController.releaseFuture(it) }
         if (isFinishing) {
             loudness?.release()
@@ -570,7 +738,8 @@ class PlayerActivity : BaseActivity() {
         private const val PIP_PLAY_PAUSE = 1
         private const val PIP_NEXT = 2
         private const val PIP_PREVIOUS = 3
-        private const val TV_SCALE = 1.25f
+        private const val MODE_SWITCH_TIMEOUT_MS = 5_000L
+        private const val MODE_SWITCH_SETTLE_MS = 2_000L
 
         /** Loudness gain at 200% volume, in millibels. */
         private const val MAX_BOOST_MB = 1000

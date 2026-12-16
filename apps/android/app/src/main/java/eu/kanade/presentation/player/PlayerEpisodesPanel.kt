@@ -1,13 +1,15 @@
 package eu.kanade.presentation.player
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,7 +39,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.tachiyomi.ui.player.EpisodePanel
@@ -47,6 +52,7 @@ import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 
 /** Which season the Episodes list shows; reopens on the playing episode's season when the episode changes. */
 @Stable
@@ -124,13 +130,65 @@ private fun seasonLabel(number: Int): String = when (number) {
     else -> stringResource(MR.strings.player_season, number)
 }
 
-/** The focus ring the remote shows on a panel row or chip; nothing off TV. */
-fun Modifier.tvFocusRing(shape: Shape): Modifier = composed {
+/**
+ * One of a row of choices (segments, chips). On TV the focused one turns [strong] and the selected one is only tinted,
+ * as the TV pages' chips: the app's focus fill doesn't show on the [strong] selected one, and a ring there read as a
+ * double border. Off TV the selected one is [strong].
+ */
+@Composable
+internal fun ChoiceText(
+    text: String,
+    selected: Boolean,
+    shape: Shape,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    idle: Color = Color.Transparent,
+    strong: Color = Color.White,
+    onStrong: Color = Color.Black,
+    ink: Color = Color.White,
+    fontSize: TextUnit = 13.sp,
+    fontWeight: FontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+    padding: PaddingValues = PaddingValues(vertical = 8.dp),
+) {
+    val tv = LocalIsTv.current
+    var focused by remember { mutableStateOf(false) }
+    val fill = when {
+        tv && focused -> strong
+        tv && selected -> strong.copy(alpha = 0.24f)
+        selected -> strong
+        else -> idle
+    }
+    Text(
+        text = text,
+        fontSize = fontSize,
+        fontWeight = fontWeight,
+        color = if (fill == strong) onStrong else ink,
+        maxLines = 1,
+        textAlign = TextAlign.Center,
+        modifier = modifier
+            .onFocusChanged { focused = it.isFocused }
+            .clip(shape)
+            .background(fill)
+            .clickable(
+                interactionSource = null,
+                indication = if (tv) null else LocalIndication.current,
+                onClick = onClick,
+            )
+            .padding(padding),
+    )
+}
+
+/** On TV a white control, which the app's focus fill doesn't show on, grows a little while focused instead. */
+fun Modifier.tvFocusScale(): Modifier = composed {
     if (!LocalIsTv.current) return@composed this
     var focused by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(if (focused) 1.12f else 1f, label = "focusScale")
     this
         .onFocusChanged { focused = it.isFocused }
-        .then(if (focused) Modifier.border(2.dp, Color.White, shape) else Modifier)
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
 }
 
 /** Chips for a few seasons, a menu for many (desktop's `EpisodesPanel`). */
@@ -146,7 +204,6 @@ private fun SeasonSelector(panel: EpisodePanelState) {
         Box {
             Row(
                 modifier = Modifier
-                    .tvFocusRing(RoundedCornerShape(50))
                     .clip(RoundedCornerShape(50))
                     .background(ControlFill)
                     .clickable { open = true }
@@ -168,7 +225,11 @@ private fun SeasonSelector(panel: EpisodePanelState) {
                     modifier = Modifier.size(18.dp),
                 )
             }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenu(
+                expanded = open,
+                onDismissRequest = { open = false },
+                modifier = Modifier.tvFocusOnEnter(open),
+            ) {
                 panel.seasons.forEach { season ->
                     DropdownMenuItem(
                         text = { Text("${seasonLabel(season.number)} · ${season.count}") },
@@ -192,18 +253,16 @@ private fun SeasonSelector(panel: EpisodePanelState) {
     ) {
         panel.seasons.forEach { season ->
             val on = season.number == panel.season
-            Text(
+            ChoiceText(
                 text = seasonLabel(season.number),
+                selected = on,
+                shape = RoundedCornerShape(50),
+                onClick = { panel.season = season.number },
+                modifier = if (on) Modifier.focusRequester(panel.seasonFocus) else Modifier,
+                idle = ControlFill,
                 fontSize = textSize,
                 fontWeight = FontWeight.SemiBold,
-                color = if (on) Color.Black else Color.White,
-                modifier = Modifier
-                    .then(if (on) Modifier.focusRequester(panel.seasonFocus) else Modifier)
-                    .tvFocusRing(RoundedCornerShape(50))
-                    .clip(RoundedCornerShape(50))
-                    .background(if (on) Color.White else ControlFill)
-                    .clickable { panel.season = season.number }
-                    .padding(horizontal = chipPadding, vertical = if (tv) 5.dp else 7.dp),
+                padding = PaddingValues(horizontal = chipPadding, vertical = if (tv) 5.dp else 7.dp),
             )
         }
     }

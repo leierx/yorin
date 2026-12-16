@@ -98,6 +98,9 @@ import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.theme.GroupedSectionHeader
 import tachiyomi.presentation.core.theme.IosColors
 import tachiyomi.presentation.core.theme.card
+import tachiyomi.presentation.core.util.tvFocusKey
+import tachiyomi.presentation.core.util.tvFocusOnEnter
+import tachiyomi.presentation.core.util.tvRow
 import cafe.adriel.voyager.core.screen.Screen as VoyagerScreen
 
 /**
@@ -166,7 +169,8 @@ class SourcesScreen(
                 AppBar(
                     title = stringResource(MR.strings.src_title),
                     subtitle = stringResource(MR.strings.ms_subtitle),
-                    navigateUp = navigator::pop,
+                    // As a TV menu's page it is the root of its stack: a back arrow there would do nothing.
+                    navigateUp = if (navigator.canPop) ({ navigator.pop() }) else null,
                     actions = {
                         IconButton(onClick = { vm.open("") }) {
                             Icon(
@@ -178,7 +182,11 @@ class SourcesScreen(
                             IconButton(onClick = { menu = true }) {
                                 Icon(MaterialSymbols.Rounded.MoreVert, contentDescription = null)
                             }
-                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenu(
+                                expanded = menu,
+                                onDismissRequest = { menu = false },
+                                modifier = Modifier.tvFocusOnEnter(menu),
+                            ) {
                                 MenuItem(MR.strings.src_menu_extensions) {
                                     menu = false
                                     navigator.push(ExtensionsScreen(ExtensionsTab.ALL))
@@ -214,7 +222,8 @@ class SourcesScreen(
                 item(key = "chips") {
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .tvRow(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         sections.forEachIndexed { index, mode ->
@@ -302,6 +311,7 @@ class SourcesScreen(
         }
 
         SourcesAddHost(vm, adding, languages, onServerDone = vm::dismissAdd)
+        InstallPermissionHost(vm)
         opened?.let { item ->
             SourceSheet(
                 item = item,
@@ -441,7 +451,8 @@ private fun SubHeader(text: String) {
 @Composable
 private fun RepoRowView(item: ManagedItem, progress: RepoProgress, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().focusRing().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().tvFocusKey(item.ref.key).focusRing().clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -704,7 +715,7 @@ private fun PlainRow(
     val haptic = LocalHapticFeedback.current
     var menu by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().focusRing()
+        Modifier.fillMaxWidth().tvFocusKey(item.ref.key).focusRing()
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onRemove?.let {
@@ -760,7 +771,11 @@ private fun PlainRow(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenu(
+                    expanded = menu,
+                    onDismissRequest = { menu = false },
+                    modifier = Modifier.tvFocusOnEnter(menu),
+                ) {
                     DropdownMenuItem(
                         text = { Text(stringResource(MR.strings.jellyfin_remove), color = IosColors.Red) },
                         onClick = {

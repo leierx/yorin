@@ -1,5 +1,6 @@
 package mihon.feature.media.discover
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.zacsweers.metro.AppScope
@@ -21,6 +22,7 @@ import mihon.feature.media.ui.library.MediaLibraryGrouping
 import shiori.domain.media.model.MediaKind
 import shiori.domain.media.repository.MediaEpisodeRepository
 import shiori.domain.media.repository.MediaRepository
+import tachiyomi.presentation.core.util.isTelevision
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -44,6 +46,7 @@ class DiscoverViewModel(
     private val mediaRepository: MediaRepository,
     private val episodeRepository: MediaEpisodeRepository,
     private val preferences: DiscoverPreferences,
+    context: Context,
 ) : ViewModel() {
 
     data class State(
@@ -71,6 +74,8 @@ class DiscoverViewModel(
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
 
+    private val isTv = context.isTelevision()
+
     init {
         viewModelScope.launch {
             combine(preferences.order.changes(), preferences.hidden.changes()) { order, hidden -> order to hidden }
@@ -81,6 +86,8 @@ class DiscoverViewModel(
 
     private fun refresh() {
         DiscoverRow.entries.filter { it in CATALOG_ROWS }.forEach(::loadRow)
+        // The TV pages show only the catalog rows; the rest scrapes every source and spends AniList's rate limit.
+        if (isTv) return
         loadAiringToday()
         loadLibrary()
         loadSources()

@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.WindowManager
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
@@ -48,7 +49,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -67,6 +74,7 @@ import androidx.lifecycle.lifecycleScope
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import eu.kanade.tachiyomi.util.view.setComposeContent
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import mihon.app.di.AppGraph
 import mihon.app.di.appGraph
@@ -92,6 +100,12 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.EmptyScreenAction
+import tachiyomi.presentation.core.util.GamepadMaps
+import tachiyomi.presentation.core.util.GamepadTriggerMapper
+import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.isTelevision
+import tachiyomi.presentation.core.util.remapGamepad
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 
 /** The novel reader: the shared web reader with Compose chrome around it (docs/NOVELS_PLAN.md, "Reader"). */
 class NovelReaderActivity : BaseActivity() {
@@ -99,6 +113,9 @@ class NovelReaderActivity : BaseActivity() {
     private val graph: AppGraph by lazy { metroGraph() }
     private var model: NovelReaderModel? = null
     private var pdf: NovelPdfModel? = null
+    private var webView: WebView? = null
+    private val tv by lazy { isTelevision() }
+    private val gamepadTriggers = GamepadTriggerMapper()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -135,7 +152,6 @@ class NovelReaderActivity : BaseActivity() {
     }
 
     private fun startText(novelId: Long, chapterId: Long) {
-        var webView: WebView? = null
         val reader = NovelReaderModel(
             graph,
             novelId,
@@ -182,6 +198,7 @@ class NovelReaderActivity : BaseActivity() {
 
     override fun onStop() {
         super.onStop()
+        gamepadTriggers.reset()
         model?.stop()
         pdf?.flush()
     }
@@ -190,6 +207,64 @@ class NovelReaderActivity : BaseActivity() {
         model?.release()
         pdf?.close()
         super.onDestroy()
+    }
+
+    // Ahead of the web view, which would scroll by itself or hand the keys to the page (it turns only when paged).
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (!tv) return super.dispatchKeyEvent(event)
+        if (gamepadTriggers.consumeDuplicateKey(event)) return true
+        val mapped = event.remapGamepad(GamepadMaps.READER)
+        val key = mapped ?: event
+        val reader = model
+        if (reader != null && webView != null && currentFocus === webView && remoteKey(reader, key)) return true
+        return super.dispatchKeyEvent(key) || mapped != null
+    }
+
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        if (tv && gamepadTriggers.onMotion(ev, GamepadMaps.READER, ::dispatchKeyEvent)) return true
+        return super.dispatchGenericMotionEvent(ev)
+    }
+
+    /** The remote on the page: OK or Menu shows the bars, arrows turn, CH± change chapter, play/pause reads aloud. */
+    private fun remoteKey(reader: NovelReaderModel, event: KeyEvent): Boolean {
+        val down = event.action == KeyEvent.ACTION_DOWN
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+            KeyEvent.KEYCODE_MENU,
+            ->
+                // On release: the bars' first button takes focus at once and must not get this key's release.
+                if (!down) reader.chromeVisible = true
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_PAGE_UP,
+            -> if (down) reader.pageTurn(forward = false)
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_PAGE_DOWN,
+            -> if (down) reader.pageTurn(forward = true)
+            KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_MEDIA_NEXT,
+            -> if (down && event.repeatCount == 0) reader.open(reader.index + 1)
+            KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+            -> if (down && event.repeatCount == 0) reader.open(reader.index - 1)
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> if (down && event.repeatCount == 0) {
+                when (reader.speech) {
+                    NovelReaderModel.Speech.OFF -> reader.startSpeech()
+                    NovelReaderModel.Speech.PLAYING -> reader.pauseSpeech()
+                    NovelReaderModel.Speech.PAUSED -> reader.resumeSpeech()
+                }
+            }
+            KeyEvent.KEYCODE_MEDIA_PLAY -> if (down && event.repeatCount == 0) {
+                when (reader.speech) {
+                    NovelReaderModel.Speech.OFF -> reader.startSpeech()
+                    NovelReaderModel.Speech.PAUSED -> reader.resumeSpeech()
+                    NovelReaderModel.Speech.PLAYING -> Unit
+                }
+            }
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> if (down && event.repeatCount == 0) {
+                if (reader.speech == NovelReaderModel.Speech.PLAYING) reader.pauseSpeech()
+            }
+            KeyEvent.KEYCODE_MEDIA_STOP -> if (down && event.repeatCount == 0) {
+                if (reader.speech != NovelReaderModel.Speech.OFF) reader.stopSpeech()
+            }
+            else -> return false
+        }
+        return true
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
@@ -243,7 +318,20 @@ class NovelReaderActivity : BaseActivity() {
 private fun NovelReaderScreen(model: NovelReaderModel, webView: WebView, onBack: () -> Unit) {
     val context = LocalContext.current
     val settings = model.settings
-    val keepOn = settings.keepAwake || model.speech == NovelReaderModel.Speech.PLAYING || model.autoRunning
+    // TV-BA/TV-BY: audio-only TTS shouldn't block Ambient Mode on TV, and static reading releases wake lock after idle.
+    val isTv = LocalIsTv.current
+    var tvAwake by remember { mutableStateOf(true) }
+    LaunchedEffect(isTv, settings.keepAwake, model.index, model.page, model.progression) {
+        if (!isTv || !settings.keepAwake) return@LaunchedEffect
+        tvAwake = true
+        delay(10 * 60_000L)
+        tvAwake = false
+    }
+    val keepOn = if (isTv) {
+        model.autoRunning || (settings.keepAwake && tvAwake)
+    } else {
+        settings.keepAwake || model.speech == NovelReaderModel.Speech.PLAYING || model.autoRunning
+    }
     val activity = context as? android.app.Activity
     DisposableEffect(keepOn) {
         if (keepOn) activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -290,10 +378,38 @@ private fun NovelReaderScreen(model: NovelReaderModel, webView: WebView, onBack:
     }
     BackHandler(enabled = model.searchOpen) { model.closeSearch() }
     BackHandler(enabled = model.chromeVisible && !model.searchOpen) { model.chromeVisible = false }
+    val tv = LocalIsTv.current
+    val pageFocus = tv && !model.chromeVisible && !model.searchOpen && !model.finishedBook && model.failure == null
+    // On TV the page holds focus whenever nothing covers it, so the remote reads (NovelReaderActivity.remoteKey).
+    LaunchedEffect(pageFocus) {
+        if (pageFocus) webView.requestFocus()
+    }
 
-    Box(Modifier.fillMaxSize().background(background)) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(background)
+            .then(
+                if (tv) {
+                    Modifier.onKeyEvent { event ->
+                        if (event.key != Key.Menu || !model.chromeVisible) return@onKeyEvent false
+                        if (event.type == KeyEventType.KeyUp) model.chromeVisible = false
+                        true
+                    }
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
-            AndroidView(factory = { webView }, modifier = Modifier.weight(1f).fillMaxWidth())
+            AndroidView(
+                factory = { webView },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    // Off the D-pad's path while covered, or Down from the top bar would land in the page.
+                    .focusProperties { canFocus = !tv || pageFocus },
+            )
             if (model.speech != NovelReaderModel.Speech.OFF) MiniPlayer(model, text)
         }
 
@@ -352,6 +468,7 @@ private fun NovelReaderScreen(model: NovelReaderModel, webView: WebView, onBack:
     if (model.speechFailed) {
         AlertDialog(
             onDismissRequest = { model.dismissSpeechError() },
+            modifier = Modifier.tvFocusOnEnter(),
             text = { Text(stringResource(MR.strings.novels_rs_tts_failed)) },
             confirmButton = {
                 TextButton(onClick = { model.dismissSpeechError() }) { Text(stringResource(MR.strings.action_ok)) }
@@ -361,6 +478,7 @@ private fun NovelReaderScreen(model: NovelReaderModel, webView: WebView, onBack:
     model.pendingLink?.let { link ->
         AlertDialog(
             onDismissRequest = { model.pendingLink = null },
+            modifier = Modifier.tvFocusOnEnter(),
             title = { Text(stringResource(MR.strings.novels_open_link_title)) },
             text = { Text(link, maxLines = 4, overflow = TextOverflow.Ellipsis) },
             confirmButton = {
@@ -453,6 +571,7 @@ private fun ChapterError(model: NovelReaderModel, error: Throwable) {
     val checkUrl = (error as? NovelRuntimeException.Challenge)?.let { it.url ?: model.site }?.takeIf { it.isNotBlank() }
     EmptyScreen(
         message = error.message?.takeIf { it.isNotBlank() } ?: stringResource(MR.strings.media_error_generic),
+        modifier = Modifier.tvFocusOnEnter(),
         icon = MaterialSymbols.Rounded.Error,
         actions = listOfNotNull(
             checkUrl?.let { url ->

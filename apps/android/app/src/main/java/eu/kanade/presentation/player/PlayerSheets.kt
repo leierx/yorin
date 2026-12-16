@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -45,6 +46,7 @@ import eu.kanade.presentation.components.Glass
 import eu.kanade.tachiyomi.ui.player.EpisodePanel
 import eu.kanade.tachiyomi.ui.player.OpenSubtitlesStatus
 import eu.kanade.tachiyomi.ui.player.PlayerEpisode
+import eu.kanade.tachiyomi.ui.player.PlayerFit
 import eu.kanade.tachiyomi.ui.player.PlayerPreferences
 import eu.kanade.tachiyomi.ui.player.PlayerState
 import eu.kanade.tachiyomi.ui.player.ResumeBehaviour
@@ -78,6 +80,7 @@ import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.presentation.core.util.tvSliderKeys
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
@@ -103,6 +106,7 @@ class PlayerSheetActions(
     val loadSubtitleFile: () -> Unit = {},
     val playEpisode: (PlayerEpisode) -> Unit,
     val switchSource: (String) -> Unit = {},
+    val setFit: (PlayerFit) -> Unit = {},
     val setSleepMinutes: (Int) -> Unit,
     val setSleepEndOfEpisode: () -> Unit,
     val cancelSleepTimer: () -> Unit,
@@ -142,7 +146,6 @@ fun PlayerSheetContent(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .padding(end = 8.dp)
-                    .tvFocusRing(RoundedCornerShape(8.dp))
                     .clip(RoundedCornerShape(8.dp))
                     .clickable(onClick = actions.close)
                     .padding(horizontal = 8.dp, vertical = 5.dp),
@@ -174,7 +177,7 @@ fun PlayerSheetContent(
                     if (it.id != state.episode?.id) actions.playEpisode(it)
                     actions.close()
                 }
-                PlayerSheet.MORE -> moreItems(state, preferences, actions)
+                PlayerSheet.MORE -> moreItems(state, preferences, actions, tv)
             }
         }
     }
@@ -227,7 +230,6 @@ private fun CheckRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .tvFocusRing(shape)
             .clip(shape)
             .background(Color.White.copy(alpha = if (selected) 0.14f else 0.06f))
             .clickable(enabled = enabled, onClick = onClick)
@@ -253,17 +255,26 @@ private fun CheckRow(
 
 @Composable
 private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val tv = LocalIsTv.current
+    // On TV as the choice rows around it: their type size, and inset in a row the focus fill can frame.
+    val shape = RoundedCornerShape(9.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (tv) Modifier.clip(shape).background(Color.White.copy(alpha = 0.06f)) else Modifier)
             .clickable { onChange(!checked) }
-            .padding(vertical = 4.dp),
+            .padding(horizontal = if (tv) 10.dp else 0.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, modifier = Modifier.weight(1f))
+        Text(
+            title,
+            fontSize = if (tv) 14.sp else TextUnit.Unspecified,
+            modifier = Modifier.weight(1f).padding(end = if (tv) 12.dp else 0.dp),
+        )
         Switch(
             checked = checked,
-            onCheckedChange = onChange,
+            // On TV the row is the one focus stop.
+            onCheckedChange = if (tv) null else onChange,
             colors = SwitchDefaults.colors(checkedTrackColor = Color(0xFF34C759), checkedThumbColor = Color.White),
         )
     }
@@ -281,20 +292,12 @@ private fun <T> Segments(options: List<Pair<T, String>>, selected: T, onSelect: 
             .padding(2.dp),
     ) {
         options.forEach { (value, label) ->
-            val on = value == selected
-            Text(
+            ChoiceText(
                 text = label,
-                fontSize = 13.sp,
-                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (on) Color.Black else Color.White,
-                maxLines = 1,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (on) Color.White else Color.Transparent)
-                    .clickable { onSelect(value) }
-                    .padding(vertical = 8.dp),
+                selected = value == selected,
+                shape = RoundedCornerShape(8.dp),
+                onClick = { onSelect(value) },
+                modifier = Modifier.weight(1f),
             )
         }
     }
@@ -368,6 +371,7 @@ private fun LazyListScope.speedItems(state: PlayerState, actions: PlayerSheetAct
             Slider(
                 value = state.rate,
                 onValueChange = { actions.setRate((it * 20).roundToInt() / 20f) },
+                modifier = Modifier.tvSliderKeys(),
                 valueRange = MIN_RATE..MAX_RATE,
                 colors = glassSlider(),
             )
@@ -449,7 +453,7 @@ private fun LazyListScope.sourceItems(
     val sourceRow: @Composable (MediaStream) -> Unit = { stream ->
         val active = isPlaying(stream, state.activeStream)
         val shape = RoundedCornerShape(if (tv) 9.dp else 12.dp)
-        Box(Modifier.fillMaxWidth().tvFocusRing(shape).clip(shape).background(Color.White.copy(alpha = 0.06f))) {
+        Box(Modifier.fillMaxWidth().clip(shape).background(Color.White.copy(alpha = 0.06f))) {
             SourceRow(stream = stream, active = active, failed = !active && stream.url in state.triedStreams, tv = tv) {
                 select(stream)
             }
@@ -490,7 +494,6 @@ private fun LazyListScope.sourceItems(
                 color = Color.White,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .tvFocusRing(RoundedCornerShape(9.dp))
                     .clip(RoundedCornerShape(9.dp))
                     .clickable(onClick = onClick)
                     .padding(horizontal = if (tv) 10.dp else 14.dp, vertical = if (tv) 6.dp else 8.dp),
@@ -776,6 +779,7 @@ private fun LazyListScope.subtitleItems(state: PlayerState, actions: PlayerSheet
                 Slider(
                     value = state.subtitleDelayMs.toFloat().coerceIn(-10_000f, 10_000f),
                     onValueChange = { actions.setSubtitleDelay((it / 100f).roundToLong() * 100) },
+                    modifier = Modifier.tvSliderKeys(),
                     valueRange = -10_000f..10_000f,
                     colors = glassSlider(),
                 )
@@ -874,7 +878,6 @@ fun EpisodeRow(
         modifier = modifier
             .fillMaxWidth()
             .alpha(if (episode.seen && !current) 0.7f else 1f)
-            .tvFocusRing(shape)
             .clip(shape)
             .background(Color.White.copy(alpha = if (current) 0.12f else 0f))
             .clickable(onClick = onClick)
@@ -981,7 +984,23 @@ private fun Badge(text: String, color: Color) {
     )
 }
 
-private fun LazyListScope.moreItems(state: PlayerState, preferences: PlayerPreferences, actions: PlayerSheetActions) {
+private fun LazyListScope.moreItems(
+    state: PlayerState,
+    preferences: PlayerPreferences,
+    actions: PlayerSheetActions,
+    tv: Boolean,
+) {
+    // Phones and tablets cycle it from the controls; the TV's row has no room left.
+    if (tv) {
+        header { stringResource(MR.strings.player_fit) }
+        item {
+            Segments(
+                options = PlayerFit.entries.map { it to fitLabel(it) },
+                selected = state.fit,
+                onSelect = actions.setFit,
+            )
+        }
+    }
     header { stringResource(MR.strings.player_sleep_timer) }
     item {
         val timer = state.sleepTimer
@@ -999,23 +1018,20 @@ private fun LazyListScope.moreItems(state: PlayerState, preferences: PlayerPrefe
         ) {
             items(options.size) { i ->
                 val (value, label) = options[i]
-                val on = value == selected
-                Text(
+                ChoiceText(
                     text = label,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (on) Color.Black else Color.White,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(if (on) Color.White else Glass.Surface)
-                        .clickable {
-                            when (value) {
-                                0 -> actions.cancelSleepTimer()
-                                -1 -> actions.setSleepEndOfEpisode()
-                                else -> actions.setSleepMinutes(value)
-                            }
+                    selected = value == selected,
+                    shape = RoundedCornerShape(50),
+                    onClick = {
+                        when (value) {
+                            0 -> actions.cancelSleepTimer()
+                            -1 -> actions.setSleepEndOfEpisode()
+                            else -> actions.setSleepMinutes(value)
                         }
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    },
+                    idle = Glass.Surface,
+                    fontWeight = FontWeight.SemiBold,
+                    padding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                 )
             }
         }
@@ -1036,7 +1052,7 @@ private fun LazyListScope.moreItems(state: PlayerState, preferences: PlayerPrefe
             }
         }
     }
-    header { stringResource(MR.strings.player_double_tap_step) }
+    header { stringResource(if (tv) MR.strings.player_seek_step else MR.strings.player_double_tap_step) }
     item {
         val step by preferences.doubleTapSeconds.collectAsState()
         Segments(
@@ -1073,9 +1089,11 @@ private fun LazyListScope.moreItems(state: PlayerState, preferences: PlayerPrefe
             )
         }
     }
-    item {
-        val value by preferences.volumeBoost.collectAsState()
-        SwitchRow(stringResource(MR.strings.player_volume_boost), value, preferences.volumeBoost::set)
+    if (!tv) {
+        item {
+            val value by preferences.volumeBoost.collectAsState()
+            SwitchRow(stringResource(MR.strings.player_volume_boost), value, preferences.volumeBoost::set)
+        }
     }
     header { stringResource(MR.strings.player_resume) }
     listOf(

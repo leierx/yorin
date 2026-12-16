@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.ui.home.HomeScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
+import kotlinx.coroutines.CancellationException
 import mihon.app.di.AppGraph
 import mihon.app.di.appGraph
 import mihon.feature.media.ui.detail.MediaDetailScreen
@@ -38,18 +39,32 @@ object ContinueOnOpener {
 
     /** Opens [item]'s record; returns the missing source for the sheet, else null. */
     suspend fun open(context: Context, navigator: Navigator, item: ContinueOnItem, positionMs: Long): MissingSource? {
-        val record = item.record
+        return openRecord(context, navigator, item.record, positionMs, item.deviceName)
+    }
+
+    /** Opens a standalone [record] (e.g. from Android TV Watch Next). */
+    suspend fun openRecord(
+        context: Context,
+        navigator: Navigator,
+        record: NowPlayingRecord,
+        positionMs: Long = record.position,
+        deviceName: String = "",
+    ): MissingSource? {
         return when (record.kind) {
             NowPlayingRecord.Kind.MEDIA -> {
                 openMedia(context, navigator, record, positionMs)
                 null
             }
-            else -> openReading(context, navigator, item)
+            else -> openReading(context, navigator, record, deviceName)
         }
     }
 
-    private suspend fun openReading(context: Context, navigator: Navigator, item: ContinueOnItem): MissingSource? {
-        val record = item.record
+    private suspend fun openReading(
+        context: Context,
+        navigator: Navigator,
+        record: NowPlayingRecord,
+        deviceName: String,
+    ): MissingSource? {
         val parsed = Keys.parseItem(record.itemKey) ?: return null
         val graph = context.appGraph
         val title = record.title ?: parsed.url
@@ -60,7 +75,7 @@ object ContinueOnOpener {
                 url = parsed.url,
                 title = title,
                 cover = record.cover,
-                deviceName = item.deviceName,
+                deviceName = deviceName,
                 unitLabel = record.unitLabel,
                 page = ContinueOnFormat.page(record),
             )
@@ -80,10 +95,14 @@ object ContinueOnOpener {
     /** "Find on another source": the title is made here from the record and the migrate search takes it from there. */
     suspend fun findElsewhere(context: Context, navigator: Navigator, missing: MissingSource) {
         val manga = context.appGraph.yorinAccount.mangaSource
-        val id = runCatching {
+        val id = try {
             manga.title(missing.sourceId, missing.url)?.id
                 ?: manga.insert(missing.sourceId, missing.url, missing.title, missing.cover, null)
-        }.getOrNull()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
         navigator.push(if (id != null) MigrateSearchScreen(id) else GlobalSearchScreen(missing.title))
     }
 

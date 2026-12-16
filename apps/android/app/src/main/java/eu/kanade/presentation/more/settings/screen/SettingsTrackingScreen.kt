@@ -1,6 +1,7 @@
 package eu.kanade.presentation.more.settings.screen
 
 import android.content.Context
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -63,6 +64,7 @@ import kotlinx.coroutines.withContext
 import mihon.app.di.appGraph
 import mihon.feature.media.stremio.importer.ui.stremioImportPreferences
 import mihon.feature.media.tracking.TrackingUpdateMode
+import mihon.feature.media.tracking.tv.ui.PhoneLoginDialog
 import mihon.feature.media.tracking.tv.ui.tvTrackingPreferences
 import mihon.feature.novels.tracking.hardcoverPreferences
 import mihon.feature.trackerimport.TrackerImportScreen
@@ -75,7 +77,10 @@ import mihon.icons.materialsymbols.roundedfilled.VisibilityOff
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.presentation.core.util.tvFocusOnEnter
+import tachiyomi.presentation.core.util.tvInitialFocus
 
 object SettingsTrackingScreen : SearchableSettings {
 
@@ -130,6 +135,13 @@ object SettingsTrackingScreen : SearchableSettings {
         var dialog by remember { mutableStateOf<Any?>(null) }
         dialog?.run {
             when (this) {
+                is PhoneLogin -> {
+                    PhoneLoginDialog(
+                        tracker = tracker.name,
+                        onOpenBrowser = { context.openInBrowser(authUrl(), forceDefaultBrowser = true) },
+                        onDismiss = { dialog = null },
+                    )
+                }
                 is LoginDialog -> {
                     TrackingLoginDialog(
                         tracker = tracker,
@@ -163,6 +175,16 @@ object SettingsTrackingScreen : SearchableSettings {
         }
 
         val stremioImport = stremioImportPreferences()
+        val isTv = LocalIsTv.current
+        // A TV seldom has a browser for the login page: it gets the login from the phone instead.
+        val browserLogin: (Tracker, () -> Uri) -> Unit = { tracker, authUrl ->
+            if (isTv) {
+                dialog = PhoneLogin(tracker, authUrl)
+            } else {
+                context.openInBrowser(authUrl(), forceDefaultBrowser = true)
+            }
+        }
+
         val tvTracking = tvTrackingPreferences()
         val novelsEnabled by remember { context.appGraph.mediaPreferences.novelsEnabled }.collectAsState()
         val booksTracking = hardcoverPreferences()
@@ -203,17 +225,17 @@ object SettingsTrackingScreen : SearchableSettings {
                 preferenceItems = listOf(
                     Preference.PreferenceItem.TrackerPreference(
                         tracker = trackerManager.mangaBaka,
-                        login = { context.openInBrowser(MangaBakaApi.authUrl(), forceDefaultBrowser = true) },
+                        login = { browserLogin(trackerManager.mangaBaka) { MangaBakaApi.authUrl() } },
                         logout = { dialog = LogoutDialog(trackerManager.mangaBaka) },
                     ),
                     Preference.PreferenceItem.TrackerPreference(
                         tracker = trackerManager.myAnimeList,
-                        login = { context.openInBrowser(MyAnimeListApi.authUrl(), forceDefaultBrowser = true) },
+                        login = { browserLogin(trackerManager.myAnimeList) { MyAnimeListApi.authUrl() } },
                         logout = { dialog = LogoutDialog(trackerManager.myAnimeList) },
                     ),
                     Preference.PreferenceItem.TrackerPreference(
                         tracker = trackerManager.aniList,
-                        login = { context.openInBrowser(AnilistApi.authUrl(), forceDefaultBrowser = true) },
+                        login = { browserLogin(trackerManager.aniList) { AnilistApi.authUrl() } },
                         logout = { dialog = LogoutDialog(trackerManager.aniList) },
                     ),
                     Preference.PreferenceItem.TrackerPreference(
@@ -228,22 +250,22 @@ object SettingsTrackingScreen : SearchableSettings {
                     ),
                     Preference.PreferenceItem.TrackerPreference(
                         tracker = trackerManager.shikimori,
-                        login = { context.openInBrowser(ShikimoriApi.authUrl(), forceDefaultBrowser = true) },
+                        login = { browserLogin(trackerManager.shikimori) { ShikimoriApi.authUrl() } },
                         logout = { dialog = LogoutDialog(trackerManager.shikimori) },
                     ),
                     Preference.PreferenceItem.TrackerPreference(
                         tracker = trackerManager.bangumi,
-                        login = { context.openInBrowser(BangumiApi.authUrl(), forceDefaultBrowser = true) },
+                        login = { browserLogin(trackerManager.bangumi) { BangumiApi.authUrl() } },
                         logout = { dialog = LogoutDialog(trackerManager.bangumi) },
                     ),
                     Preference.PreferenceItem.TrackerPreference(
                         tracker = trackerManager.hikka,
-                        login = { context.openInBrowser(HikkaApi.authUrl(), forceDefaultBrowser = true) },
+                        login = { browserLogin(trackerManager.hikka) { HikkaApi.authUrl() } },
                         logout = { dialog = LogoutDialog(trackerManager.hikka) },
                     ),
                     Preference.PreferenceItem.TrackerPreference(
                         tracker = trackerManager.comick,
-                        login = { context.openInBrowser(ComickApi.authUrl(), forceDefaultBrowser = true) },
+                        login = { browserLogin(trackerManager.comick) { ComickApi.authUrl() } },
                         logout = { dialog = LogoutDialog(trackerManager.comick) },
                     ),
                     Preference.PreferenceItem.InfoPreference(stringResource(MR.strings.tracking_info)),
@@ -280,9 +302,11 @@ object SettingsTrackingScreen : SearchableSettings {
         val password = rememberTextFieldState(tracker.getPassword())
         var processing by remember { mutableStateOf(false) }
         var inputError by remember { mutableStateOf(false) }
+        val isTv = LocalIsTv.current
 
         AlertDialog(
             onDismissRequest = onDismissRequest,
+            modifier = Modifier.tvFocusOnEnter(),
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -301,11 +325,13 @@ object SettingsTrackingScreen : SearchableSettings {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(
                         modifier = Modifier
+                            .then(tvInitialFocus())
                             .fillMaxWidth()
                             .semantics { contentType = ContentType.Username + ContentType.EmailAddress },
                         state = username,
                         label = { Text(text = stringResource(uNameStringRes)) },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        // The TV's keyboard covers the screen: it opens on OK, not as the dialog opens.
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next, showKeyboardOnFocus = !isTv),
                         lineLimits = TextFieldLineLimits.SingleLine,
                         isError = inputError && !processing,
                     )
@@ -337,6 +363,7 @@ object SettingsTrackingScreen : SearchableSettings {
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Password,
                             imeAction = ImeAction.Done,
+                            showKeyboardOnFocus = !isTv,
                         ),
                         isError = inputError && !processing,
                     )
@@ -393,6 +420,7 @@ object SettingsTrackingScreen : SearchableSettings {
     ) {
         AlertDialog(
             onDismissRequest = onDismissRequest,
+            modifier = Modifier.tvFocusOnEnter(),
             title = { Text(text = stringResource(MR.strings.track_library_offer_title, tracker.name)) },
             text = { Text(text = stringResource(MR.strings.track_library_offer_text, tracker.name)) },
             confirmButton = {
@@ -416,6 +444,7 @@ object SettingsTrackingScreen : SearchableSettings {
         val context = LocalContext.current
         AlertDialog(
             onDismissRequest = onDismissRequest,
+            modifier = Modifier.tvFocusOnEnter(),
             title = {
                 Text(
                     text = stringResource(MR.strings.logout_title, tracker.name),
@@ -458,4 +487,9 @@ private data class LoginDialog(
 
 private data class LogoutDialog(
     val tracker: Tracker,
+)
+
+private data class PhoneLogin(
+    val tracker: Tracker,
+    val authUrl: () -> Uri,
 )

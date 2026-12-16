@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -91,6 +92,8 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.GroupedSection
 import tachiyomi.presentation.core.theme.card
 import tachiyomi.presentation.core.theme.readableAccent
+import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 import java.text.DateFormat
 import java.util.Date
 
@@ -268,6 +271,7 @@ fun TrackingSheet(
             } else {
                 AlertDialog(
                     onDismissRequest = close,
+                    modifier = Modifier.tvFocusOnEnter(),
                     title = { Text(stringResource(MR.strings.media_track_progress)) },
                     text = { ProgressRow(row) { onProgress(row, it) } },
                     confirmButton = { TextButton(onClick = close) { Text(stringResource(MR.strings.action_ok)) } },
@@ -298,6 +302,7 @@ fun TrackingSheet(
         val name = row.api?.name ?: AnimeTrackers.initial(row.track.trackerId)
         AlertDialog(
             onDismissRequest = { removing = null },
+            modifier = Modifier.tvFocusOnEnter(),
             title = { Text(stringResource(MR.strings.media_track_remove)) },
             text = {
                 Row(
@@ -430,7 +435,11 @@ private fun TrackerMenu(onOpen: () -> Unit, onRemove: () -> Unit) {
         IconButton(onClick = { expanded = true }) {
             Icon(MaterialSymbols.Rounded.MoreVert, contentDescription = stringResource(MR.strings.label_more))
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.tvFocusOnEnter(expanded),
+        ) {
             DropdownMenuItem(
                 text = { Text(stringResource(MR.strings.action_open_in_browser)) },
                 onClick = {
@@ -568,6 +577,7 @@ fun TrackSearchDialog(
     }
     AlertDialog(
         onDismissRequest = onDismissRequest,
+        modifier = Modifier.tvFocusOnEnter(),
         title = { Text(stringResource(MR.strings.media_track_search_title, trackerName)) },
         text = {
             Column {
@@ -575,6 +585,8 @@ fun TrackSearchDialog(
                     value = query,
                     onValueChange = { query = it },
                     singleLine = true,
+                    // On TV OK opens the full-screen keyboard; focusing the field must not.
+                    keyboardOptions = KeyboardOptions(showKeyboardOnFocus = !LocalIsTv.current),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.size(8.dp))
@@ -646,6 +658,7 @@ private fun SearchRow(result: AnimeSearchResult, countUnit: String, onClick: () 
 fun TrackPromptDialog(trackerNames: List<String>, onTrack: () -> Unit, onNotNow: () -> Unit) {
     AlertDialog(
         onDismissRequest = onNotNow,
+        modifier = Modifier.tvFocusOnEnter(),
         title = { Text(stringResource(MR.strings.media_track_prompt_title, trackerNames.joinToString(", "))) },
         text = { Text(stringResource(MR.strings.media_track_prompt_message)) },
         confirmButton = {

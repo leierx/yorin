@@ -10,8 +10,9 @@ interface PlayerEngine {
 
     var listener: ((EngineEvent) -> Unit)?
 
-    /** Replaces whatever is loaded with [stream], starting at [startPositionMs], and plays. */
-    fun load(stream: MediaStream, startPositionMs: Long)
+    fun load(stream: MediaStream, startPositionMs: Long, playWhenReady: Boolean)
+
+    fun setEpisodeNavigation(next: (() -> Unit)?, previous: (() -> Unit)?)
 
     fun play()
 
@@ -50,6 +51,8 @@ sealed interface EngineEvent {
     data class Buffering(val buffering: Boolean) : EngineEvent
 
     data class PlayingChanged(val playing: Boolean) : EngineEvent
+
+    data class SessionPlayRequest(val play: Boolean) : EngineEvent
 
     data object Ended : EngineEvent
 

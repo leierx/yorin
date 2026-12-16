@@ -42,6 +42,7 @@ import mihon.icons.materialsymbols.rounded.SwapHoriz
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.IosColors
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 import kotlin.math.roundToInt
 
 /**
@@ -168,7 +169,7 @@ internal fun DownloadMenu(
     onAction: (DownloadAction) -> Unit,
     onChooseSource: (() -> Unit)?,
 ) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, modifier = Modifier.tvFocusOnEnter(expanded)) {
         if (item.phase == DownloadPhase.FAILED) {
             DropdownMenuItem(
                 text = {

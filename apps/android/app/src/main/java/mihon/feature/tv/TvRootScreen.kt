@@ -18,13 +18,16 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
@@ -48,11 +51,12 @@ import androidx.tv.material3.NavigationDrawerItem
 import androidx.tv.material3.NavigationDrawerItemDefaults
 import androidx.tv.material3.Text
 import androidx.tv.material3.rememberDrawerState
-import cafe.adriel.voyager.navigator.CurrentScreen
 import cafe.adriel.voyager.navigator.Navigator
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.ui.setting.SettingsScreen
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.delay
 import mihon.app.di.appGraph
 import mihon.feature.media.ui.MediaMode
@@ -70,22 +74,40 @@ import mihon.icons.materialsymbols.rounded.Settings
 import mihon.icons.materialsymbols.rounded.SmartDisplay
 import mihon.icons.materialsymbols.rounded.VideoLibrary
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.material.LocalTvSideMenu
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.LocalTvFocusMemory
 import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.presentation.core.util.rememberTvFocusMemory
+import cafe.adriel.voyager.core.screen.Screen as VoyagerScreen
 
 /** The app on a TV: a side menu that collapses to icons beside full-screen pages made for the remote. */
 object TvRootScreen : Screen() {
 
+    private val linkEvent = Channel<TvLink>()
+
+    /** Shows [section], for a link into the app (a notification, a shortcut). */
+    internal suspend fun open(section: TvSection) {
+        linkEvent.send(TvLink(section))
+    }
+
+    /** Opens Search on [query] in [scope], or in the app's mode's scope when it is null. */
+    internal suspend fun search(query: String, scope: SearchScope?) {
+        linkEvent.send(TvLink(TvSection.SEARCH, query, scope))
+    }
+
     @Composable
     override fun Content() {
         TvTheme {
-            TvShell()
+            TvShell(linkEvent)
             TransferFirstRunPrompt()
         }
     }
 }
 
-private enum class TvSection(
+private class TvLink(val section: TvSection, val query: String? = null, val scope: SearchScope? = null)
+
+internal enum class TvSection(
     val label: StringResource,
     val icon: ImageVector,
     val mode: MediaMode? = null,
@@ -96,7 +118,7 @@ private enum class TvSection(
     LIBRARY(MR.strings.label_library, MaterialSymbols.Rounded.VideoLibrary),
     ANIME(MR.strings.media_mode_anime, MaterialSymbols.Rounded.SmartDisplay, MediaMode.ANIME, TvAccents.Anime),
     MOVIES(MR.strings.media_mode_movies_tv, MaterialSymbols.Rounded.Movie, MediaMode.MOVIES_TV, TvAccents.Shows),
-    MANGA(MR.strings.media_mode_manga, MaterialSymbols.Rounded.Book, MediaMode.MANGA),
+    MANGA(MR.strings.media_mode_manga, MaterialSymbols.Rounded.Book, MediaMode.MANGA, TvAccents.Manga),
     SOURCES(MR.strings.pref_media_sources, MaterialSymbols.Rounded.Hub),
     SETTINGS(MR.strings.label_settings, MaterialSymbols.Rounded.Settings),
 }
@@ -105,12 +127,16 @@ private enum class TvSection(
 private val MenuWidth = 20.dp + NavigationDrawerItemDefaults.CollapsedDrawerItemWidth + 12.dp
 
 @Composable
-private fun TvShell() {
+private fun TvShell(links: ReceiveChannel<TvLink>) {
     val context = LocalContext.current
     var section by rememberSaveable { mutableStateOf(TvSection.HOME) }
     var reselected by remember { mutableIntStateOf(0) }
     // Search opened from Anime, Movies & TV or Manga starts in that section's scope.
     var searchScope by rememberSaveable { mutableStateOf(SearchScope.ALL) }
+    var searchQuery by rememberSaveable { mutableStateOf<String?>(null) }
+    // Bumped by each search link, so that Search starts afresh on its query.
+    var searchLinks by rememberSaveable { mutableIntStateOf(0) }
+    val pages = rememberSaveableStateHolder()
     val hidden by context.appGraph.mediaPreferences.hiddenModes.collectAsState()
     val appMode = rememberMediaMode()
     val sections = TvSection.entries.filter { it.mode == null || it.mode.name !in hidden }
@@ -120,7 +146,9 @@ private fun TvShell() {
     val focusManager = LocalFocusManager.current
     var menuFocused by remember { mutableStateOf(false) }
 
-    val toMenu: () -> Unit = { runCatching { requesters.getValue(section).requestFocus() } }
+    // A held key stops at the page's edge: the menu takes a fresh press, as on Google TV.
+    var held by remember { mutableStateOf(false) }
+    val toMenu: () -> Unit = { if (!held) runCatching { requesters.getValue(section).requestFocus() } }
 
     // Back walks out: from a page to the menu, from the menu to Home, and from Home's menu out of the app.
     BackHandler(enabled = !menuFocused) { toMenu() }
@@ -132,8 +160,28 @@ private fun TvShell() {
         runCatching { content.requestFocus() }
     }
 
+    val shownSections by rememberUpdatedState(sections)
+    val currentAppMode by rememberUpdatedState(appMode)
+    LaunchedEffect(links) {
+        for (link in links) {
+            // A hidden mode has no menu item to come back to: its links open the library instead.
+            val target = link.section.takeIf { it in shownSections } ?: TvSection.LIBRARY
+            if (link.query != null) {
+                searchScope = link.scope ?: SearchScopes.default(currentAppMode)
+                searchQuery = link.query
+                searchLinks++
+            }
+            if (section == target) reselected++ else section = target
+        }
+    }
+
     ModalNavigationDrawer(
-        modifier = Modifier.tvKeepFocus(content, requesters.getValue(section)),
+        modifier = Modifier
+            .tvKeepFocus(content, requesters.getValue(section))
+            .onPreviewKeyEvent {
+                held = it.nativeKeyEvent.repeatCount > 0
+                false
+            },
         drawerState = drawerState,
         scrimBrush = Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.9f), Color.Black.copy(alpha = 0.3f))),
         drawerContent = { value ->
@@ -169,6 +217,10 @@ private fun TvShell() {
                         if (event.type == KeyEventType.KeyDown) runCatching { content.requestFocus() }
                         true
                     }
+                    .focusProperties {
+                        onEnter = { if (held && requestedFocusDirection != FocusDirection.Enter) cancelFocusChange() }
+                    }
+                    .focusGroup()
                     .focusRestorer(requesters.getValue(section))
                     .selectableGroup(),
                 verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
@@ -216,10 +268,10 @@ private fun TvShell() {
                     .focusRestorer()
                     .focusGroup(),
             ) {
-                key(section) {
+                pages.SaveableStateProvider(section.name) {
                     when (section) {
                         TvSection.HOME -> TvHomePage()
-                        TvSection.SEARCH -> TvSearchPage(searchScope)
+                        TvSection.SEARCH -> key(searchLinks) { TvSearchPage(searchScope, searchQuery) }
                         TvSection.LIBRARY -> TvLibraryPage()
                         TvSection.ANIME -> TvAnimePage()
                         TvSection.MOVIES -> TvMoviesPage()
@@ -245,29 +297,60 @@ private fun TvPhonePage(root: () -> Screen) {
             .fillMaxSize()
             .padding(start = LocalTvContentStart.current - 8.dp),
     ) {
-        val focus = remember { FocusRequester() }
-        Navigator(remember { root() }) { navigator ->
-            // A screen opened or closed here starts with nothing focused, and the remote would land in the menu: move
-            // into the new screen once it has something to focus. Not on the first screen, which the menu opens.
-            var first by remember { mutableStateOf(true) }
-            LaunchedEffect(navigator.lastItem.key) {
-                if (first) {
-                    first = false
-                    return@LaunchedEffect
+        CompositionLocalProvider(LocalTvSideMenu provides true) {
+            TvPhoneNavigator(remember { root() }, focusFirst = false)
+        }
+    }
+}
+
+/**
+ * A phone screen opened from a TV page (a media server, a shared folder) on its own back stack, so that focus moves
+ * into it and into every screen it opens: pushed on the app's navigator, each would open with nothing focused.
+ */
+class TvPhoneScreen(private val root: VoyagerScreen) : Screen() {
+
+    @Composable
+    override fun Content() {
+        TvPhoneNavigator(root, focusFirst = true)
+    }
+}
+
+@Composable
+private fun TvPhoneNavigator(root: VoyagerScreen, focusFirst: Boolean) {
+    val focus = remember { FocusRequester() }
+    Navigator(root) { navigator ->
+        var first by remember { mutableStateOf(!focusFirst) }
+        var inside by remember { mutableStateOf(false) }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .focusRequester(focus)
+                .onFocusChanged { inside = it.hasFocus }
+                .focusGroup(),
+        ) {
+            val screen = navigator.lastItem
+            navigator.saveableState("currentScreen", screen) {
+                val memory = rememberTvFocusMemory()
+                // A screen opened or closed here starts with nothing focused: move into it once it can take focus, and
+                // back on a screen, onto the element it was left from once that has loaded. In a page, not on the first
+                // screen, which the menu opens.
+                LaunchedEffect(Unit) {
+                    if (first) {
+                        first = false
+                        return@LaunchedEffect
+                    }
+                    repeat(20) {
+                        if (memory.last != null && memory.restore()) return@LaunchedEffect
+                        if (!inside) {
+                            withFrameNanos {}
+                            runCatching { focus.requestFocus() }
+                        } else if (memory.last == null) {
+                            return@LaunchedEffect
+                        }
+                        delay(50)
+                    }
                 }
-                repeat(20) {
-                    withFrameNanos {}
-                    if (runCatching { focus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
-                    delay(50)
-                }
-            }
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .focusRequester(focus)
-                    .focusGroup(),
-            ) {
-                CurrentScreen()
+                CompositionLocalProvider(LocalTvFocusMemory provides memory) { screen.Content() }
             }
         }
     }

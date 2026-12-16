@@ -1,5 +1,8 @@
 package eu.kanade.tachiyomi.ui.setting
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -8,7 +11,17 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -30,7 +43,10 @@ import eu.kanade.presentation.util.DefaultNavigatorScreenTransition
 import eu.kanade.presentation.util.LocalBackPress
 import eu.kanade.presentation.util.Screen
 import eu.kanade.presentation.util.isTabletUi
+import kotlinx.coroutines.delay
 import tachiyomi.presentation.core.components.TwoPanelBox
+import tachiyomi.presentation.core.components.material.TvSafeInsets
+import tachiyomi.presentation.core.util.LocalIsTv
 
 class SettingsScreen(
     private val destination: Int? = null,
@@ -63,16 +79,69 @@ class SettingsScreen(
                 onBackPressed = null,
             ) {
                 val insets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)
+                val isTv = LocalIsTv.current
+                // On TV a screen opened or closed in the right pane takes its focus along, or the remote would land
+                // in the list on the left. Not when the list on the left picked it: focus stays on the list.
+                var inEnd by remember { mutableStateOf(false) }
+                var endFocused by remember { mutableStateOf(false) }
+                // Where focus was as the screen changed: the old screen's removal moves it right after.
+                val fromEnd = remember(it.lastItem.key) { inEnd }
+                val end = remember { FocusRequester() }
+                val start = remember { FocusRequester() }
+                // Back in the right pane goes to the list, not past it to the menu. A screen opened in the pane pops
+                // first: the pane's own back handler, registered later, goes before this one.
+                BackHandler(enabled = isTv && endFocused) { runCatching { start.requestFocus() } }
+                LaunchedEffect(it.lastItem.key) {
+                    if (!isTv || !fromEnd) return@LaunchedEffect
+                    // Until it holds: during the transition the old screen still takes it, then goes with it.
+                    var held = 0
+                    repeat(30) {
+                        withFrameNanos {}
+                        if (endFocused) {
+                            held++
+                        } else {
+                            held = 0
+                            end.requestFocus()
+                        }
+                        if (held == 5) return@LaunchedEffect
+                        delay(50)
+                    }
+                }
                 TwoPanelBox(
                     modifier = Modifier
                         .windowInsetsPadding(insets)
                         .consumeWindowInsets(insets),
+                    // On TV the panes share one set of safe margins: none between them.
                     startContent = {
-                        CompositionLocalProvider(LocalBackPress provides parentNavigator::pop) {
-                            SettingsMainScreen.Content(twoPane = true)
+                        val between = if (isTv) TvSafeInsets.only(WindowInsetsSides.End) else WindowInsets(0)
+                        Box(
+                            Modifier
+                                .consumeWindowInsets(between)
+                                .onFocusChanged { f -> if (f.hasFocus) inEnd = false }
+                                .then(
+                                    if (isTv) Modifier.focusRequester(start).focusRestorer().focusGroup() else Modifier,
+                                ),
+                        ) {
+                            CompositionLocalProvider(LocalBackPress provides parentNavigator::pop) {
+                                SettingsMainScreen.Content(twoPane = true)
+                            }
                         }
                     },
-                    endContent = { DefaultNavigatorScreenTransition(navigator = it) },
+                    endContent = {
+                        val between = if (isTv) TvSafeInsets.only(WindowInsetsSides.Start) else WindowInsets(0)
+                        Box(
+                            Modifier
+                                .consumeWindowInsets(between)
+                                .onFocusChanged { f ->
+                                    endFocused = f.hasFocus
+                                    if (f.hasFocus) inEnd = true
+                                }
+                                .focusRequester(end)
+                                .focusGroup(),
+                        ) {
+                            DefaultNavigatorScreenTransition(navigator = it)
+                        }
+                    },
                 )
             }
         }

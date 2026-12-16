@@ -47,13 +47,16 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderStyle
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import mihon.icons.materialsymbols.rounded.KeyboardArrowUp
+import mihon.icons.materialsymbols.roundedfilled.CheckCircle
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.CheckboxItem
 import tachiyomi.presentation.core.components.HeadingItem
 import tachiyomi.presentation.core.components.SelectItem
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 
 @Composable
 internal fun ColumnScope.InterfacePage(viewModel: ReaderSettingsViewModel) {
@@ -108,7 +111,8 @@ private fun MinimalLayoutSettings(prefs: ReaderPreferences) {
     val buttonsSideKey by prefs.minimalButtonsSide.collectAsState()
     val side = MinimalSliderSide.fromKey(sideKey)
     val placement = MinimalSliderPlacement.fromKey(placementKey)
-    val buttons = MinimalActions.parse(buttonIds)
+    val isTv = LocalIsTv.current
+    val buttons = MinimalActions.parse(buttonIds, isTv)
     var picking by remember { mutableStateOf(false) }
 
     val sides = MinimalSliderSide.entries
@@ -168,6 +172,7 @@ private fun MinimalLayoutSettings(prefs: ReaderPreferences) {
     if (picking) {
         MinimalButtonsDialog(
             selected = buttons,
+            isTv = isTv,
             onChange = { prefs.minimalButtons.set(MinimalActions.serialize(it)) },
             onDismiss = { picking = false },
         )
@@ -178,12 +183,14 @@ private fun MinimalLayoutSettings(prefs: ReaderPreferences) {
 @Composable
 private fun MinimalButtonsDialog(
     selected: List<MinimalAction>,
+    isTv: Boolean,
     onChange: (List<MinimalAction>) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val full = selected.size >= MinimalActions.MAX
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.tvFocusOnEnter(),
         confirmButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(MR.strings.action_ok)) }
         },
@@ -222,7 +229,7 @@ private fun MinimalButtonsDialog(
                         }
                     }
                 }
-                MinimalAction.entries.filter { it !in selected }.forEach { action ->
+                MinimalAction.entries.filter { it.available(isTv) && it !in selected }.forEach { action ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -337,7 +344,22 @@ private fun StyleCard(
                 }
             }
         }
-        Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+        Row(
+            modifier = Modifier.padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            // On TV the selected card's border looks like the focus ring
+            if (selected && LocalIsTv.current) {
+                Icon(
+                    imageVector = MaterialSymbols.RoundedFilled.CheckCircle,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
         Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

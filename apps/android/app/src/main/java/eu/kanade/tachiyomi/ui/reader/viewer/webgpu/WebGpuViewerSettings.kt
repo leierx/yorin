@@ -42,6 +42,7 @@ import ca.mpreg.webgpuviewer.renderer.Sampler
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.domain.manga.model.readerOrientation
 import eu.kanade.domain.manga.model.readingMode
+import eu.kanade.presentation.reader.settings.DualPageViewChips
 import eu.kanade.presentation.reader.settings.TapZonesItems
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
@@ -69,7 +70,9 @@ import tachiyomi.presentation.core.components.SettingsItemsPaddings
 import tachiyomi.presentation.core.components.SliderItem
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 import java.text.NumberFormat
 import kotlin.math.roundToInt
 
@@ -93,25 +96,10 @@ internal fun WebGpuViewerSettings(viewModel: ReaderSettingsViewModel) {
     val isPaged = resolved.type is ReadingMode.ViewerType.Pager
 
     val dualPageView by viewModel.preferences.dualPageView.collectAsState()
-    val configuration = LocalConfiguration.current
-    val isDual = isPaged && when (dualPageView) {
-        ReaderPreferences.DualPageView.NEVER -> false
-        ReaderPreferences.DualPageView.ALWAYS -> true
-        ReaderPreferences.DualPageView.WIDE -> configuration.screenWidthDp > configuration.screenHeightDp
-    }
+    val isDual = isPaged && dualPageView.showsSpreads(LocalConfiguration.current)
     val isSingle = isPaged && !isDual
 
-    if (isPaged) {
-        SettingsChipRow(MR.strings.pref_dual_page_view) {
-            ReaderPreferences.DualPageView.entries.forEach {
-                FilterChip(
-                    selected = it == dualPageView,
-                    onClick = { viewModel.preferences.dualPageView.set(it) },
-                    label = { Text(stringResource(it.titleRes)) },
-                )
-            }
-        }
-    }
+    if (isPaged) DualPageViewChips(viewModel, dualPageView)
 
     if (!isPaged) {
         val numberFormat = remember { NumberFormat.getPercentInstance() }
@@ -220,10 +208,12 @@ internal fun WebGpuViewerSettings(viewModel: ReaderSettingsViewModel) {
         )
     }
 
-    CheckboxItem(
-        label = stringResource(MR.strings.pref_disable_double_tap_gestures),
-        pref = viewModel.preferences.disableDoubleTapGestures,
-    )
+    if (!LocalIsTv.current) {
+        CheckboxItem(
+            label = stringResource(MR.strings.pref_disable_double_tap_gestures),
+            pref = viewModel.preferences.disableDoubleTapGestures,
+        )
+    }
 
     if (isSingle) {
         val cutoutMode by viewModel.preferences.cutoutMode.collectAsState()
@@ -331,6 +321,7 @@ private fun rememberShaderPicker(pref: Preference<List<WebGpuShader>>, sampler: 
     error?.let { message ->
         AlertDialog(
             onDismissRequest = { error = null },
+            modifier = Modifier.tvFocusOnEnter(),
             confirmButton = {
                 TextButton(onClick = { error = null }) {
                     Text(stringResource(MR.strings.action_ok))
@@ -542,7 +533,10 @@ private fun ShaderParams(
                         label = { Text(title) },
                         supportingText = { Text(subtitle) },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal,
+                            showKeyboardOnFocus = !LocalIsTv.current,
+                        ),
                         modifier = itemModifier,
                     )
                 }

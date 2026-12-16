@@ -1,6 +1,7 @@
 package eu.kanade.presentation.more.settings.widget
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -24,6 +25,8 @@ import mihon.icons.materialsymbols.roundedfilled.Cancel
 import mihon.icons.materialsymbols.roundedfilled.Error
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 
 @Composable
 fun EditTextPreferenceWidget(
@@ -52,6 +55,7 @@ fun EditTextPreferenceWidget(
         }
         AlertDialog(
             onDismissRequest = onDismissRequest,
+            modifier = Modifier.tvFocusOnEnter(),
             title = { Text(text = title) },
             text = {
                 OutlinedTextField(
@@ -67,6 +71,7 @@ fun EditTextPreferenceWidget(
                         }
                     },
                     isError = textFieldValue.text.isBlank(),
+                    keyboardOptions = KeyboardOptions(showKeyboardOnFocus = !LocalIsTv.current),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )

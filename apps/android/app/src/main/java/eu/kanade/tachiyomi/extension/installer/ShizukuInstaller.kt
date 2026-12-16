@@ -121,7 +121,10 @@ class ShizukuInstaller(private val service: Service) : Installer(service) {
         scope.launch {
             try {
                 service.contentResolver.openAssetFileDescriptor(entry.uri, "r").use {
-                    shellInterface?.install(it, statusIntent.intentSender)
+                    // Its service gone, nothing would ever report back and the row would spin
+                    checkNotNull(shellInterface) {
+                        "Shizuku service disconnected"
+                    }.install(it, statusIntent.intentSender)
                 }
                 service.contentResolver.delete(entry.uri, null, null)
             } catch (e: Exception) {

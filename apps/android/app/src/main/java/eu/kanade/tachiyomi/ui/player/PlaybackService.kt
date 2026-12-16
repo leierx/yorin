@@ -2,9 +2,14 @@ package eu.kanade.tachiyomi.ui.player
 
 import android.app.PendingIntent
 import android.content.Intent
+import androidx.annotation.OptIn
+import androidx.media3.common.ForwardingSimpleBasePlayer
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 import java.lang.ref.WeakReference
 
 /**
@@ -15,6 +20,7 @@ import java.lang.ref.WeakReference
  * Nothing here blocks: callbacks only build or swap the session. A service the system restarts after process death
  * has no player to wrap and stops at once.
  */
+@OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
 
     private var session: MediaSession? = null
@@ -31,13 +37,19 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun buildSession(player: Player): MediaSession {
-        val open = PendingIntent.getActivity(
+        return MediaSession.Builder(this, player).setSessionActivity(openIntent()).build()
+    }
+
+    private fun openIntent(): PendingIntent {
+        val intent = Intent(this, PlayerActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .apply { currentSessionKey?.let { putExtra(PlaybackSessionHolder.EXTRA_KEY, it) } }
+        return PendingIntent.getActivity(
             this,
             0,
-            Intent(this, PlayerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        return MediaSession.Builder(this, player).setSessionActivity(open).build()
     }
 
     /** A new player for the same service (another title opened in the running player). */
@@ -46,8 +58,9 @@ class PlaybackService : MediaSessionService() {
         if (player == null) {
             release()
             stopSelf()
-        } else if (session.player !== player) {
-            session.player = player
+        } else {
+            if (session.player !== player) session.player = player
+            session.setSessionActivity(openIntent())
         }
     }
 
@@ -75,11 +88,15 @@ class PlaybackService : MediaSessionService() {
         @Volatile
         private var current: Player? = null
 
+        @Volatile
+        private var currentSessionKey: String? = null
+
         private var running: WeakReference<PlaybackService>? = null
 
         /** Main thread: hands [player] to the service (or the one that starts when a controller connects). */
-        fun attach(player: Player) {
+        fun attach(player: Player, sessionKey: String?) {
             current = player
+            currentSessionKey = sessionKey
             running?.get()?.swap(player)
         }
 
@@ -90,7 +107,54 @@ class PlaybackService : MediaSessionService() {
         fun detach(player: Player) {
             if (current !== player) return
             current = null
+            currentSessionKey = null
             running?.get()?.swap(null)
         }
+    }
+}
+
+@OptIn(UnstableApi::class)
+internal class EpisodeSessionPlayer(
+    player: Player,
+    private val requestPlayback: (Boolean) -> Unit,
+) : ForwardingSimpleBasePlayer(player) {
+    private var onNext: (() -> Unit)? = null
+    private var onPrevious: (() -> Unit)? = null
+
+    fun setNavigation(next: (() -> Unit)?, previous: (() -> Unit)?) {
+        onNext = next
+        onPrevious = previous
+        invalidateState()
+    }
+
+    override fun getState(): State {
+        val state = super.getState()
+        val commands = state.availableCommands.buildUpon()
+            .removeAll(
+                Player.COMMAND_SEEK_TO_NEXT,
+                Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+                Player.COMMAND_SEEK_TO_PREVIOUS,
+                Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+            )
+            .addIf(Player.COMMAND_SEEK_TO_NEXT, onNext != null)
+            .addIf(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, onNext != null)
+            .addIf(Player.COMMAND_SEEK_TO_PREVIOUS, onPrevious != null)
+            .addIf(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM, onPrevious != null)
+            .build()
+        return state.buildUpon().setAvailableCommands(commands).build()
+    }
+
+    override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+        requestPlayback(playWhenReady)
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
+        when (seekCommand) {
+            Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> onNext?.invoke()
+            Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> onPrevious?.invoke()
+            else -> return super.handleSeek(mediaItemIndex, positionMs, seekCommand)
+        }
+        return Futures.immediateVoidFuture()
     }
 }

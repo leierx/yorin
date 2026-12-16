@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -44,6 +45,7 @@ import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.active
 import tachiyomi.presentation.core.theme.header
+import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.collectAsState
 
 @Composable
@@ -129,6 +131,7 @@ fun MigrationConfigScreenSheet(
                     supportingText = {
                         Text(stringResource(MR.strings.migrationConfigScreen_additionalSearchQuerySupportingText))
                     },
+                    keyboardOptions = KeyboardOptions(showKeyboardOnFocus = !LocalIsTv.current),
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()

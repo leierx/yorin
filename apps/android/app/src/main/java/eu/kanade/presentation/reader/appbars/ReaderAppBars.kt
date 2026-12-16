@@ -40,6 +40,8 @@ import eu.kanade.presentation.reader.components.ChapterNavigatorType
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import tachiyomi.presentation.core.components.material.padding
+import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 
 private val readerBarsSlideAnimationSpec = tween<IntOffset>(200)
 private val readerBarsFadeAnimationSpec = tween<Float>(150)
@@ -90,6 +92,8 @@ fun ReaderAppBars(
 ) {
     // The iOS reader chrome: floating dark glass panels over the page, dark in either theme.
     val panel = Modifier.glassPanel()
+    // A clickable bar is one focus stop on TV, hiding its back and action buttons from the remote
+    val titleClick = if (LocalIsTv.current) Modifier else Modifier.clickable(onClick = onClickTopAppBar)
 
     GlassTheme {
         Column(modifier = Modifier.fillMaxHeight()) {
@@ -103,7 +107,7 @@ fun ReaderAppBars(
                         .statusBarsPadding()
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                         .then(panel)
-                        .clickable(onClick = onClickTopAppBar),
+                        .then(titleClick),
                     mangaTitle = mangaTitle,
                     chapterTitle = chapterTitle,
                     navigateUp = navigateUp,
@@ -186,6 +190,8 @@ fun ReaderAppBars(
                     }
                     ReaderBottomBar(
                         modifier = Modifier
+                            // On TV the menu opens on the page slider, or on these buttons without it
+                            .then(if (showSlider && totalPages > 1) Modifier else Modifier.tvFocusOnEnter())
                             .navigationBarsPadding()
                             .padding(start = 10.dp, end = 10.dp, bottom = 8.dp)
                             .fillMaxWidth()

@@ -32,6 +32,15 @@ class SearchScopesTest {
     }
 
     @Test
+    fun `without a books renderer a book link falls back to a visible scope and Everything excludes books`() {
+        val hidden = SearchScopes.hiddenWith(setOf("MANGA", "ANIME"), mediaEnabled = true, novelsEnabled = false)
+        SearchScopes.available(hidden) shouldBe listOf(SearchScope.ALL, SearchScope.MOVIES_TV)
+        SearchScopes.initial(MediaMode.NOVELS, null, hidden) shouldBe SearchScope.MOVIES_TV
+        SearchScopes.sections(SearchScope.ALL, hidden) shouldBe
+            setOf(SearchSection.LIBRARY, SearchSection.MOVIES, SearchSection.TV)
+    }
+
+    @Test
     fun `popular rows follow the scope`() {
         SearchScopes.popular(SearchScope.ALL) shouldBe
             listOf(SearchSection.MOVIES, SearchSection.TV, SearchSection.ANIME)

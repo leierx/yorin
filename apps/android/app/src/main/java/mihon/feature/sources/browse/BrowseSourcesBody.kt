@@ -72,6 +72,7 @@ import mihon.feature.sources.AvailableSource
 import mihon.feature.sources.AvailableSourceRow
 import mihon.feature.sources.BigRepoScreen
 import mihon.feature.sources.GroupedItem
+import mihon.feature.sources.InstallPermissionHost
 import mihon.feature.sources.SourceKind
 import mihon.feature.sources.SourcesAddHost
 import mihon.feature.sources.SourcesPageBuilder
@@ -330,6 +331,7 @@ fun BrowseSourcesBody(mode: MediaMode, padding: PaddingValues) {
     }
 
     SourcesAddHost(vm, adding, languages, onServerDone = vm::dismissAdd)
+    InstallPermissionHost(vm)
     if (viewing) {
         ViewOptionsSheet(
             options = options,

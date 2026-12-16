@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.reader.viewer.pager
 
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.viewer.DualPageSettings
 
 /**
@@ -10,4 +11,5 @@ data class SimplePagedSettings(
     override val dualPageInvert: Boolean,
     override val dualPageRotateToFit: Boolean,
     override val dualPageRotateToFitInvert: Boolean,
+    val dualPageView: ReaderPreferences.DualPageView,
 ) : DualPageSettings

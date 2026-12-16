@@ -40,6 +40,8 @@ import tachiyomi.presentation.core.components.WheelTextPicker
 import tachiyomi.presentation.core.components.material.AlertDialogContent
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.tvFocusOnEnter
+import tachiyomi.presentation.core.util.tvInitialFocus
 
 @Composable
 fun TrackStatusSelector(
@@ -61,6 +63,7 @@ fun TrackStatusSelector(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
+                                .then(tvInitialFocus(isSelected))
                                 .selectable(
                                     selected = isSelected,
                                     onClick = { onSelectionChange(key) },
@@ -150,7 +153,9 @@ fun TrackDateSelector(
         selectableDates = selectableDates,
     )
     AlertDialogContent(
-        modifier = Modifier.windowInsetsPadding(WindowInsets.systemBars),
+        modifier = Modifier
+            .tvFocusOnEnter()
+            .windowInsetsPadding(WindowInsets.systemBars),
         title = { Text(text = title) },
         content = {
             Column {
@@ -194,7 +199,9 @@ private fun BaseSelector(
     thirdButton: @Composable (RowScope.() -> Unit)? = null,
 ) {
     AlertDialogContent(
-        modifier = Modifier.windowInsetsPadding(WindowInsets.systemBars),
+        modifier = Modifier
+            .tvFocusOnEnter()
+            .windowInsetsPadding(WindowInsets.systemBars),
         title = { Text(text = title) },
         text = {
             Box(

@@ -106,6 +106,7 @@ import tachiyomi.domain.manga.model.applyFilter
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.util.isTelevision
 import tachiyomi.source.local.isLocal
 import kotlin.math.floor
 import kotlin.time.Duration.Companion.seconds
@@ -156,6 +157,12 @@ class MangaViewModel(
     }
 
     val snackbarHostState: SnackbarHostState = SnackbarHostState()
+
+    private val isTv = context.isTelevision()
+
+    /** On TV, the last fetch's error: the page shows it with Retry, as a snackbar is out of the remote's reach. */
+    val tvFetchError: StateFlow<String?>
+        field = MutableStateFlow<String?>(null)
 
     private val successState: State.Success?
         get() = state.value as? State.Success
@@ -360,6 +367,7 @@ class MangaViewModel(
         fetchDetails: Boolean,
         fetchChapters: Boolean,
     ) {
+        tvFetchError.value = null
         try {
             val update = updateMangaFromRemote(
                 source = sourceManager.getOrStub(manga.source),
@@ -383,6 +391,10 @@ class MangaViewModel(
                 with(context) { e.formattedMessage }
             }
 
+            if (isTv) {
+                tvFetchError.value = message
+                return
+            }
             viewModelScope.launch {
                 snackbarHostState.showSnackbar(message = message)
             }
@@ -763,12 +775,12 @@ class MangaViewModel(
         }
     }
 
-    fun markPreviousChapterRead(pointer: Chapter) {
+    fun markPreviousChapterRead(pointer: Chapter, read: Boolean = true) {
         val manga = successState?.manga ?: return
         val chapters = filteredChapters.orEmpty().map { it.chapter }
         val prevChapters = if (manga.sortDescending()) chapters.asReversed() else chapters
         val pointerPos = prevChapters.indexOf(pointer)
-        if (pointerPos != -1) markChaptersRead(prevChapters.take(pointerPos), true)
+        if (pointerPos != -1) markChaptersRead(prevChapters.take(pointerPos), read)
     }
 
     /**

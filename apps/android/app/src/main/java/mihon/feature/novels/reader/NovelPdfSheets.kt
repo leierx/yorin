@@ -60,6 +60,8 @@ import mihon.feature.novels.PdfView
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.IosColors
+import tachiyomi.presentation.core.util.tvFocusOnEnter
+import tachiyomi.presentation.core.util.tvSliderKeys
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,11 +71,13 @@ internal fun PdfSheets(model: NovelPdfModel, book: PdfBook) {
         onDismissRequest = { model.sheet = NovelPdfModel.Sheet.NONE },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
-        when (model.sheet) {
-            NovelPdfModel.Sheet.VIEW -> PdfViewSheet(model)
-            NovelPdfModel.Sheet.PAGES -> PdfPagesSheet(model, book)
-            NovelPdfModel.Sheet.SEARCH -> PdfSearchSheet(model)
-            NovelPdfModel.Sheet.NONE -> Unit
+        Box(Modifier.tvFocusOnEnter()) {
+            when (model.sheet) {
+                NovelPdfModel.Sheet.VIEW -> PdfViewSheet(model)
+                NovelPdfModel.Sheet.PAGES -> PdfPagesSheet(model, book)
+                NovelPdfModel.Sheet.SEARCH -> PdfSearchSheet(model)
+                NovelPdfModel.Sheet.NONE -> Unit
+            }
         }
     }
 }
@@ -188,6 +192,7 @@ private fun PdfViewSheet(model: NovelPdfModel) {
             value = view.brightness,
             onValueChange = { value -> model.updateView { it.copy(brightness = PdfView.clampBrightness(value)) } },
             valueRange = PdfView.MIN_BRIGHTNESS..PdfView.MAX_BRIGHTNESS,
+            modifier = Modifier.tvSliderKeys(),
         )
     }
 }

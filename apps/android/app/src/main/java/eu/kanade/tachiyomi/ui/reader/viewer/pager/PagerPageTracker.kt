@@ -9,18 +9,19 @@ import tachiyomi.core.common.util.system.logcat
 
 /**
  * The item a pager of [items] is on, shared by the view and Compose pagers. It tells [activity] of each new page,
- * preloads the chapters around it, and gives [onPageHolderSelected] the page along with whether it was reached moving
- * forward. Chapters set while the pager moves are held until it's idle and then given to [setChaptersNow].
+ * preloads the chapters around it, and gives [onPageHolderSelected] the page or spread along with whether it was
+ * reached moving forward. Chapters set while the pager moves are held until it's idle and then given to
+ * [setChaptersNow].
  */
 class PagerPageTracker(
     private val activity: ReaderActivity,
     private val items: PagerItems,
     private val setChaptersNow: (ViewerChapters) -> Unit,
-    private val onPageHolderSelected: (page: ReaderPage, forward: Boolean) -> Unit,
+    private val onPageHolderSelected: (item: Any, forward: Boolean) -> Unit,
 ) {
 
     /**
-     * Currently active item. It can be a chapter page or a chapter transition.
+     * Currently active item. It can be a chapter page, a [PagerSpread] or a chapter transition.
      */
     var currentPage: Any? = null
         private set
@@ -61,30 +62,33 @@ class PagerPageTracker(
     }
 
     /**
-     * Called when a new page (either a [ReaderPage] or [ChapterTransition]) is marked as active
+     * Called when a new item (a [ReaderPage], [PagerSpread] or [ChapterTransition]) is marked as active
      */
     fun onPageChange(position: Int) {
-        val page = items.items.getOrNull(position)
-        if (page != null && currentPage != page) {
-            val allowPreload = checkAllowPreload(page as? ReaderPage)
+        val item = items.items.getOrNull(position)
+        if (item != null && currentPage != item) {
+            val page = readerPageOf(item)
+            val allowPreload = checkAllowPreload(page)
+            val firstPage = (item as? PagerSpread)?.first ?: page
+            val currentFirstPage = (currentPage as? PagerSpread)?.first ?: readerPageOf(currentPage)
             val forward = when {
-                currentPage is ReaderPage && page is ReaderPage -> {
+                currentFirstPage != null && firstPage != null -> {
                     // if both pages have the same number, it's a split page with an InsertPage
-                    if (page.number == (currentPage as ReaderPage).number) {
+                    if (firstPage.number == currentFirstPage.number) {
                         // the InsertPage is always the second in the reading direction
-                        page is InsertPage
+                        firstPage is InsertPage
                     } else {
-                        page.number > (currentPage as ReaderPage).number
+                        firstPage.number > currentFirstPage.number
                     }
                 }
-                currentPage is ChapterTransition.Prev && page is ReaderPage ->
+                currentPage is ChapterTransition.Prev && page != null ->
                     false
                 else -> true
             }
-            currentPage = page
-            when (page) {
-                is ReaderPage -> onReaderPageSelected(page, allowPreload, forward)
-                is ChapterTransition -> onTransitionSelected(page)
+            currentPage = item
+            when {
+                page != null -> onReaderPageSelected(page, item, allowPreload, forward)
+                item is ChapterTransition -> onTransitionSelected(item)
             }
         }
     }
@@ -102,23 +106,23 @@ class PagerPageTracker(
         // 3. Next chapter page
         return when (page.chapter) {
             (currentPage as? ChapterTransition.Next)?.to -> true
-            (currentPage as? ReaderPage)?.chapter -> true
+            readerPageOf(currentPage)?.chapter -> true
             items.nextTransition?.to -> true
             else -> false
         }
     }
 
     /**
-     * Called when a [ReaderPage] is marked as active. It notifies the
+     * Called when [item], showing [page], is marked as active. It notifies the
      * activity of the change and requests the preload of the next chapter if this is the last page.
      */
-    private fun onReaderPageSelected(page: ReaderPage, allowPreload: Boolean, forward: Boolean) {
+    private fun onReaderPageSelected(page: ReaderPage, item: Any, allowPreload: Boolean, forward: Boolean) {
         val pages = page.chapter.pages ?: return
         logcat { "onReaderPageSelected: ${page.number}/${pages.size}" }
-        activity.onPageSelected(page)
+        activity.onPageSelected(page, (item as? PagerSpread)?.first)
 
         // Notify holder of page change
-        onPageHolderSelected(page, forward)
+        onPageHolderSelected(item, forward)
 
         // Skip preload on inserts it causes unwanted page jumping
         if (page is InsertPage) {

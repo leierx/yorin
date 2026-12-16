@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -297,7 +298,7 @@ class ExtensionManager(
 
     /**
      * Installs an Aniyomi anime extension apk. It goes through this manager's installer because the install
-     * service and activity report their steps here.
+     * service and activity report their steps here. Completes once the install ends, however it ends.
      */
     fun installAnimeExtension(
         pkgName: String,
@@ -305,6 +306,13 @@ class ExtensionManager(
         storeName: String,
         signingKeys: Set<String>,
     ): Flow<InstallStep> = installer.downloadAndInstall(pkgName, apkUrl, storeName, signingKeys, allowPrivate = false)
+        .transformWhile { step ->
+            emit(step)
+            !step.isCompleted()
+        }
+
+    /** True when installing a manga ([anime] false) or anime extension needs "Install unknown apps" first. */
+    fun lacksInstallPermission(anime: Boolean): Boolean = installer.lacksInstallPermission(allowPrivate = !anime)
 
     fun uninstallPackage(pkgName: String) {
         installer.uninstallApk(pkgName)

@@ -4,13 +4,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import eu.kanade.presentation.reader.appbars.ReaderBarButton
 import mihon.icons.custommaterialsymbols.CustomMaterialSymbols
 import mihon.icons.custommaterialsymbols.rounded.ReaderLongStrip
 import mihon.icons.custommaterialsymbols.rounded.ScreenshotFrame
@@ -20,6 +21,8 @@ import mihon.icons.materialsymbols.rounded.Palette
 import mihon.icons.materialsymbols.rounded.Photo
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 
 /**
  * The reader menu's screenshot button: a long screenshot over the strip, a styled one of the screen, a Shiori card
@@ -34,21 +37,25 @@ fun ReaderScreenshotButton(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { expanded = true }) {
-            Icon(
-                imageVector = CustomMaterialSymbols.Rounded.ScreenshotFrame,
-                contentDescription = stringResource(MR.strings.screenshot),
-            )
+        ReaderBarButton(CustomMaterialSymbols.Rounded.ScreenshotFrame, stringResource(MR.strings.screenshot)) {
+            expanded = true
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(MR.strings.screenshot_long)) },
-                leadingIcon = { Icon(CustomMaterialSymbols.Rounded.ReaderLongStrip, contentDescription = null) },
-                onClick = {
-                    expanded = false
-                    onLongScreenshot()
-                },
-            )
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.tvFocusOnEnter(expanded),
+        ) {
+            // Its selection is dragged by touch
+            if (!LocalIsTv.current) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(MR.strings.screenshot_long)) },
+                    leadingIcon = { Icon(CustomMaterialSymbols.Rounded.ReaderLongStrip, contentDescription = null) },
+                    onClick = {
+                        expanded = false
+                        onLongScreenshot()
+                    },
+                )
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(MR.strings.screenshot_styled)) },
                 leadingIcon = { Icon(MaterialSymbols.Rounded.Palette, contentDescription = null) },

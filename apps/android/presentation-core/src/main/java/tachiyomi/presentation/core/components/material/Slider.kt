@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import tachiyomi.presentation.core.util.tvSliderKeys
 import kotlin.math.roundToInt
 
 @Composable
@@ -45,7 +46,7 @@ fun Slider(
     state.value = value.toFloat()
     Slider(
         state = state,
-        modifier = modifier,
+        modifier = Modifier.tvSliderKeys().then(modifier),
         enabled = enabled,
         onValueChange = { onValueChange(it.roundToInt()) },
         onValueChangeFinished = onValueChangeFinished,

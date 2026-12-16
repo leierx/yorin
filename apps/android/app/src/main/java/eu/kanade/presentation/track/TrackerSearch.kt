@@ -40,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +68,7 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.components.MenuIcon
+import eu.kanade.presentation.components.appBarWindowInsets
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
@@ -86,9 +88,12 @@ import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
+import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.plus
 import tachiyomi.presentation.core.util.runOnEnterKeyPressed
 import tachiyomi.presentation.core.util.secondaryItemAlpha
+import tachiyomi.presentation.core.util.tvFocusOnEnter
+import tachiyomi.presentation.core.util.tvMenuKey
 
 @Composable
 fun TrackerSearch(
@@ -101,17 +106,30 @@ fun TrackerSearch(
     onDismissRequest: () -> Unit,
     supportsPrivateTracking: Boolean,
 ) {
+    val isTv = LocalIsTv.current
     val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
     val dispatchQueryAndClearFocus: () -> Unit = {
         onDispatchQuery()
-        focusManager.clearFocus()
+        // On TV nothing would hold focus, and the remote would do nothing.
+        if (!isTv) focusManager.clearFocus()
+    }
+    // On TV, picking a result moves on to Track: below a long list it is otherwise many presses away.
+    val trackFocusRequester = remember { FocusRequester() }
+    var focusTrack by remember { mutableStateOf(false) }
+    LaunchedEffect(focusTrack, selected) {
+        if (focusTrack && selected != null) {
+            trackFocusRequester.requestFocus()
+            focusTrack = false
+        }
     }
 
     Scaffold(
+        modifier = Modifier.tvFocusOnEnter(),
         topBar = {
             Column {
                 TopAppBar(
+                    windowInsets = appBarWindowInsets(),
                     navigationIcon = {
                         IconButton(onClick = onDismissRequest) {
                             Icon(
@@ -131,7 +149,11 @@ fun TrackerSearch(
                             textStyle = MaterialTheme.typography.bodyLarge
                                 .copy(color = MaterialTheme.colorScheme.onSurface),
                             lineLimits = TextFieldLineLimits.SingleLine,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            // On TV OK opens the full-screen keyboard; focusing the field must not.
+                            keyboardOptions = KeyboardOptions(
+                                imeAction = ImeAction.Search,
+                                showKeyboardOnFocus = !isTv,
+                            ),
                             onKeyboardAction = { dispatchQueryAndClearFocus() },
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                             decorator = {
@@ -181,7 +203,9 @@ fun TrackerSearch(
                 ) {
                     Button(
                         onClick = { onConfirmSelection(false) },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(trackFocusRequester),
                         elevation = ButtonDefaults.elevatedButtonElevation(),
                     ) {
                         Text(text = stringResource(MR.strings.action_track))
@@ -223,7 +247,10 @@ fun TrackerSearch(
                             SearchResultItem(
                                 trackSearch = it,
                                 selected = it == selected,
-                                onClick = { onSelectedChange(it) },
+                                onClick = {
+                                    onSelectedChange(it)
+                                    if (isTv) focusTrack = true
+                                },
                             )
                         }
                     }
@@ -245,6 +272,7 @@ private fun SearchResultItem(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    val isTv = LocalIsTv.current
     val context = LocalContext.current
     val clipboard: Clipboard = LocalClipboard.current
     val focusManager = LocalFocusManager.current
@@ -267,10 +295,11 @@ private fun SearchResultItem(
                 color = borderColor,
                 shape = shape,
             )
+            .then(if (isTv) Modifier.tvMenuKey { dropDownMenuExpanded = true } else Modifier)
             .combinedClickable(
                 onLongClick = { dropDownMenuExpanded = true },
                 onClick = {
-                    focusManager.clearFocus()
+                    if (!isTv) focusManager.clearFocus()
                     onClick()
                 },
             )

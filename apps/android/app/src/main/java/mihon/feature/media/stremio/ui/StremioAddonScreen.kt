@@ -1,6 +1,5 @@
 package mihon.feature.media.stremio.ui
 
-import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,10 +27,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.components.AppBar
@@ -109,6 +108,7 @@ class StremioAddonScreen(private val addonKey: String) : Screen() {
                         if (!addon.managed &&
                             (addon.manifest.configurable || addon.manifest.configurationRequired || addon.needsSetup)
                         ) {
+                            val uriHandler = LocalUriHandler.current
                             GroupedDivider()
                             GroupedRow(
                                 title = stringResource(MR.strings.stremio_configure),
@@ -120,9 +120,7 @@ class StremioAddonScreen(private val addonKey: String) : Screen() {
                                     } else {
                                         StremioRoutes.baseUrl(addon.url)
                                     }
-                                    runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, "$base/configure".toUri()))
-                                    }
+                                    runCatching { uriHandler.openUri("$base/configure") }
                                 },
                             )
                             GroupedDivider()

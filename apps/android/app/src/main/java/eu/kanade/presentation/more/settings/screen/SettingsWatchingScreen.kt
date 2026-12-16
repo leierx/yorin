@@ -20,6 +20,7 @@ import mihon.feature.media.core.SkipMode
 import mihon.feature.sources.browse.HowYouWatch
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.isTelevision
 
 /** Settings › Watching: player defaults, playback flow, audio and subtitles, quality and data. Media only. */
@@ -67,47 +68,63 @@ object SettingsWatchingScreen : SearchableSettings {
     }
 
     @Composable
-    private fun playerGroup(prefs: PlayerPreferences) = Preference.PreferenceGroup(
-        title = stringResource(MR.strings.pref_watching_player),
-        preferenceItems = listOf(
-            Preference.PreferenceItem.ListPreference(
-                preference = prefs.defaultFit,
-                entries = mapOf(
-                    PlayerFit.FIT to stringResource(MR.strings.player_fit_fit),
-                    PlayerFit.FILL to stringResource(MR.strings.player_fit_fill),
-                    PlayerFit.STRETCH to stringResource(MR.strings.player_fit_stretch),
+    private fun playerGroup(prefs: PlayerPreferences): Preference.PreferenceGroup {
+        val isTv = LocalIsTv.current
+        return Preference.PreferenceGroup(
+            title = stringResource(MR.strings.pref_watching_player),
+            preferenceItems = listOf(
+                Preference.PreferenceItem.ListPreference(
+                    preference = prefs.defaultFit,
+                    entries = mapOf(
+                        PlayerFit.FIT to stringResource(MR.strings.player_fit_fit),
+                        PlayerFit.FILL to stringResource(MR.strings.player_fit_fill),
+                        PlayerFit.STRETCH to stringResource(MR.strings.player_fit_stretch),
+                    ),
+                    title = stringResource(MR.strings.player_default_fit),
                 ),
-                title = stringResource(MR.strings.player_default_fit),
-            ),
-            Preference.PreferenceItem.ListPreference(
-                preference = prefs.doubleTapSeconds,
-                entries = listOf(5, 10, 15, 30).associateWith { stringResource(MR.strings.player_seconds, it) },
-                title = stringResource(MR.strings.player_double_tap_step),
-            ),
-            Preference.PreferenceItem.ListPreference(
-                preference = prefs.resumeBehaviour,
-                entries = mapOf(
-                    ResumeBehaviour.RESUME_WITH_PILL to stringResource(MR.strings.player_resume_pill),
-                    ResumeBehaviour.RESUME to stringResource(MR.strings.player_resume_silent),
-                    ResumeBehaviour.START_OVER to stringResource(MR.strings.player_resume_start_over),
+                // On TV the same step seeks with Left and Right.
+                Preference.PreferenceItem.ListPreference(
+                    preference = prefs.doubleTapSeconds,
+                    entries = listOf(5, 10, 15, 30).associateWith { stringResource(MR.strings.player_seconds, it) },
+                    title = stringResource(
+                        if (isTv) MR.strings.player_seek_step else MR.strings.player_double_tap_step,
+                    ),
                 ),
-                title = stringResource(MR.strings.player_resume),
+                Preference.PreferenceItem.ListPreference(
+                    preference = prefs.resumeBehaviour,
+                    entries = mapOf(
+                        ResumeBehaviour.RESUME_WITH_PILL to stringResource(MR.strings.player_resume_pill),
+                        ResumeBehaviour.RESUME to stringResource(MR.strings.player_resume_silent),
+                        ResumeBehaviour.START_OVER to stringResource(MR.strings.player_resume_start_over),
+                    ),
+                    title = stringResource(MR.strings.player_resume),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = prefs.matchFrameRate,
+                    title = stringResource(MR.strings.player_match_frame_rate),
+                    subtitle = stringResource(MR.strings.player_match_frame_rate_summary),
+                    visible = isTv,
+                ),
+                // Boosting is the volume swipe's, which a remote doesn't have.
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = prefs.volumeBoost,
+                    title = stringResource(MR.strings.player_volume_boost),
+                    visible = !isTv,
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = prefs.pipOnLeave,
+                    title = stringResource(MR.strings.player_pip_on_leave),
+                    visible = !isTv,
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = prefs.backgroundPlay,
+                    title = stringResource(MR.strings.player_background_play),
+                    subtitle = stringResource(MR.strings.player_background_play_summary),
+                    visible = !isTv,
+                ),
             ),
-            Preference.PreferenceItem.SwitchPreference(
-                preference = prefs.volumeBoost,
-                title = stringResource(MR.strings.player_volume_boost),
-            ),
-            Preference.PreferenceItem.SwitchPreference(
-                preference = prefs.pipOnLeave,
-                title = stringResource(MR.strings.player_pip_on_leave),
-            ),
-            Preference.PreferenceItem.SwitchPreference(
-                preference = prefs.backgroundPlay,
-                title = stringResource(MR.strings.player_background_play),
-                subtitle = stringResource(MR.strings.player_background_play_summary),
-            ),
-        ),
-    )
+        )
+    }
 
     @Composable
     private fun flowGroup(prefs: PlayerPreferences): Preference.PreferenceGroup {

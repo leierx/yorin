@@ -1,5 +1,6 @@
 package mihon.feature.novels.ui
 
+import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
@@ -41,6 +42,7 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.tabRootScrollBehavior
 import eu.kanade.tachiyomi.ui.main.MainActivity
+import eu.kanade.tachiyomi.util.system.toast
 import mihon.app.di.appGraph
 import mihon.feature.managesources.ManageSourcesScreen
 import mihon.feature.media.ui.MediaMode
@@ -72,6 +74,7 @@ import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.theme.GroupedSection
 import tachiyomi.presentation.core.theme.IosColors
 import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.presentation.core.util.isTelevision
 
 private const val EPUB_MIME = "application/epub+zip"
 private const val PDF_MIME = "application/pdf"
@@ -94,7 +97,13 @@ fun NovelLibraryScreen() {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(viewModel::import)
     }
-    val importEpub = { picker.launch(arrayOf(EPUB_MIME, PDF_MIME, "application/octet-stream")) }
+    val importEpub: () -> Unit = {
+        try {
+            picker.launch(arrayOf(EPUB_MIME, PDF_MIME, "application/octet-stream"))
+        } catch (_: ActivityNotFoundException) {
+            context.toast(if (context.isTelevision()) MR.strings.tv_no_file_picker else MR.strings.file_picker_error)
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->

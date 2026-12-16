@@ -12,6 +12,7 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
@@ -94,6 +95,7 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.saver.ImageSaver
+import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.main.MainActivity
@@ -106,6 +108,7 @@ import eu.kanade.tachiyomi.ui.reader.capture.ReaderCaptureViewModel
 import eu.kanade.tachiyomi.ui.reader.capture.ScreenshotCardMaker
 import eu.kanade.tachiyomi.ui.reader.capture.ShotInfo
 import eu.kanade.tachiyomi.ui.reader.capture.StripSelection
+import eu.kanade.tachiyomi.ui.reader.model.ChapterTransition
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
@@ -126,6 +129,10 @@ import eu.kanade.tachiyomi.ui.reader.viewer.LocalPageColorFilter
 import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
 import eu.kanade.tachiyomi.ui.reader.viewer.ViewerNavigation.Action
 import eu.kanade.tachiyomi.ui.reader.viewer.ViewerNavigation.NavigationRegion
+import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerSpread
+import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerViewer
+import eu.kanade.tachiyomi.ui.reader.viewer.webgpu.WebGpuViewer
+import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonViewer
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import eu.kanade.tachiyomi.util.system.readerBackgroundColor
@@ -133,6 +140,7 @@ import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.view.setComposeContent
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -172,7 +180,11 @@ import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.screens.LoadingScreen
+import tachiyomi.presentation.core.util.GamepadMaps
+import tachiyomi.presentation.core.util.GamepadTriggerMapper
 import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.presentation.core.util.isTelevision
+import tachiyomi.presentation.core.util.remapGamepad
 
 class ReaderActivity : BaseActivity() {
 
@@ -226,6 +238,12 @@ class ReaderActivity : BaseActivity() {
     private var readingModeToast: Toast? = null
     private val displayRefreshHost by lazy { DisplayRefreshHost(readerPreferences) }
     private val navigationOverlayState = ReaderNavigationOverlayState()
+    private val isTv by lazy { isTelevision() }
+    private val tvInputTick = MutableStateFlow(0L)
+    private val gamepadTriggers = GamepadTriggerMapper()
+
+    /** Whether the remote's OK is held past a long press, so its release doesn't open the menu. */
+    private var okLongPressed = false
 
     private val windowInsetsController by lazy { WindowInsetsControllerCompat(window, window.decorView) }
 
@@ -298,7 +316,22 @@ class ReaderActivity : BaseActivity() {
             }
 
             val focusRequester = remember { FocusRequester() }
-            LaunchedEffect(Unit) { focusRequester.requestFocus() }
+            // On TV the menu takes focus while it shows, then the page gets it back for the remote's keys
+            val menuFocused = isTv && state.menuVisible
+            LaunchedEffect(menuFocused) {
+                if (!menuFocused) focusRequester.requestFocus()
+            }
+            BackHandler(enabled = menuFocused, onBack = ::hideMenu)
+
+            val inputTick by tvInputTick.collectAsState()
+            var tvScreenAwake by remember { mutableStateOf(true) }
+            LaunchedEffect(isTv, general.keepScreenOn, inputTick, state.currentPage) {
+                if (!isTv || !general.keepScreenOn) return@LaunchedEffect
+                tvScreenAwake = true
+                delay(TV_KEEP_SCREEN_ON_IDLE_MS)
+                tvScreenAwake = false
+            }
+            val keepScreenOn = general.keepScreenOn && (!isTv || tvScreenAwake)
 
             Box(
                 modifier = Modifier
@@ -313,7 +346,7 @@ class ReaderActivity : BaseActivity() {
                             navigationOverlayState.hide()
                         }
                     }
-                    .then(if (general.keepScreenOn) Modifier.keepScreenOn() else Modifier),
+                    .then(if (keepScreenOn) Modifier.keepScreenOn() else Modifier),
             ) {
                 ReaderViewer()
 
@@ -337,6 +370,7 @@ class ReaderActivity : BaseActivity() {
                 ) {
                     ReaderPagePill(
                         currentPage = state.currentPage,
+                        spreadFirstPage = state.spreadFirstPage,
                         totalPages = state.totalPages,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -346,6 +380,7 @@ class ReaderActivity : BaseActivity() {
                 } else if (!state.menuVisible && showPageNumber && !showPagePill) {
                     ReaderPageIndicator(
                         currentPage = state.currentPage,
+                        spreadFirstPage = state.spreadFirstPage,
                         totalPages = state.totalPages,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -357,7 +392,8 @@ class ReaderActivity : BaseActivity() {
                     DisplayRefreshHost(hostState = displayRefreshHost)
                 }
 
-                ReaderNavigationOverlay(state = navigationOverlayState)
+                // It shows the tap zones, which a remote doesn't have
+                if (!isTv) ReaderNavigationOverlay(state = navigationOverlayState)
 
                 AppBars(state = state)
 
@@ -382,7 +418,8 @@ class ReaderActivity : BaseActivity() {
 
             if (state.isLoadingAdjacentChapter) {
                 AlertDialog(
-                    onDismissRequest = {},
+                    // A remote has no other way out of a load that hangs; the load itself can't be cancelled halfway
+                    onDismissRequest = { if (isTv) finish() },
                     confirmButton = {},
                     text = {
                         Row(
@@ -547,6 +584,7 @@ class ReaderActivity : BaseActivity() {
     }
 
     override fun onPause() {
+        gamepadTriggers.reset()
         autoScroll.pause()
         viewModel.saveHistory()
         readingTimeTracker.onPause()
@@ -567,12 +605,27 @@ class ReaderActivity : BaseActivity() {
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         readingTimeTracker.onActive()
+        if (isTv) tvInputTick.value++
         return super.dispatchTouchEvent(ev)
     }
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         readingTimeTracker.onActive()
+        if (isTv) {
+            tvInputTick.value++
+            if (gamepadTriggers.consumeDuplicateKey(event)) return true
+            val mapped = event.remapGamepad(GamepadMaps.READER)
+            if (mapped != null) {
+                super.dispatchKeyEvent(mapped)
+                return true
+            }
+        }
         return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        if (isTv && gamepadTriggers.onMotion(ev, GamepadMaps.READER, ::dispatchKeyEvent)) return true
+        return super.dispatchGenericMotionEvent(ev)
     }
 
     /** "Chapter 7 today · 3 left to goal", with a success haptic when it reaches the goal. */
@@ -670,6 +723,19 @@ class ReaderActivity : BaseActivity() {
         val viewer = viewer ?: return false
         val navigation = settingsViewModel.navigation.value ?: return false
         val isUp = event.type == KeyEventType.KeyUp
+        if (isTv) {
+            if (viewModel.state.value.menuVisible) {
+                // Compose turns BACK into a focus exit to the page before BackHandler sees it, keeping the menu open
+                if (event.key == Key.Back) {
+                    if (isUp) hideMenu()
+                    return true
+                }
+                // The D-pad and OK move through the menu's controls
+                if (event.key != Key.Menu) return false
+            } else {
+                onTvKeyEvent(event, viewer)?.let { return it }
+            }
+        }
         val action = when (event.key) {
             Key.VolumeDown, Key.VolumeUp -> {
                 val general = settingsViewModel.general.value
@@ -703,6 +769,17 @@ class ReaderActivity : BaseActivity() {
             }
             else -> return false
         }
+        if (isTv && viewer is WebtoonViewer && action != Action.MENU) {
+            // A held arrow keeps the strip scrolling instead of moving once on release
+            if (!isUp) {
+                when {
+                    event.nativeKeyEvent.repeatCount > 0 -> viewer.scrollHeld(action == Action.FORWARD)
+                    action == Action.FORWARD -> viewer.moveForward()
+                    else -> viewer.moveBackward()
+                }
+            }
+            return true
+        }
         if (isUp) {
             when (action) {
                 Action.MENU -> toggleMenu()
@@ -711,6 +788,65 @@ class ReaderActivity : BaseActivity() {
             }
         }
         return true
+    }
+
+    /**
+     * The remote's keys while the menu is hidden, or null for [onKeyEvent] to handle [event] as a keyboard's: OK opens
+     * the menu or retries a failed page, held it opens the page's actions, and the media and channel keys work the
+     * chapters, auto-scroll and zoom.
+     */
+    private fun onTvKeyEvent(event: KeyEvent, viewer: Viewer): Boolean? {
+        val isUp = event.type == KeyEventType.KeyUp
+        when (event.key) {
+            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                when {
+                    !isUp && event.nativeKeyEvent.repeatCount == 0 -> okLongPressed = false
+                    !isUp && event.nativeKeyEvent.isLongPress -> {
+                        okLongPressed = true
+                        if (settingsViewModel.general.value.longTapEnabled) openPageActions()
+                    }
+                    isUp && !okLongPressed -> if (!retryFailed(viewer)) toggleMenu()
+                }
+            }
+            Key.ChannelUp, Key.MediaNext -> if (isUp) loadNextChapter()
+            Key.ChannelDown, Key.MediaPrevious -> if (isUp) loadPreviousChapter()
+            Key.MediaPlayPause, Key.MediaPlay -> {
+                if (isUp && (viewer is AutoScrollTarget || viewer is AutoPageTarget)) toggleAutoScroll()
+            }
+            Key.MoveHome, Key.MoveEnd -> if (isUp) {
+                val pages = viewModel.state.value.currentChapter?.pages ?: return true
+                moveToPageIndex(if (event.key == Key.MoveHome) 0 else pages.lastIndex)
+            }
+            Key.MediaFastForward, Key.MediaRewind -> {
+                if (viewer !is PagerViewer) return null
+                if (isUp) viewer.zoomCurrentPage(zoomIn = event.key == Key.MediaFastForward)
+            }
+            Key.DirectionUp, Key.DirectionDown -> {
+                val panned =
+                    isUp && viewer is PagerViewer && viewer.panVertically(down = event.key == Key.DirectionDown)
+                if (!panned) return null
+            }
+            else -> return null
+        }
+        return true
+    }
+
+    /** Retries the page or chapter transition on screen when it failed to load; false when it didn't. */
+    private fun retryFailed(viewer: Viewer): Boolean {
+        if (viewer is WebGpuViewer) return viewer.retryFailedPage()
+        val pages = when (val item = viewer.currentItem) {
+            is ReaderPage -> listOf(item)
+            is PagerSpread -> item.pages
+            is ChapterTransition -> {
+                val chapter = item.to?.takeIf { it.state is ReaderChapter.State.Error } ?: return false
+                requestPreloadChapter(chapter)
+                return true
+            }
+            else -> return false
+        }
+        val failed = pages.filter { it.status is Page.State.Error }
+        failed.forEach { it.chapter.pageLoader?.retryPage(it) }
+        return failed.isNotEmpty()
     }
 
     /**
@@ -750,17 +886,18 @@ class ReaderActivity : BaseActivity() {
         val autoScrolling by autoScroll.running.collectAsState()
         val viewer by viewerFlow.collectAsState()
         val canAutoScroll = viewer is AutoScrollTarget || viewer is AutoPageTarget
+        val canLongScreenshot = isLongStrip() && !isTv
         val pace by paceViewModel.pace.collectAsState()
         val timeLeft = pace?.let { timeLeftLabel(it, state.totalPages - state.currentPage + 1) }
         val orientation = ReaderOrientation.fromPreference(viewModel.getMangaOrientation(resolveDefault = false))
         val cropPaged by readerPreferences.cropBorders.collectAsState()
         val cropWebtoon by readerPreferences.cropBordersWebtoon.collectAsState()
         val cropOn = if (ReadingMode.isPagerType(viewModel.getMangaReadingMode())) cropPaged else cropWebtoon
-        val extraButtons = MinimalActions.parse(buttonIds).mapNotNull { action ->
+        val extraButtons = MinimalActions.parse(buttonIds, isTv).mapNotNull { action ->
             val shortcut = action.shortcut()
             val hasPage = state.totalPages > 0
             val applies = when (shortcut) {
-                ReaderShortcut.LONG_SCREENSHOT -> isLongStrip() && hasPage
+                ReaderShortcut.LONG_SCREENSHOT -> canLongScreenshot && hasPage
                 ReaderShortcut.AUTO_SCROLL -> canAutoScroll
                 ReaderShortcut.BOOKMARK_PAGE, ReaderShortcut.SHARE_PAGE, ReaderShortcut.SAVE_PAGE,
                 ReaderShortcut.STYLED_SCREENSHOT,
@@ -798,7 +935,7 @@ class ReaderActivity : BaseActivity() {
             visible = state.menuVisible,
             mangaTitle = state.manga?.title?.let { displayTitle(it, TitleKind.MANGA) },
             chapterTitle = listOfNotNull(chapterTitle, timeLeft).joinToString(" · "),
-            navigateUp = onBackPressedDispatcher::onBackPressed,
+            navigateUp = ::navigateUp,
             onChapterInfo = ::openMangaScreen,
             onClickSettings = viewModel::openSettingsDialog,
             extraButtons = extraButtons,
@@ -820,10 +957,16 @@ class ReaderActivity : BaseActivity() {
             onPreviousChapter = ::loadPreviousChapter,
             enabledPrevious = state.viewerChapters?.prevChapter != null,
             assignments = ShortcutAssignments(longPress, doubleTap, swipeRight, swipeLeft),
-            menuItems = ReaderShortcuts.menu(isLongStrip(), canAutoScroll),
+            menuItems = ReaderShortcuts.menu(canLongScreenshot, canAutoScroll),
             onShortcut = ::runShortcut,
             onEditShortcuts = { viewModel.openSettingsDialog(READER_INTERFACE_PAGE) },
+            onPageActions = ::openPageActions,
         )
+    }
+
+    /** The bars' back button: leaves the reader, also on TV where Back first hides the menu. */
+    private fun navigateUp() {
+        if (isTv) finish() else onBackPressedDispatcher.onBackPressed()
     }
 
     /** Runs a button under Settings of the Minimal style. */
@@ -851,7 +994,7 @@ class ReaderActivity : BaseActivity() {
                 hideMenu()
                 captureViewModel.styleVisible(null, viewer?.visibleSelection(), isLongStrip())
             }
-            ReaderShortcut.LONG_SCREENSHOT -> {
+            ReaderShortcut.LONG_SCREENSHOT -> if (!isTv) {
                 hideMenu()
                 captureViewModel.startLongCapture(null, viewer?.visibleSelection(), isLongStrip())
             }
@@ -919,7 +1062,7 @@ class ReaderActivity : BaseActivity() {
 
             mangaTitle = state.manga?.title?.let { displayTitle(it, TitleKind.MANGA) },
             chapterTitle = listOfNotNull(state.currentChapter?.chapter?.name, timeLeft).joinToString(" · "),
-            navigateUp = onBackPressedDispatcher::onBackPressed,
+            navigateUp = ::navigateUp,
             onClickTopAppBar = ::openMangaScreen,
             bookmarked = state.bookmarked,
             onToggleBookmarked = viewModel::toggleChapterBookmark,
@@ -979,10 +1122,7 @@ class ReaderActivity : BaseActivity() {
                 hideMenu()
                 captureViewModel.styleVisible(null, viewer?.visibleSelection(), isLongStrip())
             },
-            onPageAsIs = {
-                val page = state.currentChapter?.pages?.getOrNull(state.currentPage - 1)
-                if (page != null) viewModel.openPageDialog(page) else toast(MR.strings.screenshot_no_page)
-            },
+            onPageAsIs = ::openPageActions,
             autoScrolling = autoScrolling.takeIf { viewer is AutoScrollTarget || viewer is AutoPageTarget },
             onToggleAutoScroll = ::toggleAutoScroll,
             showSlider = showSlider,
@@ -1218,8 +1358,8 @@ class ReaderActivity : BaseActivity() {
      */
     private fun loadNextChapter() {
         lifecycleScope.launch {
-            viewModel.loadNextChapter()
-            moveToPageIndex(0)
+            val changed = viewModel.loadNextChapter()
+            if (changed || !isTv) moveToPageIndex(0)
         }
     }
 
@@ -1229,8 +1369,8 @@ class ReaderActivity : BaseActivity() {
      */
     private fun loadPreviousChapter() {
         lifecycleScope.launch {
-            viewModel.loadPreviousChapter()
-            moveToPageIndex(0)
+            val changed = viewModel.loadPreviousChapter()
+            if (changed || !isTv) moveToPageIndex(0)
         }
     }
 
@@ -1238,8 +1378,8 @@ class ReaderActivity : BaseActivity() {
      * Called from the viewer whenever a [page] is marked as active. It updates the values of the
      * bottom menu and delegates the change to the presenter.
      */
-    fun onPageSelected(page: ReaderPage) {
-        viewModel.onPageSelected(page)
+    fun onPageSelected(page: ReaderPage, spreadFirst: ReaderPage? = null) {
+        viewModel.onPageSelected(page, spreadFirst)
     }
 
     /**
@@ -1248,6 +1388,13 @@ class ReaderActivity : BaseActivity() {
      */
     fun onPageLongTap(page: ReaderPage) {
         viewModel.openPageDialog(page)
+    }
+
+    /** Opens the long tap actions of the page on screen, from the menus and the remote's held OK. */
+    private fun openPageActions() {
+        val state = viewModel.state.value
+        val page = state.currentChapter?.pages?.getOrNull(state.currentPage - 1)
+        if (page != null) viewModel.openPageDialog(page) else toast(MR.strings.screenshot_no_page)
     }
 
     /**
@@ -1338,6 +1485,8 @@ class ReaderActivity : BaseActivity() {
      * Forces the user preferred [orientation] on the activity.
      */
     private fun setOrientation(orientation: Int) {
+        // TV-LO: never rotate or letterbox a TV into portrait from a synced/restored phone preference.
+        if (isTv) return
         val newOrientation = ReaderOrientation.fromPreference(orientation)
         if (newOrientation.flag != requestedOrientation) {
             requestedOrientation = newOrientation.flag
@@ -1364,6 +1513,8 @@ class ReaderActivity : BaseActivity() {
         window.attributes = window.attributes.apply { screenBrightness = readerBrightness }
     }
 }
+
+private const val TV_KEEP_SCREEN_ON_IDLE_MS = 10 * 60_000L
 
 private fun viewerColorFilter(grayscale: Boolean, invertedColors: Boolean, enhance: Boolean): ColorFilter? {
     if (!grayscale && !invertedColors && !enhance) return null

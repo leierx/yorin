@@ -53,6 +53,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.GroupedSectionFooter
 import tachiyomi.presentation.core.theme.GroupedSectionHeader
 import tachiyomi.presentation.core.theme.groupedRow
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 
 /** The key of the installed row an [AvailableSource] stands for, to match it with [SourceUpdate]s. */
 private fun AvailableSource.rowKey(): String? = when (val origin = origin) {
@@ -260,10 +261,12 @@ class BigRepoScreen(private val repoUrl: String?, private val kind: SourceKind) 
         }
 
         uninstalling?.let { item -> UninstallDialog(item, manage) { uninstalling = null } }
+        InstallPermissionHost(vm)
 
         if (removing && repoItem != null) {
             AlertDialog(
                 onDismissRequest = { removing = false },
+                modifier = Modifier.tvFocusOnEnter(),
                 title = { Text(stringResource(MR.strings.repo_remove_title, name)) },
                 text = { Text(stringResource(MR.strings.repo_remove_message)) },
                 confirmButton = {

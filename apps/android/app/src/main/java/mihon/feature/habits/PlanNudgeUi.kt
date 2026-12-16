@@ -40,6 +40,7 @@ import mihon.icons.materialsymbols.rounded.ChevronRight
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 
 private val Card = Color(0xF5201E28)
 private val Track = Color(0xFF2C2A35)
@@ -62,6 +63,7 @@ fun PlanNudgeSheet(nudge: PlanNudge, onNext: (PlanSeries) -> Unit, onKeepReading
         ) {
             Column(
                 modifier = Modifier
+                    .tvFocusOnEnter()
                     .navigationBarsPadding()
                     .padding(12.dp)
                     .fillMaxWidth()

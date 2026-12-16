@@ -171,6 +171,9 @@ class PlayerPreferences(
     /** Keep playing (sound only) when leaving the app without picture in picture. */
     val backgroundPlay: Preference<Boolean> = preferenceStore.getBoolean("pref_player_background_play", false)
 
+    /** TV only: switch the display to a refresh rate the video's frame rate fits ([FrameRateMatch]). */
+    val matchFrameRate: Preference<Boolean> = preferenceStore.getBoolean("pref_player_match_frame_rate", false)
+
     fun subtitleStyle() = SubtitleStyle(
         sizePercent = subtitleSize.get(),
         weight = subtitleWeight.get(),

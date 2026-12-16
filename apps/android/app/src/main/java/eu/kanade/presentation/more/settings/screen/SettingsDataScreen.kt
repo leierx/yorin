@@ -1,8 +1,10 @@
 package eu.kanade.presentation.more.settings.screen
 
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -74,6 +76,8 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.TextButton
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.presentation.core.util.isTelevision
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 
 object SettingsDataScreen : SearchableSettings {
 
@@ -241,7 +245,11 @@ object SettingsDataScreen : SearchableSettings {
                                                 if (DeviceUtil.isMiui && DeviceUtil.isMiuiOptimizationDisabled()) {
                                                     context.toast(MR.strings.restore_miui_warning)
                                                 }
-                                                chooseBackup.launch(arrayOf("*/*"))
+                                                try {
+                                                    chooseBackup.launch(arrayOf("*/*"))
+                                                } catch (_: ActivityNotFoundException) {
+                                                    context.toast(noFilePicker(context), Toast.LENGTH_LONG)
+                                                }
                                             } else {
                                                 context.toast(MR.strings.restore_in_progress)
                                             }
@@ -396,7 +404,11 @@ object SettingsDataScreen : SearchableSettings {
                 options = exportOptions,
                 onConfirm = { options ->
                     exportOptions = options
-                    saveFileLauncher.launch("mihon_library.csv")
+                    try {
+                        saveFileLauncher.launch("mihon_library.csv")
+                    } catch (_: ActivityNotFoundException) {
+                        context.toast(noFilePicker(context), Toast.LENGTH_LONG)
+                    }
                 },
                 onDismissRequest = { showDialog = false },
             )
@@ -413,6 +425,10 @@ object SettingsDataScreen : SearchableSettings {
         )
     }
 
+    // A TV has no file picker, but a transfer from the phone carries the library.
+    private fun noFilePicker(context: Context) =
+        if (context.isTelevision()) MR.strings.tv_no_file_picker else MR.strings.file_picker_error
+
     @Composable
     private fun ColumnSelectionDialog(
         options: ExportOptions,
@@ -425,6 +441,7 @@ object SettingsDataScreen : SearchableSettings {
 
         AlertDialog(
             onDismissRequest = onDismissRequest,
+            modifier = Modifier.tvFocusOnEnter(),
             title = {
                 Text(text = stringResource(MR.strings.migration_dialog_what_to_include))
             },

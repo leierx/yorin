@@ -8,6 +8,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -45,6 +46,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -53,6 +55,11 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -65,6 +72,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.components.GlassTheme
+import eu.kanade.presentation.reader.pageLabel
 import eu.kanade.tachiyomi.ui.reader.setting.MinimalAction
 import eu.kanade.tachiyomi.ui.reader.setting.MinimalButtonsSide
 import eu.kanade.tachiyomi.ui.reader.setting.MinimalSliderPlacement
@@ -98,6 +106,9 @@ import mihon.icons.materialsymbols.roundedfilled.Pause
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.tvFocusOnEnter
+import tachiyomi.presentation.core.util.tvInitialFocus
 
 private val minimalFade = tween<Float>(150)
 private val minimalFill = Color(0x8C282830)
@@ -151,6 +162,7 @@ fun ReaderMinimalBars(
     menuItems: List<ReaderShortcut>,
     onShortcut: (ReaderShortcut) -> Unit,
     onEditShortcuts: () -> Unit,
+    onPageActions: () -> Unit,
 ) {
     GlassTheme {
         AnimatedVisibility(visible = visible, enter = fadeIn(minimalFade), exit = fadeOut(minimalFade)) {
@@ -182,6 +194,8 @@ fun ReaderMinimalBars(
                             icon = MaterialSymbols.Rounded.Settings,
                             description = stringResource(MR.strings.action_settings),
                             onClick = onClickSettings,
+                            // On TV the controls open on the page slider, or here without it
+                            modifier = tvInitialFocus(enabled = !showSlider || totalPages <= 0),
                         )
                         extraButtons.forEach { extra ->
                             MinimalButton(
@@ -237,7 +251,7 @@ fun ReaderMinimalBars(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        ShortcutsButton(assignments, menuItems, onShortcut, onEditShortcuts)
+                        ShortcutsButton(assignments, menuItems, onShortcut, onEditShortcuts, onPageActions)
                         if (sideSlider) {
                             PageSlider(
                                 currentPage,
@@ -299,13 +313,14 @@ private fun MinimalButton(
     icon: ImageVector,
     description: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     highlighted: Boolean = false,
     enabled: Boolean = true,
 ) {
     IconButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.size(minimalSize).minimalGlass().alpha(if (enabled) 1f else 0.35f),
+        modifier = modifier.size(minimalSize).minimalGlass().alpha(if (enabled) 1f else 0.35f),
     ) {
         Icon(
             icon,
@@ -372,6 +387,7 @@ private fun ShortcutsButton(
     menuItems: List<ReaderShortcut>,
     onShortcut: (ReaderShortcut) -> Unit,
     onEditShortcuts: () -> Unit,
+    onPageActions: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val threshold = LocalViewConfiguration.current.touchSlop * 4
@@ -420,7 +436,11 @@ private fun ShortcutsButton(
                     )
                 },
         )
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.tvFocusOnEnter(expanded),
+        ) {
             menuItems.forEach { shortcut ->
                 DropdownMenuItem(
                     text = { Text(shortcut.label()) },
@@ -447,6 +467,16 @@ private fun ShortcutsButton(
                     onEditShortcuts()
                 },
             )
+            // The page's actions, which only a long tap opens otherwise
+            if (LocalIsTv.current) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(MR.strings.reader_page_actions)) },
+                    onClick = {
+                        expanded = false
+                        onPageActions()
+                    },
+                )
+            }
         }
     }
 }
@@ -471,6 +501,7 @@ private fun PageSlider(
     Box(
         modifier = Modifier
             .size(width = minimalSize, height = height)
+            .tvPageKeys(currentPage, totalPages, rightToLeft = false, onPageIndexChange, onPageIndexChangeFinished)
             .minimalGlass()
             .onSizeChanged { size = it }
             .semantics { contentDescription = description }
@@ -537,6 +568,7 @@ private fun HorizontalPageSlider(
         modifier = modifier
             .fillMaxWidth()
             .height(minimalSize)
+            .tvPageKeys(currentPage, totalPages, rightToLeft, onPageIndexChange, onPageIndexChangeFinished)
             .minimalGlass()
             .onSizeChanged { size = it }
             .semantics { contentDescription = description }
@@ -591,11 +623,50 @@ private fun HorizontalPageSlider(
     }
 }
 
+/**
+ * On TV the page capsule takes focus when the controls open, and Left and Right step its page, the other way round
+ * when [rightToLeft]: it is otherwise dragged by touch.
+ */
+@Composable
+private fun Modifier.tvPageKeys(
+    currentPage: Int,
+    totalPages: Int,
+    rightToLeft: Boolean,
+    onPageIndexChange: (Int) -> Unit,
+    onPageIndexChangeFinished: () -> Unit,
+): Modifier {
+    if (!LocalIsTv.current) return this
+    var focused by remember { mutableStateOf(false) }
+    return this
+        .then(if (focused) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier)
+        .then(tvInitialFocus())
+        .onFocusChanged { focused = it.isFocused }
+        .onKeyEvent { event ->
+            val step = when (event.key) {
+                Key.DirectionRight -> if (rightToLeft) -1 else 1
+                Key.DirectionLeft -> if (rightToLeft) 1 else -1
+                else -> return@onKeyEvent false
+            }
+            if (event.type == KeyEventType.KeyDown) {
+                onPageIndexChange((currentPage - 1 + step).coerceIn(0, totalPages - 1))
+            } else {
+                onPageIndexChangeFinished()
+            }
+            true
+        }
+        .focusable()
+}
+
 /** The tiny "12 / 110" pill shown while the controls are hidden. */
 @Composable
-fun ReaderPagePill(currentPage: Int, totalPages: Int, modifier: Modifier = Modifier) {
+fun ReaderPagePill(
+    currentPage: Int,
+    totalPages: Int,
+    modifier: Modifier = Modifier,
+    spreadFirstPage: Int? = null,
+) {
     Text(
-        text = "$currentPage / $totalPages",
+        text = "${pageLabel(currentPage, spreadFirstPage)} / $totalPages",
         modifier = modifier
             .minimalGlass(CircleShape)
             .padding(horizontal = 10.dp, vertical = 3.dp),

@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import coil3.request.allowRgb565
 import eu.kanade.tachiyomi.ui.player.LoadingStatus
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -121,16 +122,27 @@ fun PlayerLoadingScreen(
         contentAlignment = Alignment.Center,
     ) {
         if (backdropUrl != null) {
-            // Decoded tiny and stretched, which reads as a blur on every Android version without blurring live.
-            val request = remember(backdropUrl) {
-                ImageRequest.Builder(context).data(backdropUrl).size(64, 36)
-                    .memoryCacheKey("player-loading-backdrop:$backdropUrl").build()
+            // Decoded tiny and stretched, which reads as a blur on every Android version without blurring live. A TV's
+            // screen shows that as a stretched, blocky picture: there the image as it is, and only a wide one.
+            val request = remember(backdropUrl, tv) {
+                ImageRequest.Builder(context).data(backdropUrl)
+                    .apply {
+                        if (tv) {
+                            // The screen's size, as the TV pages' backdrops; full colour, or the dimmed picture bands.
+                            size(1920, 1080).allowRgb565(false)
+                        } else {
+                            size(64, 36).memoryCacheKey("player-loading-backdrop:$backdropUrl")
+                        }
+                    }
+                    .build()
             }
+            var wide by remember(backdropUrl) { mutableStateOf(!tv) }
             AsyncImage(
                 model = request,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                alpha = 0.5f,
+                alpha = if (wide) 0.5f else 0f,
+                onSuccess = { if (tv) wide = it.result.image.width > it.result.image.height },
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {

@@ -2,17 +2,12 @@ package mihon.feature.tv
 
 import android.content.Context
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,7 +16,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -37,6 +31,7 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.metroViewModel
+import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -68,8 +63,6 @@ import mihon.feature.media.ui.library.MediaLibraryViewModel
 import mihon.feature.media.ui.library.episodeLabel
 import mihon.feature.media.ui.library.remainingText
 import mihon.feature.media.ui.library.rememberContinueHidden
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.Explore
 import shiori.domain.media.model.Media
 import shiori.domain.media.model.MediaKind
 import shiori.domain.media.model.MediaSources
@@ -79,6 +72,7 @@ import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.presentation.core.util.rememberTvFocusMemory
 
 /** Turns the app's titles into [TvItem]s whose actions open or play them. */
 class TvItems(
@@ -87,7 +81,7 @@ class TvItems(
     private val scope: CoroutineScope,
     private val catalog: CatalogActions,
 ) {
-    private fun details(media: Media) =
+    fun details(media: Media) =
         navigator.push(MediaDetailScreen(media.sourceId, media.url, media.title, media.thumbnailUrl))
 
     /** Plays where the user left off; the page instead when that fails (source gone, nothing stored yet). */
@@ -98,7 +92,10 @@ class TvItems(
         }
     }
 
-    /** A library title: opens its page; the hero also offers Play. */
+    /** The library card whose menu (Open page, Categories, Remove) is open. */
+    var libraryMenuFor by mutableStateOf<MediaLibraryEntry?>(null)
+
+    /** A library title: opens its page, a long press its menu; the hero also offers Play. */
     fun library(entry: MediaLibraryEntry, eyebrow: String? = null) = TvItem(
         key = "media:${entry.media.id}",
         title = entry.media.title,
@@ -110,6 +107,7 @@ class TvItems(
         accent = accent(entry.media.kind),
         eyebrow = eyebrow,
         onPlay = { resume(entry) }.takeIf { entry.total > 0 },
+        onLongClick = { libraryMenuFor = entry },
         onClick = { details(entry.media) },
     )
 
@@ -203,11 +201,13 @@ class TvItems(
         onClick = { navigator.push(MediaDetailScreen(sourceId, item.url, item.title, item.cover)) },
     )
 
-    fun manga(manga: Manga) = TvItem(
-        key = "manga:${manga.id}",
+    fun manga(manga: Manga, fromSource: Boolean = false) = TvItem(
+        key = "manga:${manga.source}:${manga.url}",
         title = manga.title,
         image = manga.asMangaCover(),
-        onClick = { navigator.push(MangaScreen(manga.id)) },
+        accent = TvAccents.Manga,
+        badge = context.stringResource(MR.strings.in_library).takeIf { fromSource && manga.favorite },
+        onClick = { navigator.push(MangaScreen(manga.id, fromSource = fromSource)) },
     )
 
     private fun accent(kind: MediaKind) = when (kind) {
@@ -248,17 +248,83 @@ fun rememberTvItems(): TvItems {
             }
         }
     }
+    items.libraryMenuFor?.let { entry ->
+        TvLibraryEntryPanel(entry, onOpen = { items.details(entry.media) }, close = { items.libraryMenuFor = null })
+    }
     return items
+}
+
+@Composable
+private fun TvLibraryEntryPanel(entry: MediaLibraryEntry, onOpen: () -> Unit, close: () -> Unit) {
+    val viewModel = metroViewModel<MediaLibraryViewModel>()
+    val categories = viewModel.state.collectAsStateWithLifecycle().value.categories
+    val ids = listOf(entry.media.id)
+    var editing by remember { mutableStateOf(false) }
+    if (editing) {
+        var checked by remember { mutableStateOf(entry.categoryIds.toSet()) }
+        TvTogglePanel(
+            title = stringResource(MR.strings.action_move_category),
+            toggles = categories.map { category ->
+                TvToggle(
+                    key = category.id.toString(),
+                    label = category.name,
+                    state = if (category.id in checked) TvToggleState.On else TvToggleState.Off,
+                    onClick = {
+                        checked = if (category.id in checked) checked - category.id else checked + category.id
+                    },
+                )
+            },
+            onDismissRequest = close,
+            actions = listOf(
+                stringResource(MR.strings.action_ok) to {
+                    close()
+                    viewModel.setCategories(ids, checked, categories.map { it.id }.toSet() - checked)
+                },
+            ),
+        )
+        return
+    }
+    TvChoicePanel(
+        title = entry.media.title,
+        choices = listOfNotNull(
+            "open" to stringResource(MR.strings.media_continue_open_page),
+            ("categories" to stringResource(MR.strings.action_move_category)).takeIf { categories.isNotEmpty() },
+            "remove" to stringResource(MR.strings.media_remove_from_library),
+        ),
+        current = null,
+        onDismissRequest = close,
+    ) { choice ->
+        when (choice) {
+            "open" -> {
+                close()
+                onOpen()
+            }
+            "categories" -> editing = true
+            "remove" -> {
+                close()
+                viewModel.removeFromLibrary(ids)
+            }
+        }
+    }
 }
 
 /** AniList descriptions come with HTML. */
 fun plainText(html: String): String =
     HtmlCompat.fromHtml(html, HtmlCompat.FROM_HTML_MODE_LEGACY).toString().replace(Regex("\\s+"), " ").trim()
 
-private fun <T> Loadable<List<T>>?.row(key: String, title: String, map: (T) -> TvItem): TvRowData? = when (this) {
+@Composable
+internal fun <T> Loadable<List<T>>?.row(
+    key: String,
+    title: String,
+    retry: (() -> Unit)?,
+    map: (T) -> TvItem,
+): TvRowData = when (this) {
     null, Loadable.Loading -> TvRowData(key, title, emptyList(), loading = true)
     is Loadable.Ready -> TvRowData(key, title, value.map(map))
-    is Loadable.Failed -> null
+    is Loadable.Failed -> {
+        val message = with(LocalContext.current) { error.formattedMessage }
+        TvRowData(key, title, emptyList(), error = TvRowError(message, retry))
+    }
 }
 
 private fun <T> interleave(a: List<T>, b: List<T>): List<T> = buildList {
@@ -318,8 +384,11 @@ fun TvHomePage() {
     val hidden by context.appGraph.mediaPreferences.hiddenModes.collectAsState()
     val animeOn = MediaMode.ANIME.name !in hidden
     val moviesOn = MediaMode.MOVIES_TV.name !in hidden
-    val movies = if (moviesOn) metroViewModel<TvDiscoverViewModel>().state.collectAsStateWithLifecycle().value else null
-    val anime = if (animeOn) metroViewModel<DiscoverViewModel>().state.collectAsStateWithLifecycle().value else null
+    val reading = if (MediaMode.MANGA.name !in hidden) rememberTvContinueReading() else emptyList()
+    val moviesModel = if (moviesOn) metroViewModel<TvDiscoverViewModel>() else null
+    val movies = moviesModel?.state?.collectAsStateWithLifecycle()?.value
+    val animeModel = if (animeOn) metroViewModel<DiscoverViewModel>() else null
+    val anime = animeModel?.state?.collectAsStateWithLifecycle()?.value
     val recs = if (moviesOn) recommendations() else emptyList()
     val anilist = anilistTitles()
     val fromFriends = rememberTvFriendsRow()
@@ -341,6 +410,7 @@ fun TvHomePage() {
     val rows = listOfNotNull(
         continueOn,
         TvRowData("continue", continueLabel, continuing.map(items::continuing), wide = true),
+        TvRowData("reading", stringResource(MR.strings.library_section_continue), reading),
         fromFriends,
         if (animeOn) {
             TvRowData(
@@ -365,17 +435,40 @@ fun TvHomePage() {
             null
         },
         anime?.rows?.get(DiscoverRow.TRENDING).takeIf { animeOn }
-            ?.row("trending", anilist.getValue(DiscoverRow.TRENDING)) { items.catalog(it) },
-        movies?.items?.get(TvRow.POPULAR_MOVIES.id)
-            ?.row(TvRow.POPULAR_MOVIES.id, stringResource(MR.strings.tv_row_popular_movies)) { items.stremio(it) },
-        movies?.items?.get(TvRow.POPULAR_SERIES.id)
-            ?.row(TvRow.POPULAR_SERIES.id, stringResource(MR.strings.tv_row_popular_series)) { items.stremio(it) },
+            ?.row("trending", anilist.getValue(DiscoverRow.TRENDING), { animeModel?.loadRow(DiscoverRow.TRENDING) }) {
+                items.catalog(it)
+            },
+        movies?.items?.get(TvRow.POPULAR_MOVIES.id)?.row(
+            TvRow.POPULAR_MOVIES.id,
+            stringResource(MR.strings.tv_row_popular_movies),
+            { moviesModel.retry(TvRow.POPULAR_MOVIES.id) },
+        ) { items.stremio(it) },
+        movies?.items?.get(TvRow.POPULAR_SERIES.id)?.row(
+            TvRow.POPULAR_SERIES.id,
+            stringResource(MR.strings.tv_row_popular_series),
+            { moviesModel.retry(TvRow.POPULAR_SERIES.id) },
+        ) { items.stremio(it) },
         TvRowData("recommended", stringResource(MR.strings.tv_recommended_for_you), recs.map(items::recommendation)),
-        anime?.rows?.get(DiscoverRow.SEASON)?.row("season", anilist.getValue(DiscoverRow.SEASON)) { items.catalog(it) },
-        movies?.items?.get(TvRow.TOP_MOVIES.id)
-            ?.row(TvRow.TOP_MOVIES.id, stringResource(MR.strings.tv_row_top_movies)) { items.stremio(it) },
+        anime?.rows?.get(DiscoverRow.SEASON)
+            ?.row("season", anilist.getValue(DiscoverRow.SEASON), { animeModel.loadRow(DiscoverRow.SEASON) }) {
+                items.catalog(it)
+            },
+        movies?.items?.get(TvRow.TOP_MOVIES.id)?.row(
+            TvRow.TOP_MOVIES.id,
+            stringResource(MR.strings.tv_row_top_movies),
+            { moviesModel.retry(TvRow.TOP_MOVIES.id) },
+        ) { items.stremio(it) },
     )
-    TvBrowse(hero = hero, rows = rows)
+    TvBrowse(
+        hero = hero,
+        rows = rows,
+        // The add-ons' rows are listed once the add-ons are read: until then, an empty page is still loading.
+        empty = if (movies?.loaded == false) {
+            null
+        } else {
+            { TvEmpty(stringResource(MR.strings.tvui_nothing_yet)) }
+        },
+    )
     missingSource?.let { TvMissingSourcePanel(it) { missingSource = null } }
 }
 
@@ -396,7 +489,8 @@ private fun libraryRows(library: MediaLibraryViewModel.State, mode: MediaMode, i
 fun TvAnimePage() {
     val items = rememberTvItems()
     val library = libraryState()
-    val anime by metroViewModel<DiscoverViewModel>().state.collectAsStateWithLifecycle()
+    val viewModel = metroViewModel<DiscoverViewModel>()
+    val anime by viewModel.state.collectAsStateWithLifecycle()
     val titles = anilistTitles()
     val trending = stringResource(MR.strings.discover_row_trending)
     val rows = listOf(
@@ -407,12 +501,13 @@ fun TvAnimePage() {
             wide = true,
         ),
     ) + libraryRows(library, MediaMode.ANIME, items) +
-        listOf(DiscoverRow.TRENDING, DiscoverRow.SEASON, DiscoverRow.POPULAR, DiscoverRow.TOP_RATED).mapNotNull { row ->
-            anime.rows[row].row(row.id, titles.getValue(row)) { items.catalog(it) }
+        listOf(DiscoverRow.TRENDING, DiscoverRow.SEASON, DiscoverRow.POPULAR, DiscoverRow.TOP_RATED).map { row ->
+            anime.rows[row].row(row.id, titles.getValue(row), { viewModel.loadRow(row) }) { items.catalog(it) }
         }
     TvBrowse(
         hero = anime.featured.readyOrEmpty().take(6).map { items.catalog(it, trending) },
         rows = rows,
+        empty = { TvEmpty(stringResource(MR.strings.tvui_nothing_yet)) },
     )
 }
 
@@ -444,73 +539,128 @@ fun TvMoviesPage() {
             recommendations().map(items::recommendation),
         ) +
         movies.order.filter { it !in fixed }.mapNotNull { id ->
-            movies.items[id]?.row(id, titles[id].orEmpty()) { items.stremio(it) }
+            movies.items[id]?.row(id, titles[id].orEmpty(), { viewModel.retry(id) }) { items.stremio(it) }
         }
     TvBrowse(
         hero = movies.featured.readyOrEmpty().map { items.stremio(it, featured) },
         rows = rows,
+        empty = if (movies.loaded) {
+            { TvEmpty(stringResource(MR.strings.tvui_nothing_yet)) }
+        } else {
+            null
+        },
     )
 }
 
-/** The manga library as a poster grid; titles open the phone manga page and reader. */
+/**
+ * The manga library as on the phone's Library tab, made for the remote. A long press or MENU on a title offers the
+ * phone's selection actions.
+ */
 @Composable
 fun TvMangaPage() {
-    val context = LocalContext.current
     val navigator = LocalNavigator.currentOrThrow
-    val browse: @Composable (Modifier) -> Unit = { modifier ->
-        TvButton(
-            stringResource(MR.strings.tvui_browse_sources),
-            MaterialSymbols.Rounded.Explore,
-            onClick = { navigator.push(TvMangaBrowseScreen()) },
-            modifier = modifier,
-        )
+    val library = rememberTvMangaLibrary()
+    val reading = rememberTvContinueReading()
+    val updates = rememberTvMangaUpdates()
+    val shelves = listOf(
+        TvRowData("reading", stringResource(MR.strings.library_section_continue), reading),
+        TvRowData("updates", stringResource(MR.strings.label_recent_updates), updates),
+    ).filter { it.items.isNotEmpty() }
+    val shownTitles = library.titles
+    val titles = remember(shownTitles) { shownTitles.map(library::card) }
+    val categories = library.categories()
+    // Back from a title, the reader or a pushed page, focus returns to what opened it ("row/card", "button:…").
+    val memory = rememberTvFocusMemory()
+    val target = memory.last ?: when {
+        reading.isNotEmpty() -> "reading/${reading.first().key}"
+        titles.isNotEmpty() -> "card:${titles.first().key}"
+        else -> "button:browse"
     }
-    val items = rememberTvItems()
-    var manga by remember { mutableStateOf<List<Manga>?>(null) }
-    LaunchedEffect(Unit) {
-        manga = context.appGraph.getFavorites.await().sortedBy { it.title.lowercase() }
+    val page = remember { FocusRequester() }
+    LaunchedEffect(library.loading) {
+        if (library.loading) return@LaunchedEffect
+        if (!memory.restore()) runCatching { page.requestFocus() }
     }
-    val list = manga
-    val requester = remember { FocusRequester() }
-    LaunchedEffect(list?.isNotEmpty()) {
-        if (list == null) return@LaunchedEffect
-        withFrameNanos {}
-        runCatching { requester.requestFocus() }
-    }
-    Box(Modifier.fillMaxSize()) {
-        when {
-            list == null -> Unit
-            list.isEmpty() -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                TvEmpty(stringResource(MR.strings.tvui_nothing_yet))
-                browse(Modifier.padding(top = 24.dp).focusRequester(requester))
-            }
-            else -> LazyVerticalGrid(
-                columns = GridCells.FixedSize(TvDimens.PosterWidth),
-                modifier = Modifier.fillMaxSize().focusRequester(requester).focusGroup(),
-                contentPadding = PaddingValues(
-                    start = LocalTvContentStart.current,
-                    end = TvDimens.SafeHorizontal,
-                    top = TvDimens.SafeVertical,
-                    bottom = TvDimens.SafeVertical,
-                ),
-                horizontalArrangement = Arrangement.spacedBy(TvDimens.CardGap),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
-                    Row(
-                        Modifier.padding(bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(24.dp),
-                    ) {
+    val remembered = { key: String -> memory.modifier(key, target) }
+    var focused by remember { mutableStateOf<TvItem?>(null) }
+    val start = LocalTvContentStart.current
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val columns = tvPosterColumns(maxWidth, start)
+        TvBackdrop(focused)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().focusRequester(page).focusGroup(),
+            contentPadding = PaddingValues(top = TvDimens.SafeVertical, bottom = TvDimens.SafeVertical),
+        ) {
+            item(key = "title") {
+                Row(Modifier.padding(start = start), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(MR.strings.tvui_your_manga), style = MaterialTheme.typography.headlineSmall)
+                    library.updateStatus?.let {
                         Text(
-                            stringResource(MR.strings.tvui_your_manga),
-                            style = MaterialTheme.typography.headlineSmall,
+                            it,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 24.dp),
                         )
-                        browse(Modifier)
                     }
                 }
-                items(list, key = { it.id }) { item ->
-                    TvCard(items.manga(item), width = TvDimens.PosterWidth, wide = false, onFocus = {})
+            }
+            item(key = "buttons") {
+                TvMangaButtons(
+                    library,
+                    onBrowse = { navigator.push(TvMangaBrowseScreen()) },
+                    itemModifier = { remembered("button:$it") },
+                )
+            }
+            if (categories.size > 1) {
+                item(key = "categories") {
+                    TvChips(
+                        options = categories,
+                        selected = library.state.activeCategory?.id,
+                        onSelect = { it?.let(library::selectCategory) },
+                    )
+                }
+            }
+            shelves.forEach { row ->
+                item(key = row.key) {
+                    TvRow(
+                        row,
+                        onFocus = {
+                            focused = it
+                            memory.last = "${row.key}/${it.key}"
+                        },
+                        restore = target.takeIf { it.startsWith("${row.key}/") }?.removePrefix("${row.key}/"),
+                        restoreFocus = memory.requester,
+                    )
+                }
+            }
+            if (titles.isEmpty() && !library.loading) {
+                item(key = "empty") {
+                    TvEmpty(
+                        stringResource(
+                            if (library.state.hasActiveFilters) {
+                                MR.strings.information_no_entries_found
+                            } else {
+                                MR.strings.tvui_nothing_yet
+                            },
+                        ),
+                        modifier = Modifier.padding(start = start, end = TvDimens.SafeHorizontal),
+                    )
+                }
+            }
+            val rows = titles.chunked(columns)
+            rows.forEachIndexed { index, row ->
+                item(key = "row:${library.state.activeCategory?.id}:$index") {
+                    TvPosterRow(first = index == 0) {
+                        row.forEach { item ->
+                            TvCard(
+                                item,
+                                width = TvDimens.PosterWidth,
+                                wide = false,
+                                onFocus = { focused = item },
+                                modifier = remembered("card:${item.key}"),
+                            )
+                        }
+                    }
                 }
             }
         }

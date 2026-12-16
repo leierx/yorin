@@ -52,6 +52,13 @@ interface Viewer {
      * the viewer can't tell, which starts the screenshot from the current page.
      */
     fun visibleSelection(): StripSelection? = null
+
+    /**
+     * The [ReaderPage], two-page spread or chapter transition on screen, for the remote's OK to retry it when it
+     * failed. Null when the viewer can't tell.
+     */
+    val currentItem: Any?
+        get() = null
 }
 
 /**

@@ -27,6 +27,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 
 @Composable
 fun ExtensionStoreCreateDialog(
@@ -49,6 +51,7 @@ fun ExtensionStoreCreateDialog(
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
+        modifier = Modifier.tvFocusOnEnter(),
         title = {
             Text(text = stringResource(MR.strings.extensionStoresScreen_addStore_title))
         },
@@ -123,7 +126,7 @@ private fun ExtensionStoreUrlField(
             Text(text = errorMessage ?: stringResource(msgRes))
         },
         isError = errorMessage != null || storeAlreadyExists,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, showKeyboardOnFocus = !LocalIsTv.current),
         lineLimits = TextFieldLineLimits.SingleLine,
     )
 }
@@ -137,6 +140,7 @@ fun ExtensionStoreDeleteDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismissRequest,
+        modifier = Modifier.tvFocusOnEnter(),
         title = {
             Text(text = stringResource(MR.strings.extensionStoresScreen_deleteStore_title))
         },
@@ -171,6 +175,7 @@ fun ExtensionStoreConfirmDialog(
     val state = rememberTextFieldState(initialText = storeIndexUrl)
     AlertDialog(
         onDismissRequest = onDismissRequest,
+        modifier = Modifier.tvFocusOnEnter(),
         title = {
             Text(text = stringResource(MR.strings.extensionStoresScreen_addStore_title))
         },

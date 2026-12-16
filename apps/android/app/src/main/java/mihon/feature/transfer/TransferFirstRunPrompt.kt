@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -17,6 +18,7 @@ import kotlinx.coroutines.withContext
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 
 /** On a TV with an empty library, offers once to set it up from a phone. */
 @Composable
@@ -42,6 +44,7 @@ fun TransferFirstRunPrompt() {
     }
     AlertDialog(
         onDismissRequest = ::close,
+        modifier = Modifier.tvFocusOnEnter(),
         title = { Text(stringResource(MR.strings.transfer_first_run_title)) },
         text = { Text(stringResource(MR.strings.transfer_first_run_text)) },
         confirmButton = {

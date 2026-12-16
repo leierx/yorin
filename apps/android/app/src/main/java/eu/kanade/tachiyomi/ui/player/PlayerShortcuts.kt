@@ -5,6 +5,9 @@ import android.view.KeyEvent
 /** Hardware keyboard actions (tablets, Chromebooks, DeX), the same set as the iPad player. */
 enum class PlayerShortcut {
     PLAY_PAUSE,
+    PLAY,
+    PAUSE,
+    STOP,
     SEEK_BACK,
     SEEK_FORWARD,
     VOLUME_UP,
@@ -23,8 +26,14 @@ object PlayerShortcuts {
     /** The action for a key, or null to let the system handle it (volume keys, back, …). */
     fun action(keyCode: Int, shift: Boolean): PlayerShortcut? = when (keyCode) {
         KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_K, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> PlayerShortcut.PLAY_PAUSE
-        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_J -> PlayerShortcut.SEEK_BACK
-        KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_L -> PlayerShortcut.SEEK_FORWARD
+        KeyEvent.KEYCODE_MEDIA_PLAY -> PlayerShortcut.PLAY
+        KeyEvent.KEYCODE_MEDIA_PAUSE -> PlayerShortcut.PAUSE
+        KeyEvent.KEYCODE_MEDIA_STOP -> PlayerShortcut.STOP
+        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_J, KeyEvent.KEYCODE_MEDIA_REWIND -> PlayerShortcut.SEEK_BACK
+        KeyEvent.KEYCODE_DPAD_RIGHT,
+        KeyEvent.KEYCODE_L,
+        KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+        -> PlayerShortcut.SEEK_FORWARD
         KeyEvent.KEYCODE_DPAD_UP -> PlayerShortcut.VOLUME_UP
         KeyEvent.KEYCODE_DPAD_DOWN -> PlayerShortcut.VOLUME_DOWN
         KeyEvent.KEYCODE_N -> if (shift) PlayerShortcut.NEXT else null

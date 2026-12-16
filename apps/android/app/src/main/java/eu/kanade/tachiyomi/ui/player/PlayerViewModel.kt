@@ -277,9 +277,7 @@ class PlayerViewModel(
     }
 
     fun togglePlay() {
-        val state = _state.value
-        val waiting = state.phase == PlayerPhase.RESOLVING || state.phase == PlayerPhase.LOADING
-        if (state.isPlaying || (state.playRequested && waiting)) pause() else play()
+        if (_state.value.toggleWillPause) pause() else play()
     }
 
     fun play() {
@@ -518,6 +516,8 @@ class PlayerViewModel(
 
     fun cancelSleepTimer() = setSleep(null)
 
+    fun confirmExit() = toast(PlayerToast.ConfirmExit)
+
     private fun setSleep(timer: SleepTimer?) {
         sleepTimer = timer
         _state.update { it.copy(sleepTimer = timer, sleepRemainingMs = timer?.remainingMs(clock())) }
@@ -707,7 +707,11 @@ class PlayerViewModel(
     }
 
     /** The activity left the screen (not into PiP). */
-    fun onStop() {
+    fun onStop(isTv: Boolean = false) {
+        if (isTv) {
+            if (upNextJob?.isActive == true) cancelUpNext()
+            pause()
+        }
         saveProgress(force = true)
     }
 
@@ -752,9 +756,16 @@ class PlayerViewModel(
         readyThisLoad = false
         engine.stop()
         _position.value = PlayerPosition()
+        val ordered = orderedEpisodes()
+        val index = ordered.indexOfFirst { it.id == target.id }
+        val hasPrevious = !_state.value.single && index > 0
+        val hasNext = !_state.value.single && index in 0 until ordered.lastIndex
+        engine.setEpisodeNavigation(if (hasNext) ::next else null, if (hasPrevious) ::previous else null)
         _state.update {
             it.copy(
                 episode = target,
+                hasPreviousEpisode = hasPrevious,
+                hasNextEpisode = hasNext,
                 phase = PlayerPhase.RESOLVING,
                 deadEnd = null,
                 upNext = null,
@@ -979,9 +990,7 @@ class PlayerViewModel(
             listOfNotNull("E$number", episode.title).joinToString(" · "),
             episode.still ?: _state.value.artworkUrl,
         )
-        engine.load(stream, startMs)
-        // Paused while it was opening (or before a failover): the new stream stays paused with Play showing.
-        if (!_state.value.playRequested) engine.pause()
+        engine.load(stream, startMs, _state.value.playRequested)
         setupSubtitles(stream)
         updateSkipSegments(stream, engine.position().durationMs)
         // A torrent has its own patience (watchTorrent): it may be slow to start and still deliver.
@@ -1242,7 +1251,9 @@ class PlayerViewModel(
         watchdogJob?.cancel()
         watchdogJob = viewModelScope.launch {
             delay(TORRENT_RELOAD_MS)
-            if (generation == loadGeneration && !readyThisLoad) engine.load(stream, loadStartMs)
+            if (generation == loadGeneration && !readyThisLoad) {
+                engine.load(stream, loadStartMs, _state.value.playRequested)
+            }
         }
     }
 
@@ -1302,6 +1313,7 @@ class PlayerViewModel(
                     reportPlayback(PlaybackEvent.PAUSE)
                 }
             }
+            is EngineEvent.SessionPlayRequest -> if (event.play) play() else pause()
             EngineEvent.Ended -> onEnded()
             is EngineEvent.Error -> {
                 logcat(LogPriority.WARN) { "Player: engine error ${event.message}" }
@@ -1386,7 +1398,7 @@ class PlayerViewModel(
             return
         }
         val next = nextEpisode(skipFiller = settings.skipFiller)
-        if (next == null || !settings.autoplay || upNextDismissed) {
+        if (next == null || !settings.autoplay || !_state.value.playRequested || upNextDismissed) {
             _state.update { it.copy(upNext = null) }
             return
         }

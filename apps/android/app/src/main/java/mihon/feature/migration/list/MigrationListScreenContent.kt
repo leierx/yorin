@@ -69,6 +69,7 @@ import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.components.material.topSmallPaddingValues
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.plus
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 
 @Composable
 fun MigrationListScreenContent(
@@ -347,6 +348,7 @@ private fun MigrationListItemAction(
                 DropdownMenu(
                     expanded = menuExpanded,
                     onDismissRequest = closeMenu,
+                    modifier = Modifier.tvFocusOnEnter(menuExpanded),
                     offset = DpOffset(8.dp, (-56).dp),
                 ) {
                     DropdownMenuItem(

@@ -34,6 +34,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -48,6 +49,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
+import tachiyomi.presentation.core.util.LocalIsTv
 import kotlin.math.roundToInt
 
 @Composable
@@ -62,6 +64,7 @@ fun AdaptiveSheet(
 ) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
+    val isTv = LocalIsTv.current
     if (isTabletUi) {
         var targetAlpha by remember { mutableFloatStateOf(0f) }
         val alpha by animateFloatAsState(
@@ -77,6 +80,9 @@ fun AdaptiveSheet(
         }
         Box(
             modifier = Modifier
+                // Taps only on TV: a focusable scrim or sheet would take the remote's Back, which moves focus out to
+                // the nearest focusable parent before it reaches the dialog.
+                .focusProperties { canFocus = !isTv }
                 .clickable(
                     interactionSource = null,
                     indication = null,
@@ -90,6 +96,7 @@ fun AdaptiveSheet(
             Surface(
                 modifier = Modifier
                     .requiredWidthIn(max = tabletMaxWidth)
+                    .focusProperties { canFocus = !isTv }
                     .clickable(
                         interactionSource = null,
                         indication = null,
@@ -129,6 +136,7 @@ fun AdaptiveSheet(
         }
         Box(
             modifier = Modifier
+                .focusProperties { canFocus = !isTv }
                 .clickable(
                     interactionSource = null,
                     indication = null,
@@ -147,6 +155,7 @@ fun AdaptiveSheet(
             Surface(
                 modifier = Modifier
                     .widthIn(max = 460.dp)
+                    .focusProperties { canFocus = !isTv }
                     .clickable(
                         interactionSource = null,
                         indication = null,

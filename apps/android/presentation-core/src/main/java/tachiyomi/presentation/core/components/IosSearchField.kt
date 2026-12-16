@@ -35,6 +35,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.card
 import tachiyomi.presentation.core.theme.separator
+import tachiyomi.presentation.core.util.LocalIsTv
 
 /** The iOS search field: a grey rounded pill with a magnifier, placeholder and clear button. */
 @Composable
@@ -49,6 +50,7 @@ fun IosSearchField(
 ) {
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
+    val isTv = LocalIsTv.current
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         modifier = modifier
@@ -93,11 +95,15 @@ fun IosSearchField(
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardOptions = KeyboardOptions(
+                        imeAction = ImeAction.Search,
+                        showKeyboardOnFocus = !isTv,
+                    ),
                     keyboardActions = KeyboardActions(
                         onSearch = {
                             if (query.isNotBlank()) onSearch(query)
-                            focusManager.clearFocus()
+                            // On a TV nothing would be focused after it, and the remote would do nothing
+                            if (!isTv) focusManager.clearFocus()
                             keyboard?.hide()
                         },
                     ),

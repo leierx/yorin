@@ -90,9 +90,9 @@ data object BrowseTab : Tab {
         }
     }
 
-    /** Also the TV's manga Browse: the manga sources, then what the repositories offer. */
+    /** The manga sources, then what the repositories offer. */
     @Composable
-    internal fun TraditionalMangaContent() {
+    private fun TraditionalMangaContent() {
         var picking by rememberSaveable { mutableStateOf(false) }
         var customizing by rememberSaveable { mutableStateOf(false) }
         val navigator = LocalNavigator.currentOrThrow

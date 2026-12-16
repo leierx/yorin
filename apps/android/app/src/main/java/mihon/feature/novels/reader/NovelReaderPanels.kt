@@ -64,6 +64,8 @@ import tachiyomi.presentation.core.components.SegmentedPicker
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.IosColors
+import tachiyomi.presentation.core.util.tvFocusOnEnter
+import tachiyomi.presentation.core.util.tvInitialFocus
 import java.util.Date
 
 /** The highlight palette of the shared reader (`HIGHLIGHT_COLOURS`). */
@@ -172,43 +174,46 @@ private fun AnnotationsTab(model: NovelReaderModel, highlights: Boolean, onOpen:
     LazyColumn(Modifier.heightIn(max = 520.dp)) {
         itemsIndexed(items, key = { _, a -> a.id }) { _, a ->
             val chapter = model.chapters.firstOrNull { it.url == a.chapterUrl }?.name.orEmpty()
-            Row(
-                modifier = Modifier.fillMaxWidth().clickable {
-                    onOpen(a)
-                }.padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                if (highlights) {
-                    Box(
-                        Modifier.padding(top = 4.dp, end = 12.dp).size(14.dp)
-                            .background(HIGHLIGHT_COLOURS[a.color.toInt().coerceIn(0, 3)], CircleShape),
-                    )
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = a.text.ifBlank { chapter },
-                        fontFamily = FontFamily.Serif,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (a.note.isNotBlank()) {
+            // Delete beside the row, not inside it: the D-pad cannot move into a focused row's own buttons.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Row(
+                    modifier = Modifier.weight(1f).clickable {
+                        onOpen(a)
+                    }.padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    if (highlights) {
+                        Box(
+                            Modifier.padding(top = 4.dp, end = 12.dp).size(14.dp)
+                                .background(HIGHLIGHT_COLOURS[a.color.toInt().coerceIn(0, 3)], CircleShape),
+                        )
+                    }
+                    Column(Modifier.weight(1f)) {
                         Text(
-                            a.note,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = novelAccentText(),
+                            text = a.text.ifBlank { chapter },
+                            fontFamily = FontFamily.Serif,
+                            style = MaterialTheme.typography.bodyMedium,
                             maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        if (a.note.isNotBlank()) {
+                            Text(
+                                a.note,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = novelAccentText(),
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text(
+                            text = listOf(chapter, DateFormat.getMediumDateFormat(context).format(Date(a.updatedAt)))
+                                .filter { it.isNotBlank() }.joinToString(" · "),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
-                    Text(
-                        text = listOf(chapter, DateFormat.getMediumDateFormat(context).format(Date(a.updatedAt)))
-                            .filter { it.isNotBlank() }.joinToString(" · "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
-                IconButton(onClick = { model.deleteAnnotation(a) }) {
+                IconButton(onClick = { model.deleteAnnotation(a) }, modifier = Modifier.padding(top = 8.dp)) {
                     Icon(MaterialSymbols.Rounded.Delete, stringResource(MR.strings.novels_rd_delete))
                 }
             }
@@ -230,7 +235,7 @@ internal fun NovelSearchPanel(model: NovelReaderModel, background: Color, text: 
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = text),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(IosColors.Novels),
-                modifier = Modifier.weight(1f).padding(vertical = 12.dp),
+                modifier = Modifier.weight(1f).then(tvInitialFocus()).padding(vertical = 12.dp),
                 decorationBox = { inner ->
                     Box {
                         if (model.searchQuery.isEmpty()) {
@@ -353,6 +358,7 @@ internal fun NovelEndCard(
     ) {
         Column(
             Modifier
+                .tvFocusOnEnter()
                 .padding(24.dp)
                 .clip(RoundedCornerShape(20.dp))
                 .background(background)
@@ -377,11 +383,13 @@ internal fun NovelEndCard(
                                     model.rate(score)
                                     rating = false
                                 },
+                                // The Rate button that held focus is gone.
+                                modifier = if (score == 1) tvInitialFocus() else Modifier,
                             ) { Text("$score", color = text) }
                         }
                     }
                 } else {
-                    OutlinedButton(onClick = { rating = true }) {
+                    OutlinedButton(onClick = { rating = true }, modifier = tvInitialFocus()) {
                         Text(stringResource(MR.strings.novels_rd_rate), color = text)
                     }
                 }

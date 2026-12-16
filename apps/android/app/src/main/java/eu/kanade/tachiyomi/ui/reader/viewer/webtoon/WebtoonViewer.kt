@@ -268,6 +268,9 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
         return if (top != null && bottom != null) StripSelection(top, bottom) else null
     }
 
+    override val currentItem: Any?
+        get() = tracker.currentPage
+
     override val zoom: Float
         get() = recycler.scaleY
 
@@ -306,6 +309,14 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
     }
 
     /**
+     * Scrolls a step while a remote's arrow is held: its repeats come every few frames, each step carrying on the last.
+     */
+    fun scrollHeld(forward: Boolean) {
+        val step = scrollDistance / HELD_SCROLL_STEPS
+        recycler.smoothScrollBy(0, if (forward) step else -step)
+    }
+
+    /**
      * Notifies adapter of changes around the current page to trigger a relayout in the recycler.
      * Used when an image configuration is changed.
      */
@@ -321,3 +332,5 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
 
 // Double the cache size to reduce rebinds/recycles incurred by the extra layout space on scroll direction changes
 private const val RECYCLER_VIEW_CACHE_SIZE = 4
+
+private const val HELD_SCROLL_STEPS = 6

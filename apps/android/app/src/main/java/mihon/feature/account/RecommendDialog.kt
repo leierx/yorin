@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,7 +36,9 @@ import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 import yorin.account.AccountApi
 import yorin.account.Friend
 import yorin.account.SharedItem
@@ -73,6 +76,7 @@ fun RecommendDialog(kind: String, item: suspend () -> SharedItem, onDismiss: () 
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.tvFocusOnEnter(),
         title = { Text(stringResource(MR.strings.account_recommend)) },
         text = {
             val list = friends
@@ -103,6 +107,7 @@ fun RecommendDialog(kind: String, item: suspend () -> SharedItem, onDismiss: () 
                         value = note,
                         onValueChange = { note = it.take(AccountApi.NOTE_MAX) },
                         label = { Text(stringResource(MR.strings.account_recommend_note)) },
+                        keyboardOptions = KeyboardOptions(showKeyboardOnFocus = !LocalIsTv.current),
                         modifier = Modifier.fillMaxWidth(),
                         maxLines = 4,
                     )

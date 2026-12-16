@@ -1,8 +1,10 @@
 package eu.kanade.presentation.reader.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,8 +37,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.tooling.preview.Preview
@@ -50,6 +59,9 @@ import mihon.icons.materialsymbols.rounded.SkipNext
 import mihon.icons.materialsymbols.rounded.SkipPrevious
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.tvInitialFocus
+import tachiyomi.presentation.core.util.tvRow
 import kotlin.math.roundToInt
 
 enum class ChapterNavigatorType {
@@ -182,7 +194,8 @@ fun HorizontalChapterNavigator(
         Row(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = mainAxisPadding),
+                .padding(horizontal = mainAxisPadding)
+                .tvRow(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (showChapterButtons) {
@@ -207,6 +220,7 @@ fun HorizontalChapterNavigator(
                             .weight(1f)
                             .clip(RoundedCornerShape(24.dp))
                             .background(backgroundColor)
+                            .sliderFocusRing(interactionSource)
                             .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -219,6 +233,15 @@ fun HorizontalChapterNavigator(
                         Slider(
                             state = state,
                             modifier = Modifier
+                                .tvPageSliderKeys(
+                                    vertical = false,
+                                    isRtl = isRtl,
+                                    currentPage = currentPage,
+                                    totalPages = totalPages,
+                                    onPageChange = onPageChange,
+                                    onPageChangeFinished = onPageChangeFinished,
+                                )
+                                .then(tvInitialFocus())
                                 .weight(1f)
                                 .padding(horizontal = 8.dp),
                             onValueChange = { onPageChange(it.roundToInt()) },
@@ -295,6 +318,7 @@ fun VerticalChapterNavigator(
                     .weight(1f)
                     .clip(RoundedCornerShape(24.dp))
                     .background(backgroundColor)
+                    .sliderFocusRing(interactionSource)
                     .padding(vertical = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -303,6 +327,15 @@ fun VerticalChapterNavigator(
                 VerticalSlider(
                     state = state,
                     modifier = Modifier
+                        .tvPageSliderKeys(
+                            vertical = true,
+                            isRtl = false,
+                            currentPage = currentPage,
+                            totalPages = totalPages,
+                            onPageChange = onPageChange,
+                            onPageChangeFinished = onPageChangeFinished,
+                        )
+                        .then(tvInitialFocus())
                         .weight(1f)
                         .padding(vertical = 8.dp),
                     onValueChange = { onPageChange(it.roundToInt()) },
@@ -329,6 +362,62 @@ fun VerticalChapterNavigator(
                 )
             }
         }
+    }
+}
+
+/** The slider's thumb barely changes when focused, so on TV its pill shows the focus. */
+@Composable
+private fun Modifier.sliderFocusRing(interactionSource: MutableInteractionSource): Modifier {
+    if (!LocalIsTv.current) return this
+    val focused by interactionSource.collectIsFocusedAsState()
+    return if (focused) border(2.dp, Color.White, RoundedCornerShape(24.dp)) else this
+}
+
+/**
+ * On TV the page slider's arrows: along it they step the 1 based page and past either end move focus on, to the
+ * chapter buttons; across it they leave it. The slider's own keys take every arrow, so the remote can't get out.
+ */
+@Composable
+private fun Modifier.tvPageSliderKeys(
+    vertical: Boolean,
+    isRtl: Boolean,
+    currentPage: Int,
+    totalPages: Int,
+    onPageChange: (Int) -> Unit,
+    onPageChangeFinished: () -> Unit,
+): Modifier {
+    if (!LocalIsTv.current) return this
+    val focusManager = LocalFocusManager.current
+    val forward = when {
+        vertical -> Key.DirectionDown
+        isRtl -> Key.DirectionLeft
+        else -> Key.DirectionRight
+    }
+    val backward = when {
+        vertical -> Key.DirectionUp
+        isRtl -> Key.DirectionRight
+        else -> Key.DirectionLeft
+    }
+    return onPreviewKeyEvent { event ->
+        val direction = when (event.key) {
+            Key.DirectionUp -> FocusDirection.Up
+            Key.DirectionDown -> FocusDirection.Down
+            Key.DirectionLeft -> FocusDirection.Left
+            Key.DirectionRight -> FocusDirection.Right
+            else -> return@onPreviewKeyEvent false
+        }
+        val page = when (event.key) {
+            forward -> currentPage + 1
+            backward -> currentPage - 1
+            else -> null
+        }
+        when {
+            event.type != KeyEventType.KeyDown -> if (page != null) onPageChangeFinished()
+            page != null && page in 1..totalPages -> onPageChange(page)
+            // A held arrow stops at the end: leaving takes a fresh press.
+            event.nativeKeyEvent.repeatCount == 0 -> focusManager.moveFocus(direction)
+        }
+        true
     }
 }
 

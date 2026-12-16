@@ -15,6 +15,7 @@ import mihon.app.di.appGraph
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.collectAsState
 import java.text.NumberFormat
 
@@ -28,6 +29,7 @@ object SettingsReaderScreen : SearchableSettings {
     override fun getPreferences(): List<Preference> {
         val context = LocalContext.current
         val readerPref = remember { context.appGraph.readerPreferences }
+        val isTv = LocalIsTv.current
 
         return listOf(
             Preference.PreferenceItem.ListPreference(
@@ -44,6 +46,7 @@ object SettingsReaderScreen : SearchableSettings {
                     250 to stringResource(MR.strings.double_tap_anim_speed_fast),
                 ),
                 title = stringResource(MR.strings.pref_double_tap_anim_speed),
+                visible = !isTv,
             ),
             Preference.PreferenceItem.SwitchPreference(
                 preference = readerPref.showReadingMode,
@@ -54,6 +57,7 @@ object SettingsReaderScreen : SearchableSettings {
                 preference = readerPref.showNavigationOverlayOnStart,
                 title = stringResource(MR.strings.pref_show_navigation_mode),
                 subtitle = stringResource(MR.strings.pref_show_navigation_mode_summary),
+                visible = !isTv,
             ),
             Preference.PreferenceItem.SwitchPreference(
                 preference = readerPref.pageTransitions,
@@ -85,6 +89,7 @@ object SettingsReaderScreen : SearchableSettings {
                     entries = ReaderOrientation.entries.drop(1)
                         .associate { it.flagValue to stringResource(it.stringRes) },
                     title = stringResource(MR.strings.pref_rotation_type),
+                    visible = !LocalIsTv.current,
                 ),
                 Preference.PreferenceItem.ListPreference(
                     preference = readerPreferences.readerTheme,
@@ -191,6 +196,7 @@ object SettingsReaderScreen : SearchableSettings {
         val imageScaleTypePref = readerPreferences.imageScaleType
         val dualPageSplitPref = readerPreferences.dualPageSplitPaged
         val rotateToFitPref = readerPreferences.dualPageRotateToFit
+        val isTv = LocalIsTv.current
 
         val navMode by navModePref.collectAsState()
         val imageScaleType by imageScaleTypePref.collectAsState()
@@ -206,6 +212,7 @@ object SettingsReaderScreen : SearchableSettings {
                         .mapIndexed { index, it -> index to stringResource(it) }
                         .toMap(),
                     title = stringResource(MR.strings.pref_viewer_nav),
+                    visible = !isTv,
                 ),
                 Preference.PreferenceItem.ListPreference(
                     preference = readerPreferences.pagerNavInverted,
@@ -217,7 +224,7 @@ object SettingsReaderScreen : SearchableSettings {
                     )
                         .associateWith { stringResource(it.titleRes) },
                     title = stringResource(MR.strings.pref_read_with_tapping_inverted),
-                    visible = navMode != 5,
+                    visible = !isTv && navMode != 5,
                 ),
                 Preference.PreferenceItem.ListPreference(
                     preference = imageScaleTypePref,
@@ -245,7 +252,13 @@ object SettingsReaderScreen : SearchableSettings {
                 Preference.PreferenceItem.SwitchPreference(
                     preference = readerPreferences.navigateToPan,
                     title = stringResource(MR.strings.pref_navigate_pan),
-                    visible = navMode != 5,
+                    // The remote's arrows pan whatever the tap zones
+                    visible = isTv || navMode != 5,
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = readerPreferences.dualPageView,
+                    entries = ReaderPreferences.DualPageView.entries.associateWith { stringResource(it.titleRes) },
+                    title = stringResource(MR.strings.pref_dual_page_view),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = dualPageSplitPref,
@@ -285,6 +298,7 @@ object SettingsReaderScreen : SearchableSettings {
         val navModePref = readerPreferences.navigationModeWebtoon
         val dualPageSplitPref = readerPreferences.dualPageSplitWebtoon
         val rotateToFitPref = readerPreferences.dualPageRotateToFitWebtoon
+        val isTv = LocalIsTv.current
 
         val navMode by navModePref.collectAsState()
         val dualPageSplit by dualPageSplitPref.collectAsState()
@@ -299,6 +313,7 @@ object SettingsReaderScreen : SearchableSettings {
                         .mapIndexed { index, it -> index to stringResource(it) }
                         .toMap(),
                     title = stringResource(MR.strings.pref_viewer_nav),
+                    visible = !isTv,
                 ),
                 Preference.PreferenceItem.ListPreference(
                     preference = readerPreferences.webtoonNavInverted,
@@ -310,7 +325,7 @@ object SettingsReaderScreen : SearchableSettings {
                     )
                         .associateWith { stringResource(it.titleRes) },
                     title = stringResource(MR.strings.pref_read_with_tapping_inverted),
-                    visible = navMode != 5,
+                    visible = !isTv && navMode != 5,
                 ),
                 Preference.PreferenceItem.SliderPreference(
                     preference = readerPreferences.webtoonSidePadding,
@@ -364,6 +379,7 @@ object SettingsReaderScreen : SearchableSettings {
                 Preference.PreferenceItem.SwitchPreference(
                     preference = readerPreferences.webtoonDoubleTapZoomEnabled,
                     title = stringResource(MR.strings.pref_double_tap_zoom),
+                    visible = !isTv,
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = readerPreferences.webtoonDisableZoomOut,
@@ -416,12 +432,17 @@ object SettingsReaderScreen : SearchableSettings {
 
     @Composable
     private fun getActionsGroup(readerPreferences: ReaderPreferences): Preference.PreferenceGroup {
+        val longTapTitle = if (LocalIsTv.current) {
+            MR.strings.pref_read_with_hold_ok
+        } else {
+            MR.strings.pref_read_with_long_tap
+        }
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.pref_reader_actions),
             preferenceItems = listOf(
                 Preference.PreferenceItem.SwitchPreference(
                     preference = readerPreferences.readWithLongTap,
-                    title = stringResource(MR.strings.pref_read_with_long_tap),
+                    title = stringResource(longTapTitle),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = readerPreferences.folderPerManga,

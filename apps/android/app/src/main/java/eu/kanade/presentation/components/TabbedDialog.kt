@@ -32,6 +32,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.SegmentedPicker
 import tachiyomi.presentation.core.components.material.TabText
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.LocalIsTv
 
 object TabbedDialogPaddings {
     val Horizontal = 24.dp
@@ -75,6 +76,7 @@ fun TabbedDialog(
                     selectedIndex = pagerState.currentPage,
                     onSelect = { scope.launch { pagerState.animateScrollToPage(it) } },
                     modifier = Modifier.weight(1f),
+                    selectOnFocus = true,
                 )
 
                 tabOverflowMenuContent?.let { MoreMenu(it) }
@@ -84,6 +86,8 @@ fun TabbedDialog(
                 modifier = Modifier.animateContentSize(),
                 state = pagerState,
                 verticalAlignment = Alignment.Top,
+                // On TV a scrollable pager pulls Left/Right at a row's end into the neighbouring tab
+                userScrollEnabled = !LocalIsTv.current,
                 pageContent = { page -> content(page) },
             )
         }

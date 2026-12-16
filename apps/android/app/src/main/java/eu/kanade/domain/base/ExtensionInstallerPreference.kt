@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getEnum
+import tachiyomi.presentation.core.util.isTelevision
 
 class ExtensionInstallerPreference(
     private val context: Context,
@@ -26,10 +27,11 @@ class ExtensionInstallerPreference(
         }
     }
 
-    override fun defaultValue() = if (context.hasMiuiPackageInstaller) {
-        ExtensionInstaller.LEGACY
-    } else {
-        ExtensionInstaller.PACKAGEINSTALLER
+    override fun defaultValue() = when {
+        // A TV's install prompt and its Unknown sources setting are hard to reach with a remote
+        context.isTelevision() -> ExtensionInstaller.PRIVATE
+        context.hasMiuiPackageInstaller -> ExtensionInstaller.LEGACY
+        else -> ExtensionInstaller.PACKAGEINSTALLER
     }
 
     private fun check(value: ExtensionInstaller): ExtensionInstaller {

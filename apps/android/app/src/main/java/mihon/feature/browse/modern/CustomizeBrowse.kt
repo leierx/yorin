@@ -46,6 +46,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -62,6 +65,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.components.TvMoveButtons
 import eu.kanade.presentation.util.Screen
 import mihon.app.di.appGraph
 import mihon.feature.media.discover.CatalogMatcher
@@ -90,6 +94,7 @@ import tachiyomi.presentation.core.theme.GroupedSectionHeader
 import tachiyomi.presentation.core.theme.GroupedSeparator
 import tachiyomi.presentation.core.theme.card
 import tachiyomi.presentation.core.theme.groupedRow
+import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.collectAsState
 import java.time.LocalDate
 import mihon.icons.materialsymbols.roundedfilled.Keep as KeepFilled
@@ -199,16 +204,19 @@ fun CustomizeBrowseContent(
     val accent = browseAccent(mode)
     val modern = style == BrowseStyle.MODERN
     var confirmingReset by remember { mutableStateOf(false) }
+    val isTv = LocalIsTv.current
 
     val rows = remember(mode) { model.sections.toMutableStateList() }
     val listState = rememberLazyListState()
+    fun move(from: Int, to: Int) {
+        rows.add(to, rows.removeAt(from))
+        val order = rows.toList()
+        preferences.update(mode) { it.copy(order = order) }
+    }
     val reorderable = rememberReorderableLazyListState(listState) { from, to ->
         val fromIndex = rows.indexOf(from.key as? String)
         val toIndex = rows.indexOf(to.key as? String)
-        if (fromIndex < 0 || toIndex < 0) return@rememberReorderableLazyListState
-        rows.add(toIndex, rows.removeAt(fromIndex))
-        val order = rows.toList()
-        preferences.update(mode) { it.copy(order = order) }
+        if (fromIndex >= 0 && toIndex >= 0) move(fromIndex, toIndex)
     }
     LaunchedEffect(model.sections) {
         if (!reorderable.isAnyItemDragging && rows.toList() != model.sections) {
@@ -307,12 +315,16 @@ fun CustomizeBrowseContent(
                         .heightIn(min = 52.dp)
                         .padding(start = 4.dp, end = 16.dp),
                 ) {
-                    Icon(
-                        MaterialSymbols.Rounded.DragHandle,
-                        contentDescription = stringResource(MR.strings.discover_reorder),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.draggableHandle().padding(12.dp),
-                    )
+                    if (isTv) {
+                        TvMoveButtons(index, rows.size, onMove = { from, to -> if (modern) move(from, to) })
+                    } else {
+                        Icon(
+                            MaterialSymbols.Rounded.DragHandle,
+                            contentDescription = stringResource(MR.strings.discover_reorder),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.draggableHandle().padding(12.dp),
+                        )
+                    }
                     Text(
                         model.titles[id] ?: id,
                         style = MaterialTheme.typography.bodyLarge,
@@ -448,7 +460,10 @@ fun BrowseStylePicker(modifier: Modifier = Modifier) {
     }
 }
 
-/** Greys a part out and swallows its touches (Customize while Traditional is picked). */
+/**
+ * Greys a part out and swallows its touches and the remote's OK (Customize while Traditional is picked). Focus still
+ * passes through, so the remote reaches Reset below it.
+ */
 private fun Modifier.disabled(disabled: Boolean): Modifier = if (!disabled) {
     this
 } else {
@@ -459,6 +474,7 @@ private fun Modifier.disabled(disabled: Boolean): Modifier = if (!disabled) {
                 while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
             }
         }
+        .onPreviewKeyEvent { it.key == Key.DirectionCenter || it.key == Key.Enter || it.key == Key.NumPadEnter }
 }
 
 @Composable

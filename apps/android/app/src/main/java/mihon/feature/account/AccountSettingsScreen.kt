@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -66,7 +67,9 @@ import tachiyomi.presentation.core.components.GroupedSwitchRow
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.GroupedSection
+import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 import yorin.account.AuthLinks
 import yorin.account.BetaStatus
 import yorin.account.Device
@@ -561,6 +564,7 @@ internal fun Avatar(url: String?, name: String, sizeDp: Int) {
 internal fun ConfirmDialog(text: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.tvFocusOnEnter(),
         text = { Text(text) },
         confirmButton = { TextButton(onClick = onConfirm) { Text(confirm) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(MR.strings.action_cancel)) } },
@@ -578,11 +582,13 @@ private fun TextDialog(
     var text by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.tvFocusOnEnter(),
         title = { Text(title) },
         text = {
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it.take(maxLength) },
+                keyboardOptions = KeyboardOptions(showKeyboardOnFocus = !LocalIsTv.current),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -602,6 +608,7 @@ private fun DeleteDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
     var text by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.tvFocusOnEnter(),
         title = { Text(stringResource(MR.strings.account_delete)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -609,6 +616,7 @@ private fun DeleteDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
+                    keyboardOptions = KeyboardOptions(showKeyboardOnFocus = !LocalIsTv.current),
                     singleLine = true,
                     placeholder = { Text("DELETE") },
                     modifier = Modifier.fillMaxWidth(),

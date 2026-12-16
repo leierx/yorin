@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
@@ -109,6 +110,7 @@ class SourcesViewModel(
     private val novelInstalled = MutableStateFlow<Set<String>>(emptySet())
     private val loadingCatalog = MutableStateFlow(true)
     private val installSteps = MutableStateFlow<Map<String, InstallStep>>(emptyMap())
+    private val askInstallPermission = MutableStateFlow(false)
     private val add = MutableStateFlow<AddState>(AddState.Closed)
     private var installJob: Job? = null
 
@@ -116,6 +118,9 @@ class SourcesViewModel(
 
     /** Where each queued or running install is, by [AvailableSource.id]. */
     val installs: StateFlow<Map<String, InstallStep>> = installSteps
+
+    /** True when installs were held back because Yorin isn't allowed to "Install unknown apps" yet. */
+    val askingInstallPermission: StateFlow<Boolean> = askInstallPermission
 
     /** Your languages, the device's first. */
     val languages: StateFlow<List<String>> = sourcePreferences.enabledLanguages.changes()
@@ -302,7 +307,17 @@ class SourcesViewModel(
 
     /** Queues [sources]: one after another when Android asks to confirm each, three at a time otherwise. */
     fun install(sources: List<AvailableSource>) {
-        val todo = sources.filter { it.origin != null && installSteps.value[it.id] !in ACTIVE }
+        val wanted = sources.filter { it.origin != null && installSteps.value[it.id] !in ACTIVE }
+        val apkBlocked by lazy { extensionManager.lacksInstallPermission(anime = false) }
+        val animeBlocked by lazy { extensionManager.lacksInstallPermission(anime = true) }
+        val (blocked, todo) = wanted.partition {
+            when (it.origin) {
+                is SourceOrigin.Apk -> apkBlocked
+                is SourceOrigin.Aniyomi -> animeBlocked
+                else -> false
+            }
+        }
+        if (blocked.isNotEmpty()) askInstallPermission.value = true
         if (todo.isEmpty()) return
         installSteps.update { steps -> steps + todo.associate { it.id to InstallStep.QUEUED } }
         val parallel = installer.value.let {
@@ -332,8 +347,7 @@ class SourcesViewModel(
     private suspend fun run(source: AvailableSource) {
         when (val origin = source.origin) {
             is SourceOrigin.Apk -> {
-                var last: ApkStep = ApkStep.Idle
-                extensionManager.installExtension(origin.extension).collect { last = it }
+                val last = extensionManager.installExtension(origin.extension).first { it.isCompleted() }
                 check(last != ApkStep.Error) { "Install failed" }
             }
             is SourceOrigin.Js -> jsManager.install(origin.info)
@@ -350,7 +364,17 @@ class SourcesViewModel(
     fun update(keys: Collection<String> = emptyList()) {
         viewModelScope.launch(Dispatchers.IO) {
             val wanted = state.value.updates.map { it.rowKey }.filter { keys.isEmpty() || it in keys }.toSet()
-            for (key in wanted) {
+            val (blocked, allowed) = wanted.partition { key ->
+                when {
+                    // A privately installed extension updates in place, without Android's installer
+                    key.startsWith("manga-ext:") -> installedApk(key.removePrefix("manga-ext:"))?.isShared == true &&
+                        extensionManager.lacksInstallPermission(anime = false)
+                    key.startsWith("aniyomi-ext:") -> extensionManager.lacksInstallPermission(anime = true)
+                    else -> false
+                }
+            }
+            if (blocked.isNotEmpty()) askInstallPermission.value = true
+            for (key in allowed) {
                 setStep(key, InstallStep.WORKING)
                 val ok = runCatching { updateOne(key) }
                     .onFailure { if (it is CancellationException) throw it }
@@ -364,11 +388,10 @@ class SourcesViewModel(
     private suspend fun updateOne(key: String) {
         when {
             key.startsWith("manga-ext:") -> {
-                val pkg = key.removePrefix("manga-ext:")
-                val installed =
-                    (extensionManager.loadedExtensionsFlow.first() + extensionManager.notLoadedExtensionsFlow.first())
-                        .firstOrNull { it.pkgName == pkg } ?: return
-                extensionManager.updateExtension(installed).collect {}
+                val installed = installedApk(key.removePrefix("manga-ext:")) ?: return
+                // Empty when the listing has no newer version any more
+                val last = extensionManager.updateExtension(installed).firstOrNull { it.isCompleted() }
+                check(last != ApkStep.Error) { "Update failed" }
             }
             key.startsWith("js-ext:") -> {
                 val pkg = key.removePrefix("js-ext:")
@@ -390,7 +413,15 @@ class SourcesViewModel(
         }
     }
 
+    private suspend fun installedApk(pkg: String): Extension.Installed? =
+        (extensionManager.loadedExtensionsFlow.first() + extensionManager.notLoadedExtensionsFlow.first())
+            .firstOrNull { it.pkgName == pkg }
+
     fun clearInstall(id: String) = installSteps.update { it - id }
+
+    fun dismissInstallPermission() {
+        askInstallPermission.value = false
+    }
 
     // The Add sheet
 

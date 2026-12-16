@@ -40,6 +40,7 @@ import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.components.TvMoveButtons
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
@@ -68,6 +69,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.theme.GroupedSectionFooter
 import tachiyomi.presentation.core.theme.groupedRow
+import tachiyomi.presentation.core.util.LocalIsTv
 
 @Inject
 @ViewModelKey
@@ -189,11 +191,18 @@ fun ReorderableSeriesList(
     detail: (@Composable (Manga) -> Unit)? = null,
     footer: LazyListScope.() -> Unit = {},
 ) {
+    val isTv = LocalIsTv.current
     val listState = rememberLazyListState()
     val items = remember { entries.toMutableStateList() }
+    fun move(from: Int, to: Int) {
+        items.add(to, items.removeAt(from))
+        onMove(from, to)
+    }
     val reorderableState = rememberReorderableLazyListState(listState, padding) { from, to ->
-        items.add(to.index, items.removeAt(from.index))
-        onMove(from.index, to.index)
+        // Indices count the header rows above the series: map through the keys (manga ids).
+        val fromIndex = items.indexOfFirst { it.id == from.key }
+        val toIndex = items.indexOfFirst { it.id == to.key }
+        if (fromIndex >= 0 && toIndex >= 0) move(fromIndex, toIndex)
     }
     LaunchedEffect(entries) {
         if (!reorderableState.isAnyItemDragging) {
@@ -246,13 +255,17 @@ fun ReorderableSeriesList(
                             contentDescription = stringResource(MR.strings.action_remove),
                         )
                     }
-                    Icon(
-                        imageVector = MaterialSymbols.Rounded.DragHandle,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .draggableHandle()
-                            .padding(12.dp),
-                    )
+                    if (isTv) {
+                        TvMoveButtons(index, items.size, onMove = ::move)
+                    } else {
+                        Icon(
+                            imageVector = MaterialSymbols.Rounded.DragHandle,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .draggableHandle()
+                                .padding(12.dp),
+                        )
+                    }
                 }
             }
         }

@@ -1,7 +1,12 @@
 package tachiyomi.presentation.core.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
@@ -35,6 +40,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -48,9 +58,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import tachiyomi.presentation.core.components.material.padding
+import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.clearFocusOnSoftKeyboardHide
-import tachiyomi.presentation.core.util.clickableNoIndication
 import tachiyomi.presentation.core.util.showSoftKeyboard
+import tachiyomi.presentation.core.util.tvInitialFocus
 import kotlin.math.absoluteValue
 
 @Composable
@@ -117,6 +128,7 @@ private fun <T> WheelPicker(
     val lazyListState = rememberLazyListState(startIndex)
 
     var internalIndex by remember { mutableIntStateOf(startIndex) }
+    var keyTarget by remember { mutableIntStateOf(startIndex) }
     val internalOnSelectionChanged: (Int) -> Unit = {
         internalIndex = it
         onSelectionChanged(it)
@@ -141,6 +153,8 @@ private fun <T> WheelPicker(
         backgroundContent?.invoke(size)
 
         var showManualInput by remember { mutableStateOf(false) }
+        // The wheel is gone while typing, so on TV focus goes back to it once the typed value is in.
+        var refocus by remember { mutableStateOf(false) }
         if (showManualInput) {
             val value = rememberSaveable(saver = TextFieldState.Saver) {
                 val currentString = items[internalIndex].toString()
@@ -181,13 +195,47 @@ private fun <T> WheelPicker(
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             )
         } else {
+            val isTv = LocalIsTv.current
+            val scope = rememberCoroutineScope()
+            val interactionSource = remember { MutableInteractionSource() }
             LazyColumn(
                 modifier = Modifier
-                    .let {
-                        if (manualInputType != null) {
-                            it.clickableNoIndication { showManualInput = true }
+                    .then(tvInitialFocus(refocus))
+                    .then(
+                        if (isTv) {
+                            // Left/Right turn the wheel; Up/Down stay free to leave it, as on a TV slider.
+                            Modifier.onPreviewKeyEvent { event ->
+                                val step = when (event.key) {
+                                    Key.DirectionLeft -> -1
+                                    Key.DirectionRight -> 1
+                                    else -> return@onPreviewKeyEvent false
+                                }
+                                if (event.type == KeyEventType.KeyDown) {
+                                    // While the wheel still scrolls, its snapped item lags behind the last step.
+                                    val from = if (lazyListState.isScrollInProgress) keyTarget else internalIndex
+                                    keyTarget = (from + step).coerceIn(items.indices)
+                                    scope.launch { lazyListState.animateScrollToItem(keyTarget) }
+                                }
+                                true
+                            }
                         } else {
-                            it
+                            Modifier
+                        },
+                    )
+                    .let {
+                        when {
+                            manualInputType != null -> it.clickable(
+                                interactionSource = interactionSource,
+                                indication = if (isTv) LocalIndication.current else null,
+                            ) {
+                                refocus = true
+                                showManualInput = true
+                            }
+                            isTv ->
+                                it
+                                    .indication(interactionSource, LocalIndication.current)
+                                    .focusable(interactionSource = interactionSource)
+                            else -> it
                         }
                     },
                 state = lazyListState,

@@ -116,13 +116,16 @@ object SettingsMainScreen : Screen() {
                 .sortedByDescending { group -> isTv && group.any { it.screen == ReceiveFromPhoneScreen } }
         }
         val topBarState = rememberTopAppBarState()
+        // On TV, Settings is the root of its page's own back stack: an Up arrow there would do nothing, and as the
+        // page's first item it would take the focus the menu hands over instead of the list.
+        val navigateUp = backPress::invoke.takeUnless { isTv && navigator.parent?.canPop == false }
 
         Scaffold(
             topBarScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(topBarState),
             topBar = { scrollBehavior ->
                 AppBar(
                     title = stringResource(MR.strings.label_settings),
-                    navigateUp = backPress::invoke,
+                    navigateUp = navigateUp,
                     scrollBehavior = scrollBehavior,
                 )
             },

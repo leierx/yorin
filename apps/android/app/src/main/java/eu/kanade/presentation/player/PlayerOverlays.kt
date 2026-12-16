@@ -31,16 +31,22 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
@@ -82,7 +88,8 @@ import tachiyomi.presentation.core.i18n.stringResource
 
 /**
  * Our own subtitle renderer, for files and embedded tracks alike: bottom cues above the controls (lifted by the
- * style's vertical position), `{\an8}`-style cues at the top. [scale] shrinks text on the small portrait video.
+ * style's vertical position), `{\an8}`-style cues at the top. [scale] shrinks text on the small portrait video;
+ * [sideInset] keeps lines off the screen's edges (a TV's overscan).
  */
 @Composable
 fun BoxScope.SubtitleOverlay(
@@ -90,9 +97,10 @@ fun BoxScope.SubtitleOverlay(
     style: SubtitleStyle,
     scale: Float,
     bottomInset: Dp,
+    sideInset: Dp = 0.dp,
 ) {
     if (cues.isEmpty()) return
-    BoxWithConstraints(Modifier.matchParentSize()) {
+    BoxWithConstraints(Modifier.matchParentSize().padding(horizontal = sideInset)) {
         val lift = maxHeight * (style.verticalPercent / 100f)
         val (top, bottom) = cues.partition { it.top }
         if (top.isNotEmpty()) {
@@ -225,6 +233,7 @@ fun NextEpisodePill(onClick: () -> Unit, modifier: Modifier = Modifier) {
 private fun WhitePill(text: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier) {
     Row(
         modifier = modifier
+            .tvFocusScale()
             .shadow(8.dp, RoundedCornerShape(50))
             .clip(RoundedCornerShape(50))
             .background(Color.White)
@@ -239,7 +248,12 @@ private fun WhitePill(text: String, icon: ImageVector, onClick: () -> Unit, modi
 }
 
 @Composable
-fun ResumePill(prompt: ResumePrompt, onStartOver: () -> Unit, modifier: Modifier = Modifier) {
+fun ResumePill(
+    prompt: ResumePrompt,
+    onStartOver: () -> Unit,
+    startOverFocus: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
     Row(
         modifier = modifier
             .readerGlass(RoundedCornerShape(50))
@@ -257,6 +271,7 @@ fun ResumePill(prompt: ResumePrompt, onStartOver: () -> Unit, modifier: Modifier
             fontWeight = FontWeight.SemiBold,
             color = Color.White,
             modifier = Modifier
+                .focusRequester(startOverFocus)
                 .clip(RoundedCornerShape(50))
                 .clickable(onClick = onStartOver)
                 .padding(horizontal = 10.dp, vertical = 9.dp),
@@ -271,6 +286,7 @@ fun UpNextCard(
     fallbackStill: String?,
     onPlay: () -> Unit,
     onCancel: () -> Unit,
+    cancelFocus: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -299,7 +315,13 @@ fun UpNextCard(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CardButton(stringResource(MR.strings.player_play_now), primary = true, small = true, onClick = onPlay)
-                CardButton(stringResource(MR.strings.action_cancel), primary = false, small = true, onClick = onCancel)
+                CardButton(
+                    stringResource(MR.strings.action_cancel),
+                    primary = false,
+                    small = true,
+                    modifier = Modifier.focusRequester(cancelFocus),
+                    onClick = onCancel,
+                )
             }
         }
     }
@@ -313,6 +335,7 @@ fun DeadEndCard(
     onRetry: () -> Unit,
     onPickSource: () -> Unit,
     onBack: () -> Unit,
+    retryFocus: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -342,7 +365,12 @@ fun DeadEndCard(
             textAlign = TextAlign.Center,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            CardButton(stringResource(MR.strings.player_try_again), primary = true, onClick = onRetry)
+            CardButton(
+                stringResource(MR.strings.player_try_again),
+                primary = true,
+                modifier = Modifier.focusRequester(retryFocus),
+                onClick = onRetry,
+            )
             if (showSources) {
                 CardButton(
                     stringResource(MR.strings.player_sources),
@@ -357,14 +385,22 @@ fun DeadEndCard(
 
 /** iOS bordered-prominent (white) or bordered (light fill) button. */
 @Composable
-private fun CardButton(text: String, primary: Boolean, small: Boolean = false, onClick: () -> Unit) {
+private fun CardButton(
+    text: String,
+    primary: Boolean,
+    small: Boolean = false,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(if (small) 8.dp else 10.dp)
     Text(
         text = text,
         color = if (primary) Color.Black else Color.White,
         fontWeight = FontWeight.SemiBold,
         fontSize = if (small) 13.sp else 15.sp,
-        modifier = Modifier
-            .clip(RoundedCornerShape(if (small) 8.dp else 10.dp))
+        modifier = modifier
+            .then(if (primary) Modifier.tvFocusScale() else Modifier)
+            .clip(shape)
             .background(if (primary) Color.White else Color.White.copy(alpha = 0.18f))
             .clickable(onClick = onClick)
             .padding(horizontal = if (small) 12.dp else 16.dp, vertical = if (small) 6.dp else 9.dp),
@@ -400,6 +436,7 @@ fun PlayerToastView(toast: PlayerToast?, onUndo: () -> Unit, modifier: Modifier 
                 stringResource(if (toast.playing == StreamKind.DUB) MR.strings.player_dub else MR.strings.player_sub),
             )
             PlayerToast.SleepStopped -> stringResource(MR.strings.player_sleep_stopped)
+            PlayerToast.ConfirmExit -> stringResource(MR.strings.player_back_again_to_exit)
             null -> ""
         }
         val undo = (toast as? PlayerToast.Skipped)?.segment != null
@@ -669,4 +706,66 @@ fun EpisodeStill(episode: PlayerEpisode, fallback: String?, modifier: Modifier =
             )
         }
     }
+}
+
+/** Two-tap sync: "Tap when you hear" a line, then a later one. */
+@Composable
+internal fun SyncBanner(
+    step: Int,
+    text: String,
+    onTap: () -> Unit,
+    onDone: () -> Unit,
+    onCancel: () -> Unit,
+    nowFocus: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .widthIn(max = 420.dp)
+            .readerGlass(RoundedCornerShape(20.dp), tint = 0.55f)
+            .padding(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            stringResource(MR.strings.player_sync_step, step),
+            fontSize = 12.sp,
+            color = Color.White.copy(alpha = 0.7f),
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(stringResource(MR.strings.player_sync_hint), fontSize = 13.sp, color = Color.White)
+        Text(
+            text = styled(text),
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
+            textAlign = TextAlign.Center,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SyncButton(
+                stringResource(MR.strings.player_sync_now),
+                primary = true,
+                modifier = Modifier.focusRequester(nowFocus),
+                onClick = onTap,
+            )
+            if (step == 2) SyncButton(stringResource(MR.strings.player_sync_done), primary = false, onClick = onDone)
+            SyncButton(stringResource(MR.strings.action_cancel), primary = false, onClick = onCancel)
+        }
+    }
+}
+
+@Composable
+private fun SyncButton(text: String, primary: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Text(
+        text = text,
+        color = if (primary) Color.Black else Color.White,
+        fontWeight = FontWeight.SemiBold,
+        modifier = modifier
+            .then(if (primary) Modifier.tvFocusScale() else Modifier)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (primary) Color.White else ControlFill)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+    )
 }

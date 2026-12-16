@@ -14,7 +14,11 @@ import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Typography
 import androidx.tv.material3.darkColorScheme
+import mihon.feature.media.ui.MediaMode
 import mihon.feature.media.ui.detail.ShowKind
+import mihon.feature.media.ui.tint
+import tachiyomi.presentation.core.util.TvSafeHorizontal
+import tachiyomi.presentation.core.util.TvSafeVertical
 import androidx.compose.material3.MaterialTheme as M3Theme
 
 /**
@@ -22,14 +26,19 @@ import androidx.compose.material3.MaterialTheme as M3Theme
  * screen is that size, so these (and [tvTypography]) cover the same share of a 720p box, a 1080p TV and a 4K set.
  */
 object TvDimens {
-    /** The overscan-safe margins. */
-    val SafeHorizontal = 48.dp
-    val SafeVertical = 27.dp
+    val SafeHorizontal = TvSafeHorizontal
+    val SafeVertical = TvSafeVertical
     val PosterWidth = 150.dp
     val StillWidth = 232.dp
     val EpisodeWidth = 216.dp
     val CardGap = 20.dp
     val HeroHeight = 318.dp
+
+    /** How much a focused poster or picture card grows. */
+    val CardFocusScale = 1.1f
+
+    /** How much a focused wide card or list row grows: less, or it would run into its neighbours (ListItem's own). */
+    val RowFocusScale = 1.05f
 
     /** The widest a hero's or title page's text column gets, so it never runs under the artwork's subject. */
     val HeroTextWidth = 540.dp
@@ -43,13 +52,6 @@ object TvDimens {
     /** Space above an empty page's hint. */
     val EmptyTop = 160.dp
     val EmptyTopInline = 48.dp
-
-    /** The icon of a row in Sources and add-ons, and the height of its loading placeholder. */
-    val ManageIcon = 40.dp
-    val AddCardWidth = 296.dp
-    val AddCardHeight = 92.dp
-    val ManageRowPlaceholder = 56.dp
-    val BusyIndicator = 20.dp
 }
 
 /** Moves focus to the TV shell's side menu, for pages whose own controls swallow Left (the hero carousel). */
@@ -63,12 +65,13 @@ val LocalTvContentStart = compositionLocalOf<Dp> { TvDimens.SafeHorizontal }
 fun TvTheme(content: @Composable () -> Unit) {
     val accent = M3Theme.colorScheme.primary
     val onAccent = M3Theme.colorScheme.onPrimary
-    val colors = remember(accent, onAccent) {
+    val background = TvBackground
+    val colors = remember(accent, onAccent, background) {
         darkColorScheme(
             primary = accent,
             onPrimary = onAccent,
             secondary = accent,
-            background = TvBackground,
+            background = background,
             onBackground = Color(0xFFF2F2F5),
             surface = Color(0xFF17171D),
             onSurface = Color(0xFFF2F2F5),
@@ -85,7 +88,8 @@ fun TvTheme(content: @Composable () -> Unit) {
     }
 }
 
-val TvBackground = Color(0xFF0C0C10)
+val TvBackground: Color
+    @Composable get() = if (M3Theme.colorScheme.background == Color.Black) Color.Black else Color(0xFF0C0C10)
 
 /**
  * The phone app's iOS-style type (weights, tight tracking) at 10-foot sizes: nothing under 14 sp, body at 16 sp.
@@ -120,6 +124,7 @@ object TvAccents {
     val Anime = ShowKind.ANIME.accent
     val Shows = ShowKind.TV.accent
     val Movies = ShowKind.MOVIE.accent
+    val Manga = MediaMode.MANGA.tint
 }
 
 /** The tracked caps line above a hero title ("Continue watching"). */

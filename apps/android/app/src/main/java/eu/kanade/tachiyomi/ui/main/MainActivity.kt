@@ -8,6 +8,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.View
 import android.view.animation.PathInterpolator
 import androidx.activity.ComponentActivity
@@ -46,6 +47,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.util.Consumer
 import androidx.interpolator.view.animation.LinearOutSlowInInterpolator
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -103,6 +105,9 @@ import mihon.core.migration.Migrator
 import mihon.data.cache.ChapterCache
 import mihon.domain.database.repository.DatabaseRepository
 import mihon.feature.account.AccountLinks
+import mihon.feature.account.continueon.ContinueOnOpener
+import mihon.feature.account.continueon.MissingSource
+import mihon.feature.account.continueon.TvMissingSourcePanel
 import mihon.feature.account.setup.SetupSheetHost
 import mihon.feature.account.setup.SetupSnackbarHost
 import mihon.feature.friends.cards.CardsHubScreen
@@ -111,12 +116,16 @@ import mihon.feature.friends.ui.ArenaScreen
 import mihon.feature.habits.HabitsShortcuts
 import mihon.feature.habits.TodayScreen
 import mihon.feature.media.ui.detail.MediaDetailScreen
+import mihon.feature.media.ui.search.SearchScope
 import mihon.feature.sourcehealth.SourceHealthMonitor
 import mihon.feature.sourcehealth.SourceHealthScreen
 import mihon.feature.sources.BigRepoScreen
 import mihon.feature.sources.SourceKind
 import mihon.feature.sources.SourcesScreen
+import mihon.feature.tv.TvDownloadQueueScreen
+import mihon.feature.tv.TvMangaHistoryScreen
 import mihon.feature.tv.TvRootScreen
+import mihon.feature.tv.TvSection
 import mihon.feature.whatsnew.WhatsNewSheet
 import mihon.feature.whatsnew.shouldShowWhatsNew
 import tachiyomi.core.common.Constants
@@ -127,8 +136,13 @@ import tachiyomi.domain.release.interactor.GetApplicationRelease
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
+import tachiyomi.presentation.core.util.GamepadMaps
 import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.presentation.core.util.isTelevision
+import tachiyomi.presentation.core.util.remapGamepad
+import yorin.account.Keys
+import yorin.account.NowPlayingRecord
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlin.time.times
@@ -163,6 +177,7 @@ class MainActivity : BaseActivity() {
         }
 
     private var navigator: Navigator? = null
+    private var watchNextMissingSource by mutableStateOf<MissingSource?>(null)
 
     init {
         registerSecureActivity(this)
@@ -300,7 +315,7 @@ class MainActivity : BaseActivity() {
                     SetupSheetHost(
                         onOpen = {
                             appGraph.yorinAccount.closeSetupSheet()
-                            lifecycleScope.launch { HomeScreen.openTab(HomeScreen.Tab.Browse(true)) }
+                            lifecycleScope.launch { openTab(HomeScreen.Tab.Browse(true), navigator) }
                         },
                     )
                 }
@@ -319,6 +334,12 @@ class MainActivity : BaseActivity() {
                             }
                         }
                         .launchIn(this)
+                }
+
+                if (LocalIsTv.current) {
+                    watchNextMissingSource?.let { source ->
+                        TvMissingSourcePanel(source) { watchNextMissingSource = null }
+                    }
                 }
 
                 HandleOnNewIntent(context = context, navigator = navigator)
@@ -383,8 +404,9 @@ class MainActivity : BaseActivity() {
         // App updates
         LaunchedEffect(Unit) {
             if (!updaterEnabled) return@LaunchedEffect
-            // On every app open: each time the app comes to the foreground.
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            // On every app open: each time the app comes to the foreground, not on each return from the reader.
+            ProcessLifecycleOwner.get().lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                if (!preferences.checkAppUpdates.get()) return@repeatOnLifecycle
                 // The release lookup and its JSON compete with the library's first load
                 mihon.app.LaunchGate.awaitIdle()
                 try {
@@ -549,11 +571,13 @@ class MainActivity : BaseActivity() {
             return true
         }
 
+        val tv = isTelevision()
         val tabToOpen = when (intent.action) {
             Constants.SHORTCUT_LIBRARY -> HomeScreen.Tab.Library()
             Constants.SHORTCUT_MANGA -> {
                 val idToOpen = intent.extras?.getLong(Constants.MANGA_EXTRA) ?: return false
-                navigator.popUntilRoot()
+                // The TV shell has no Library tab: the title page opens over the screen the user is on.
+                if (!tv) navigator.popUntilRoot()
                 HomeScreen.Tab.Library(idToOpen)
             }
             Constants.SHORTCUT_UPDATES -> HomeScreen.Tab.Updates
@@ -564,7 +588,10 @@ class MainActivity : BaseActivity() {
                 navigator.popUntilRoot()
                 HomeScreen.Tab.More(toDownloads = true)
             }
-            Intent.ACTION_APPLICATION_PREFERENCES -> {
+            Intent.ACTION_APPLICATION_PREFERENCES -> if (tv) {
+                // The TV menu's Settings page, which keeps the menu beside it
+                HomeScreen.Tab.More(toDownloads = false)
+            } else {
                 navigator.popUntilRoot()
                 navigator.push(SettingsScreen())
                 null
@@ -608,7 +635,11 @@ class MainActivity : BaseActivity() {
                 val query = intent.getStringExtra(SearchManager.QUERY) ?: intent.getStringExtra(Intent.EXTRA_TEXT)
                 if (!query.isNullOrEmpty()) {
                     navigator.popUntilRoot()
-                    navigator.push(DeepLinkScreen(query))
+                    if (tv) {
+                        lifecycleScope.launch { TvRootScreen.search(query, null) }
+                    } else {
+                        navigator.push(DeepLinkScreen(query))
+                    }
                 }
                 null
             }
@@ -629,12 +660,46 @@ class MainActivity : BaseActivity() {
                 }
                 null
             }
+            INTENT_WATCH_NEXT -> {
+                val itemKey = intent.getStringExtra(INTENT_WN_ITEM_KEY)
+                val unitKey = intent.getStringExtra(INTENT_WN_UNIT_KEY)
+                val kind = intent.getStringExtra(INTENT_WN_KIND)
+                    ?.let { runCatching { NowPlayingRecord.Kind.valueOf(it) }.getOrNull() }
+                if (itemKey != null && unitKey != null && kind != null) {
+                    val item = Keys.parseItem(itemKey) ?: return false
+                    val record = NowPlayingRecord(
+                        deviceId = "",
+                        deviceName = "",
+                        kind = kind,
+                        itemKey = itemKey,
+                        unitKey = unitKey,
+                        position = intent.getLongExtra(INTENT_WN_POSITION, 0L),
+                        length = intent.getLongExtra(INTENT_WN_LENGTH, 0L),
+                        state = NowPlayingRecord.State.PAUSED,
+                        at = System.currentTimeMillis(),
+                        title = intent.getStringExtra(INTENT_WN_TITLE),
+                        cover = intent.getStringExtra(INTENT_WN_COVER),
+                        unitLabel = intent.getStringExtra(INTENT_WN_UNIT_LABEL),
+                        source = intent.getStringExtra(INTENT_WN_SOURCE_NAME)?.let {
+                            NowPlayingRecord.Origin(item.sourceId.toString(), it)
+                        },
+                    )
+                    lifecycleScope.launch {
+                        watchNextMissingSource = ContinueOnOpener.openRecord(this@MainActivity, navigator, record)
+                    }
+                }
+                null
+            }
             INTENT_SEARCH -> {
                 val query = intent.getStringExtra(INTENT_SEARCH_QUERY)
                 if (!query.isNullOrEmpty()) {
                     val filter = intent.getStringExtra(INTENT_SEARCH_FILTER)
                     navigator.popUntilRoot()
-                    navigator.push(GlobalSearchScreen(query, filter))
+                    if (tv) {
+                        lifecycleScope.launch { TvRootScreen.search(query, SearchScope.MANGA) }
+                    } else {
+                        navigator.push(GlobalSearchScreen(query, filter))
+                    }
                 }
                 null
             }
@@ -661,16 +726,53 @@ class MainActivity : BaseActivity() {
         }
 
         if (tabToOpen != null) {
-            lifecycleScope.launch { HomeScreen.openTab(tabToOpen) }
+            lifecycleScope.launch { openTab(tabToOpen, navigator) }
         }
 
         ready = true
         return true
     }
 
+    /** Opens [tab], or on a TV, whose shell has no tabs, the section or screen that stands for it. */
+    private suspend fun openTab(tab: HomeScreen.Tab, navigator: Navigator) {
+        if (!isTelevision()) return HomeScreen.openTab(tab)
+        if (tab is HomeScreen.Tab.Library && tab.mangaIdToOpen != null) {
+            // Back from the reader (its title bar, the chapters key) its title page is already open.
+            if ((navigator.lastItem as? MangaScreen)?.mangaId != tab.mangaIdToOpen) {
+                navigator.push(MangaScreen(tab.mangaIdToOpen))
+            }
+            return
+        }
+        val (section, screen) = when (tab) {
+            is HomeScreen.Tab.Library, HomeScreen.Tab.Updates -> TvSection.MANGA to null
+            HomeScreen.Tab.History -> TvSection.MANGA to TvMangaHistoryScreen()
+            is HomeScreen.Tab.Browse -> TvSection.SOURCES to null
+            HomeScreen.Tab.Search -> TvSection.SEARCH to null
+            is HomeScreen.Tab.More -> if (tab.toDownloads) {
+                TvSection.MANGA to TvDownloadQueueScreen()
+            } else {
+                TvSection.SETTINGS to null
+            }
+        }
+        navigator.popUntilRoot()
+        TvRootScreen.open(section)
+        screen?.let(navigator::push)
+    }
+
     private fun Intent.isAddExtensionStoreIntent(): Boolean {
         return (scheme == "tachiyomi" && data?.host == "add-repo") ||
             (scheme == "mihon" && data?.host == "extension-store")
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (isTelevision()) {
+            val mapped = event.remapGamepad(GamepadMaps.BROWSE)
+            if (mapped != null) {
+                super.dispatchKeyEvent(mapped)
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     companion object {
@@ -684,6 +786,18 @@ class MainActivity : BaseActivity() {
         const val INTENT_MEDIA_URL = "url"
         const val INTENT_MEDIA_TITLE = "title"
         const val INTENT_MEDIA_COVER = "cover"
+
+        /** Resumes an episode or chapter launched from Android TV's Play Next row. */
+        const val INTENT_WATCH_NEXT = "app.yorin.WATCH_NEXT"
+        const val INTENT_WN_KIND = "wn_kind"
+        const val INTENT_WN_ITEM_KEY = "wn_item_key"
+        const val INTENT_WN_UNIT_KEY = "wn_unit_key"
+        const val INTENT_WN_POSITION = "wn_position"
+        const val INTENT_WN_LENGTH = "wn_length"
+        const val INTENT_WN_TITLE = "wn_title"
+        const val INTENT_WN_COVER = "wn_cover"
+        const val INTENT_WN_UNIT_LABEL = "wn_unit_label"
+        const val INTENT_WN_SOURCE_NAME = "wn_source_name"
     }
 }
 

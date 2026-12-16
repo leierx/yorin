@@ -33,6 +33,8 @@ import androidx.compose.ui.util.fastMaxBy
 import dev.icerock.moko.resources.StringResource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.TvSafeVertical
 
 val DownloadedOnlyBannerBackgroundColor
     @Composable get() = MaterialTheme.colorScheme.tertiary
@@ -66,7 +68,8 @@ fun AppStateBanners(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
-    val mainInsets = WindowInsets.statusBars
+    // On TV the first banner keeps its text out of the overscan, as it keeps it under the status bar on a phone.
+    val mainInsets = if (LocalIsTv.current) WindowInsets(top = TvSafeVertical) else WindowInsets.statusBars
     val mainInsetsTop = mainInsets.getTop(density)
     SubcomposeLayout(modifier = modifier) { constraints ->
         val indexingPlaceable = subcompose(0) {

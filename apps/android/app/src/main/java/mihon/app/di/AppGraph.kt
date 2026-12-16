@@ -106,6 +106,7 @@ import mihon.feature.suwayomi.SuwayomiServers
 import mihon.feature.titles.TitleAliases
 import mihon.feature.trackerimport.TrackerImportManager
 import mihon.feature.tracklibrary.TrackLibraryPreferences
+import mihon.feature.tv.TvWatchNextPublisher
 import mihon.feature.yorinserver.YorinServerConnections
 import nl.adaptivity.xmlutil.serialization.XML
 import shiori.domain.media.repository.MediaEpisodeRepository
@@ -168,6 +169,7 @@ interface AppGraph : ViewModelGraph {
     val folderSync: FolderSync
     val continueOn: ContinueOnCenter
     val nowPlayingPublisher: NowPlayingPublisher
+    val tvWatchNextPublisher: TvWatchNextPublisher
     val habitsPreferences: HabitsPreferences
     val readingHabits: ReadingHabits
     val readingPlanCenter: ReadingPlanCenter

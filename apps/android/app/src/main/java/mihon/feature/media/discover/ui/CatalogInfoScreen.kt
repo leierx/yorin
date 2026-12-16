@@ -9,13 +9,16 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -38,8 +41,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -64,7 +74,10 @@ import mihon.icons.materialsymbols.rounded.Add
 import mihon.icons.materialsymbols.rounded.Search
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.material.TvSafeInsets
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.tvInitialFocus
 
 /**
  * An AniList title on its own: what it is, and how to watch it. Opened from ⓘ, or when no installed source has the
@@ -91,6 +104,14 @@ class CatalogInfoScreen(private val media: CatalogMedia) : Screen() {
         val open: (CatalogMatch) -> Unit = {
             navigator.push(MediaDetailScreen(it.sourceId, it.url, it.title, it.cover ?: media.cover))
         }
+        val isTv = LocalIsTv.current
+        val plan = remember { FocusRequester() }
+        // On TV the text keeps inside the overscan margins; the banner still runs to the edges.
+        val sides = if (isTv) {
+            Modifier.windowInsetsPadding(TvSafeInsets.only(WindowInsetsSides.Horizontal))
+        } else {
+            Modifier
+        }
 
         Box(
             Modifier
@@ -104,10 +125,11 @@ class CatalogInfoScreen(private val media: CatalogMedia) : Screen() {
                     .navigationBarsPadding()
                     .padding(bottom = 24.dp),
             ) {
-                Header(full)
-                Column(Modifier.padding(horizontal = 20.dp)) {
+                Header(full, sides)
+                Column(sides.padding(horizontal = 20.dp)) {
                     Spacer(Modifier.height(16.dp))
                     val current = match
+                    // On TV the remote starts on the main button, not on the back arrow.
                     when {
                         current == null -> Row(verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -120,7 +142,10 @@ class CatalogInfoScreen(private val media: CatalogMedia) : Screen() {
                         }
                         current.getOrNull() != null -> {
                             val found = current.getOrNull()!!
-                            Button(onClick = { open(found) }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                            Button(
+                                onClick = { open(found) },
+                                modifier = Modifier.then(tvInitialFocus()).fillMaxWidth().height(48.dp),
+                            ) {
                                 Icon(MaterialSymbols.RoundedFilled.PlayArrow, null)
                                 Spacer(Modifier.width(6.dp))
                                 Text(stringResource(MR.strings.discover_watch))
@@ -134,7 +159,10 @@ class CatalogInfoScreen(private val media: CatalogMedia) : Screen() {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Spacer(Modifier.height(10.dp))
-                            Button(onClick = { picking = true }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                            Button(
+                                onClick = { picking = true },
+                                modifier = Modifier.then(tvInitialFocus()).fillMaxWidth().height(48.dp),
+                            ) {
                                 Icon(MaterialSymbols.Rounded.Search, null)
                                 Spacer(Modifier.width(6.dp))
                                 Text(stringResource(MR.strings.discover_find_on_sources))
@@ -144,7 +172,7 @@ class CatalogInfoScreen(private val media: CatalogMedia) : Screen() {
                     Spacer(Modifier.height(8.dp))
                     FilledTonalButton(
                         onClick = { actions.addToPlan(media) },
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        modifier = Modifier.focusRequester(plan).fillMaxWidth().height(48.dp),
                     ) {
                         Icon(MaterialSymbols.Rounded.Add, null)
                         Spacer(Modifier.width(6.dp))
@@ -153,7 +181,15 @@ class CatalogInfoScreen(private val media: CatalogMedia) : Screen() {
                     Details(full)
                 }
             }
-            AppBar(title = null, backgroundColor = Color.Transparent, navigateUp = navigator::pop)
+            // The page runs under the bar, so Down from its back arrow finds nothing: on TV it goes to the buttons.
+            Box(
+                Modifier.onPreviewKeyEvent {
+                    isTv && it.key == Key.DirectionDown && it.type == KeyEventType.KeyDown &&
+                        runCatching { plan.requestFocus() }.getOrDefault(false)
+                },
+            ) {
+                AppBar(title = null, backgroundColor = Color.Transparent, navigateUp = navigator::pop)
+            }
         }
 
         if (picking) {
@@ -174,7 +210,7 @@ class CatalogInfoScreen(private val media: CatalogMedia) : Screen() {
 }
 
 @Composable
-private fun Header(media: CatalogMedia) {
+private fun Header(media: CatalogMedia, sides: Modifier) {
     Box(Modifier.fillMaxWidth()) {
         AsyncImage(
             model = media.banner ?: media.cover,
@@ -200,7 +236,7 @@ private fun Header(media: CatalogMedia) {
                 ),
         )
         Row(
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 150.dp),
+            modifier = sides.padding(start = 20.dp, end = 20.dp, top = 150.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
             MangaCover.Book(data = media.cover, modifier = Modifier.width(108.dp), contentDescription = media.title)

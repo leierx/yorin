@@ -10,13 +10,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import eu.kanade.tachiyomi.ui.browse.BrowseTab
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
+import mihon.feature.sources.SourceKind
+import mihon.feature.sources.SourcesScreen
 import mihon.feature.tv.TvChoicePanel
 import mihon.feature.tv.TvItem
-import mihon.feature.tv.TvMangaBrowseScreen
+import mihon.feature.tv.TvPhoneScreen
 import mihon.feature.tv.TvRowData
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -105,13 +106,15 @@ fun TvMissingSourcePanel(source: MissingSource, onDismiss: () -> Unit) {
         current = null,
         onDismissRequest = onDismiss,
         onPick = { key ->
-            onDismiss()
             when (key) {
                 INSTALL -> {
-                    BrowseTab.showExtension(source.sourceName.ifBlank { null })
-                    navigator.push(TvMangaBrowseScreen())
+                    onDismiss()
+                    navigator.push(TvPhoneScreen(SourcesScreen(SourceKind.MANGA, query = source.sourceName.trim())))
                 }
-                FIND -> scope.launch { ContinueOnOpener.findElsewhere(context, navigator, source) }
+                FIND -> scope.launch {
+                    ContinueOnOpener.findElsewhere(context, navigator, source)
+                    onDismiss()
+                }
             }
         },
     )

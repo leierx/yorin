@@ -5,6 +5,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -16,6 +17,7 @@ import mihon.feature.managesources.RemoveDialog
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.IosColors
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 
 /** An installed source Yorin can take off the device or out of the app: APK, JS, Aniyomi, media source or novel plugin. */
 val ManagedItem.canUninstall: Boolean
@@ -46,7 +48,7 @@ fun uninstallableByKey(items: List<ManagedItem>, key: String?): ManagedItem? =
 /** The "Uninstall" entry of a source row's long-press menu. */
 @Composable
 fun UninstallMenu(expanded: Boolean, onDismiss: () -> Unit, onUninstall: () -> Unit) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, modifier = Modifier.tvFocusOnEnter(expanded)) {
         DropdownMenuItem(
             text = { Text(stringResource(MR.strings.ext_uninstall), color = IosColors.Red) },
             onClick = {

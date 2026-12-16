@@ -27,6 +27,10 @@ import androidx.compose.ui.unit.dp
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.ScrollbarLazyColumn
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.rememberOpening
+import tachiyomi.presentation.core.util.tvFocusOnEnter
+import tachiyomi.presentation.core.util.tvInitialFocus
 
 @Composable
 fun <T> ListPreferenceWidget(
@@ -68,14 +72,19 @@ fun <T> ListPreferenceDialog(
     onDismissRequest: () -> Unit,
     message: String? = null,
 ) {
+    val isTv = LocalIsTv.current
+    val focusSelected = rememberOpening()
     AlertDialog(
         onDismissRequest = onDismissRequest,
+        // With a selection, that row takes focus instead of the first one
+        modifier = Modifier.tvFocusOnEnter(enabled = value !in entries),
         title = title?.let { { Text(text = it) } },
         text = {
             Column {
                 if (message != null) PreferenceDialogMessage(message)
                 Box(modifier = Modifier.weight(1f, fill = false)) {
-                    val state = rememberLazyListState()
+                    // On TV the selected entry takes focus, so it has to be composed.
+                    val state = rememberLazyListState(if (isTv) entries.keys.indexOf(value).coerceAtLeast(0) else 0)
                     ScrollbarLazyColumn(state = state) {
                         entries.forEach { current ->
                             val isSelected = value == current.key
@@ -87,6 +96,8 @@ fun <T> ListPreferenceDialog(
                                         onValueChange(current.key)
                                         onDismissRequest()
                                     },
+                                    modifier = Modifier
+                                        .then(tvInitialFocus(isSelected && focusSelected)),
                                 )
                             }
                         }
@@ -114,10 +125,11 @@ private fun DialogRow(
     label: String,
     isSelected: Boolean,
     onSelected: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
+        modifier = modifier
             .clip(MaterialTheme.shapes.small)
             .selectable(
                 selected = isSelected,

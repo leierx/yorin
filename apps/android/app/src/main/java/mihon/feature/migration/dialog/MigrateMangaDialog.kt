@@ -45,6 +45,7 @@ import tachiyomi.presentation.core.components.LabeledCheckbox
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.LoadingScreen
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 
 @Composable
 internal fun Screen.MigrateMangaDialog(
@@ -73,6 +74,7 @@ internal fun Screen.MigrateMangaDialog(
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
+        modifier = Modifier.tvFocusOnEnter(),
         title = {
             Text(text = stringResource(MR.strings.migration_dialog_what_to_include))
         },

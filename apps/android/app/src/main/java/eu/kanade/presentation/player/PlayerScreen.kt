@@ -1,5 +1,6 @@
 package eu.kanade.presentation.player
 
+import android.view.accessibility.CaptioningManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -11,9 +12,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,12 +35,10 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -64,14 +61,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -83,10 +81,10 @@ import eu.kanade.tachiyomi.ui.player.LoadingStatus
 import eu.kanade.tachiyomi.ui.player.PlayerGestures
 import eu.kanade.tachiyomi.ui.player.PlayerPhase
 import eu.kanade.tachiyomi.ui.player.PlayerPreferences
+import eu.kanade.tachiyomi.ui.player.PlayerToast
 import eu.kanade.tachiyomi.ui.player.PlayerViewModel
 import eu.kanade.tachiyomi.ui.player.SubtitleStyle
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import mihon.feature.media.core.StreamKind
 import mihon.feature.media.torrent.TorrentWarningDialog
 import mihon.feature.media.ui.detail.StreamGroups
@@ -99,14 +97,12 @@ import mihon.icons.materialsymbols.rounded.Storage
 import mihon.icons.materialsymbols.rounded.Subtitles
 import mihon.icons.materialsymbols.rounded.Tune
 import mihon.icons.materialsymbols.roundedfilled.Pause
-import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.collectAsState as collectPreference
 
 private const val AUTO_HIDE_MS = 4_000L
-private const val TV_SEEK_MS = 10_000L
 
 /** Width from which the player shows the watch page as a side panel next to the video (tablets, desktop). */
 private val WIDE_MIN = 840.dp
@@ -167,6 +163,7 @@ fun PlayerScreen(
             loadSubtitleFile = subtitleFile,
             playEpisode = viewModel::playEpisode,
             switchSource = viewModel::switchSource,
+            setFit = viewModel::setFit,
             setSleepMinutes = viewModel::setSleepMinutes,
             setSleepEndOfEpisode = viewModel::setSleepEndOfEpisode,
             cancelSleepTimer = viewModel::cancelSleepTimer,
@@ -176,8 +173,11 @@ fun PlayerScreen(
         )
     }
 
+    val isTv = LocalIsTv.current
     BackHandler(enabled = sheet != null || state.locked) {
-        if (sheet != null) sheet = null
+        if (sheet != null) {
+            sheet = if (isTv && sheet == PlayerSheet.SUBTITLE_STYLE) PlayerSheet.AUDIO_SUBS else null
+        }
     }
     BackHandler(enabled = sheet == null && !state.locked && state.subtitleSync != null) {
         viewModel.cancelSubtitleSync()
@@ -190,9 +190,22 @@ fun PlayerScreen(
         return
     }
 
+    val remoteKeys = if (isTv) {
+        Modifier.onKeyEvent { event ->
+            val target = when (event.key) {
+                Key.Menu -> PlayerSheet.MORE
+                Key.Captions -> PlayerSheet.AUDIO_SUBS
+                else -> return@onKeyEvent false
+            }
+            if (event.type == KeyEventType.KeyDown) sheet = if (sheet == target) null else target
+            true
+        }
+    } else {
+        Modifier
+    }
     GlassTheme {
-        BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
-            val wide = maxWidth >= WIDE_MIN && (LocalIsTv.current || minOf(maxWidth, maxHeight) >= TABLET_MIN)
+        BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).then(remoteKeys)) {
+            val wide = maxWidth >= WIDE_MIN && (isTv || minOf(maxWidth, maxHeight) >= TABLET_MIN)
             LaunchedEffect(wide) { window.wide = wide }
             when {
                 wide -> {
@@ -207,7 +220,7 @@ fun PlayerScreen(
                                 onBack,
                                 onToggleFullscreen,
                                 onEnterPip,
-                                sheetOpen = sheet != null,
+                                sheet = sheet,
                                 onOpenTitle = onOpenTitle,
                             ) { sheet = it }
                         }
@@ -221,7 +234,7 @@ fun PlayerScreen(
                             }
                         }
                     }
-                    SidePanel(visible = sheet != null, onDismiss = { sheet = null }) {
+                    PlayerSidePanel(sheet = sheet, onDismiss = { sheet = null }) {
                         sheet?.let { PlayerSheetContent(it, state, preferences, actions) }
                     }
                 }
@@ -235,10 +248,10 @@ fun PlayerScreen(
                         onBack,
                         onToggleFullscreen,
                         onEnterPip,
-                        sheetOpen = sheet != null,
+                        sheet = sheet,
                         onOpenTitle = onOpenTitle,
                     ) { sheet = it }
-                    SidePanel(visible = sheet != null, onDismiss = { sheet = null }) {
+                    PlayerSidePanel(sheet = sheet, onDismiss = { sheet = null }) {
                         sheet?.let { PlayerSheetContent(it, state, preferences, actions) }
                     }
                 }
@@ -283,66 +296,26 @@ fun PlayerScreen(
     }
 }
 
-/** The Sources and Episodes panel's share of a TV screen's width. */
-private const val TV_PANEL_FRACTION = 0.33f
-
 private enum class VideoMode { PORTRAIT, FULLSCREEN, WIDE, PIP }
-
-/** iOS `PlayerSidePanel`: dark glass on the right, over the video, with a light scrim that closes it. */
-@Composable
-private fun SidePanel(visible: Boolean, onDismiss: () -> Unit, content: @Composable () -> Unit) {
-    AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut()) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.25f))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss,
-                ),
-        )
-    }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
-        AnimatedVisibility(
-            visible = visible,
-            enter = slideInHorizontally { it },
-            exit = slideOutHorizontally { it },
-        ) {
-            Box(
-                Modifier
-                    // A third of a TV screen: its rows are read from across the room, but the video stays in view.
-                    .then(if (LocalIsTv.current) Modifier.fillMaxWidth(TV_PANEL_FRACTION) else Modifier.width(360.dp))
-                    .fillMaxHeight()
-                    // No backdrop blur over video here, so the panel is near-opaque where iOS frosts.
-                    .background(Color(0xFF1C1C1E).copy(alpha = 0.96f))
-                    .windowInsetsPadding(WindowInsets.displayCutout)
-                    .padding(top = 8.dp)
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
-            ) {
-                // On TV the remote has to land in the panel to reach its tracks.
-                val isTv = LocalIsTv.current
-                val panelFocus = remember { FocusRequester() }
-                if (isTv) {
-                    LaunchedEffect(Unit) {
-                        withFrameNanos {}
-                        runCatching { panelFocus.requestFocus() }
-                    }
-                }
-                Box(Modifier.focusRequester(panelFocus).focusGroup()) { content() }
-            }
-        }
-    }
-}
 
 @Composable
 private fun subtitleStyle(preferences: PlayerPreferences): SubtitleStyle {
-    val size by preferences.subtitleSize.collectPreference()
+    val savedSize by preferences.subtitleSize.collectPreference()
     val weight by preferences.subtitleWeight.collectPreference()
     val color by preferences.subtitleColor.collectPreference()
     val opacity by preferences.subtitleBackgroundOpacity.collectPreference()
     val outline by preferences.subtitleOutline.collectPreference()
     val vertical by preferences.subtitleVerticalPercent.collectPreference()
+    val isTv = LocalIsTv.current
+    val context = LocalContext.current
+    val size = if (isTv && !preferences.subtitleSize.isSet()) {
+        val scale = remember(context) {
+            context.getSystemService(CaptioningManager::class.java)?.fontScale ?: 1f
+        }
+        (savedSize * scale).toInt().coerceIn(50, 200)
+    } else {
+        savedSize
+    }
     return SubtitleStyle(size, weight, color, opacity, outline, vertical)
 }
 
@@ -356,10 +329,11 @@ private fun VideoArea(
     onBack: () -> Unit,
     onToggleFullscreen: () -> Unit,
     onEnterPip: (() -> Unit)?,
-    sheetOpen: Boolean = false,
+    sheet: PlayerSheet? = null,
     onOpenTitle: (() -> Unit)? = null,
     onSheet: (PlayerSheet) -> Unit,
 ) {
+    val sheetOpen = sheet != null
     val state by viewModel.state.collectAsState()
     val position by viewModel.position.collectAsState()
     val cues by viewModel.cues.collectAsState()
@@ -380,6 +354,17 @@ private fun VideoArea(
     var flash by remember { mutableIntStateOf(0) }
     var flashPlaying by remember { mutableStateOf(false) }
     val playFocus = remember { FocusRequester() }
+    val sheetFocus = remember { FocusRequester() }
+    val pillFocus = remember { FocusRequester() }
+    val startOverFocus = remember { FocusRequester() }
+    val upNextFocus = remember { FocusRequester() }
+    val retryFocus = remember { FocusRequester() }
+    val syncFocus = remember { FocusRequester() }
+    var videoFocused by remember { mutableStateOf(false) }
+    var areaFocused by remember { mutableStateOf(false) }
+    var bareSeekTarget by remember { mutableStateOf<Long?>(null) }
+    var bareSeekOrigin by remember { mutableStateOf(0L) }
+    var bareSeekRepeats by remember { mutableStateOf(0) }
 
     // On TV a sheet keeps the controls up, so Back from it lands on the button that opened it.
     val keepVisible = !state.isPlaying || scrubbing || state.phase == PlayerPhase.FAILED || (isTv && sheetOpen)
@@ -408,27 +393,66 @@ private fun VideoArea(
     val remote = if (isTv && !minimal) {
         Modifier
             .focusRequester(keyFocus)
+            .onFocusChanged {
+                videoFocused = it.isFocused
+                areaFocused = it.hasFocus
+            }
             .onPreviewKeyEvent {
                 bump()
                 false
             }
             .onKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown || viewModel.state.value.locked) return@onKeyEvent false
+                if (viewModel.state.value.locked || controlsVisible) {
+                    bareSeekTarget = null
+                    bareSeekRepeats = 0
+                    return@onKeyEvent false
+                }
+                if (event.type == KeyEventType.KeyUp &&
+                    (event.key == Key.DirectionLeft || event.key == Key.DirectionRight)
+                ) {
+                    val target = bareSeekTarget ?: return@onKeyEvent false
+                    bareSeekTarget = null
+                    bareSeekRepeats = 0
+                    viewModel.seekTo(target)
+                    return@onKeyEvent true
+                }
+                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                if (event.key == Key.DirectionUp || event.key == Key.DirectionDown) {
+                    controlsVisible = true
+                    return@onKeyEvent true
+                }
+                // A card over the video (up next, a failed stream, subtitle sync) holds focus: its buttons take OK.
+                if (!videoFocused) return@onKeyEvent false
                 when (event.key) {
                     Key.DirectionLeft, Key.DirectionRight -> {
-                        if (controlsVisible) return@onKeyEvent false
-                        viewModel.seekBy(if (event.key == Key.DirectionLeft) -TV_SEEK_MS else TV_SEEK_MS)
+                        val stepMs = step * 1000L
+                        val dir = if (event.key == Key.DirectionLeft) -1 else 1
+                        val pos = viewModel.position.value
+                        if (pos.durationMs <= 0L) {
+                            if (event.nativeKeyEvent.repeatCount == 0) viewModel.seekBy(dir * stepMs)
+                        } else {
+                            if (bareSeekTarget == null) bareSeekOrigin = pos.positionMs
+                            bareSeekRepeats++
+                            val size = when {
+                                bareSeekRepeats > 24 -> 60_000L
+                                bareSeekRepeats > 8 -> 30_000L
+                                else -> stepMs
+                            }
+                            bareSeekTarget = ((bareSeekTarget ?: pos.positionMs) + dir * size)
+                                .coerceIn(0L, pos.durationMs)
+                        }
                     }
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                        // With only the video showing, OK plays and pauses; Up or Down brings the controls.
-                        if (controlsVisible) return@onKeyEvent false
-                        flashPlaying = !viewModel.state.value.isPlaying
-                        flash++
-                        viewModel.togglePlay()
-                    }
-                    Key.DirectionUp, Key.DirectionDown -> {
-                        if (controlsVisible) return@onKeyEvent false
-                        controlsVisible = true
+                        // A held OK repeats: it would pause and play again many times a second.
+                        if (event.nativeKeyEvent.repeatCount > 0) return@onKeyEvent true
+                        val pill = viewModel.state.value.skipPill
+                        if (pill != null) {
+                            viewModel.skipSegment(pill)
+                        } else {
+                            flashPlaying = !viewModel.state.value.toggleWillPause
+                            flash++
+                            viewModel.togglePlay()
+                        }
                     }
                     else -> return@onKeyEvent false
                 }
@@ -486,15 +510,49 @@ private fun VideoArea(
         }
 
         val showChrome = controlsVisible && !state.locked && !minimal && state.phase != PlayerPhase.FAILED
-        // On TV, Back first puts the controls away; the next one leaves the player.
+        // On TV, Back first puts the controls away; the next one asks for another, so that a stray press doesn't end
+        // the episode. Not while it loads: there is nothing to lose yet.
         BackHandler(enabled = isTv && showChrome && !sheetOpen) { controlsVisible = false }
+        BackHandler(
+            enabled = isTv && !showChrome && !sheetOpen && !loading && !state.locked && state.subtitleSync == null &&
+                state.phase != PlayerPhase.FAILED,
+        ) {
+            if (state.toast == PlayerToast.ConfirmExit) onBack() else viewModel.confirmExit()
+        }
+        val overlayFocus = when {
+            state.deadEnd != null && state.phase == PlayerPhase.FAILED -> retryFocus
+            state.upNext?.countdown != null && !state.locked -> upNextFocus
+            state.subtitleSync != null -> syncFocus
+            else -> null
+        }
+        val defaultFocus = overlayFocus ?: if (showChrome) playFocus else keyFocus
+        var lastSheet by remember { mutableStateOf<PlayerSheet?>(null) }
         if (isTv && !minimal) {
-            LaunchedEffect(showChrome) {
-                // The controls fade in over a few frames: keep asking until Play/Pause has focus.
+            LaunchedEffect(showChrome, overlayFocus) {
+                if (sheet != null) return@LaunchedEffect
+                // The controls fade in over a few frames: keep asking until the target has focus.
                 repeat(3) {
                     withFrameNanos {}
-                    runCatching { if (showChrome) playFocus.requestFocus() else keyFocus.requestFocus() }
+                    runCatching { defaultFocus.requestFocus() }
                 }
+            }
+            LaunchedEffect(sheet) {
+                if (sheet != null) {
+                    lastSheet = if (sheet == PlayerSheet.SUBTITLE_STYLE) PlayerSheet.AUDIO_SUBS else sheet
+                    return@LaunchedEffect
+                }
+                if (lastSheet == null) return@LaunchedEffect
+                val target = overlayFocus ?: if (showChrome) sheetFocus else keyFocus
+                repeat(3) {
+                    withFrameNanos {}
+                    runCatching { target.requestFocus() }
+                }
+            }
+            LaunchedEffect(areaFocused, sheetOpen) {
+                if (areaFocused || sheetOpen) return@LaunchedEffect
+                // What held focus went away (a pill or card that timed out): the remote needs somewhere to land.
+                repeat(2) { withFrameNanos {} }
+                runCatching { defaultFocus.requestFocus() }
             }
         }
         val subtitleInset = when {
@@ -505,7 +563,13 @@ private fun VideoArea(
             showChrome -> 52.dp
             else -> if (fullscreen) 32.dp else 12.dp
         }
-        SubtitleOverlay(cues, style, if (fullscreen) 1f else 0.75f, subtitleInset)
+        SubtitleOverlay(
+            cues,
+            style,
+            if (fullscreen) 1f else 0.75f,
+            subtitleInset,
+            sideInset = if (isTv && !minimal) TvPlayerSafeHorizontal else 0.dp,
+        )
         if (minimal) return@Box
 
         PlayerGestureLayer(
@@ -547,7 +611,13 @@ private fun VideoArea(
                     max = if (kind == LevelKind.BRIGHTNESS) 1f else system.maxVolume,
                 )
             }
-            gestures.scrubTarget?.let { ScrubBubble(it, gestures.scrubDelta, state.episode?.still ?: state.artworkUrl) }
+            val scrubAt = gestures.scrubTarget ?: bareSeekTarget
+            val scrubBy = if (gestures.scrubTarget != null) {
+                gestures.scrubDelta
+            } else {
+                (bareSeekTarget ?: 0L) - bareSeekOrigin
+            }
+            scrubAt?.let { ScrubBubble(it, scrubBy, state.episode?.still ?: state.artworkUrl) }
         }
         if (isTv) PlayPauseFlash(flash, flashPlaying, Modifier.align(Alignment.Center))
         if (state.boosting) BoostBadge(Modifier.align(Alignment.TopCenter).padding(top = 24.dp))
@@ -558,9 +628,15 @@ private fun VideoArea(
                 TvPlayerControls(
                     state = state,
                     position = position,
-                    hasNext = state.episodes.indexOfFirst { it.id == state.episode?.id } in
-                        0 until state.episodes.lastIndex,
+                    seekSeconds = step,
                     playFocus = playFocus,
+                    sheetFocus = sheetFocus,
+                    lastSheet = lastSheet,
+                    aboveBar = when {
+                        state.skipPill != null || state.upNext?.let { it.countdown == null } == true -> pillFocus
+                        state.resumePrompt != null -> startOverFocus
+                        else -> null
+                    },
                     onTogglePlay = {
                         bump()
                         viewModel.togglePlay()
@@ -569,12 +645,15 @@ private fun VideoArea(
                         bump()
                         viewModel.seekTo(it)
                     },
+                    onPrevious = {
+                        bump()
+                        viewModel.previous()
+                    },
                     onNext = {
                         bump()
                         viewModel.next()
                     },
                     onSheet = openSheet,
-                    sheetOpen = sheetOpen,
                     onOpenTitle = onOpenTitle,
                     onHide = { controlsVisible = false },
                     onInteract = ::bump,
@@ -693,6 +772,7 @@ private fun VideoArea(
                 onTap = viewModel::subtitleSyncTap,
                 onDone = viewModel::finishSubtitleSync,
                 onCancel = viewModel::cancelSubtitleSync,
+                nowFocus = syncFocus,
                 modifier = Modifier.align(Alignment.TopCenter).then(cutout).padding(top = 56.dp),
             )
         }
@@ -714,17 +794,32 @@ private fun VideoArea(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .then(cutout)
-                    .padding(horizontal = if (fullscreen) 28.dp else 12.dp)
+                    .padding(
+                        horizontal = when {
+                            isTv -> TvPlayerSafeHorizontal
+                            fullscreen -> 28.dp
+                            else -> 12.dp
+                        },
+                    )
                     .padding(bottom = pillBottom),
                 verticalAlignment = Alignment.Bottom,
             ) {
-                state.resumePrompt?.let { ResumePill(it, onStartOver = viewModel::startOver) }
+                state.resumePrompt?.let {
+                    ResumePill(it, onStartOver = viewModel::startOver, startOverFocus = startOverFocus)
+                }
                 Spacer(Modifier.weight(1f))
                 val pill = state.skipPill
                 val upNext = state.upNext
                 when {
-                    pill != null -> SkipPill(pill, onSkip = { viewModel.skipSegment(pill) })
-                    upNext != null && upNext.countdown == null -> NextEpisodePill(onClick = viewModel::playUpNext)
+                    pill != null -> SkipPill(
+                        pill,
+                        onSkip = { viewModel.skipSegment(pill) },
+                        modifier = Modifier.focusRequester(pillFocus),
+                    )
+                    upNext != null && upNext.countdown == null -> NextEpisodePill(
+                        onClick = viewModel::playUpNext,
+                        modifier = Modifier.focusRequester(pillFocus),
+                    )
                 }
             }
             val upNext = state.upNext
@@ -740,6 +835,7 @@ private fun VideoArea(
                         fallbackStill = state.artworkUrl,
                         onPlay = viewModel::playUpNext,
                         onCancel = viewModel::cancelUpNext,
+                        cancelFocus = upNextFocus,
                     )
                 }
             }
@@ -761,65 +857,11 @@ private fun VideoArea(
                     onPickSource = { openSheet(PlayerSheet.SOURCES) },
                     onBack = onBack,
                     modifier = Modifier.align(Alignment.Center).padding(16.dp),
+                    retryFocus = retryFocus,
                 )
             }
         }
     }
-}
-
-/** Two-tap sync: "Tap when you hear" a line, then a later one. */
-@Composable
-private fun SyncBanner(
-    step: Int,
-    text: String,
-    onTap: () -> Unit,
-    onDone: () -> Unit,
-    onCancel: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier
-            .widthIn(max = 420.dp)
-            .readerGlass(RoundedCornerShape(20.dp), tint = 0.55f)
-            .padding(14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            stringResource(MR.strings.player_sync_step, step),
-            fontSize = 12.sp,
-            color = Color.White.copy(alpha = 0.7f),
-            fontWeight = FontWeight.SemiBold,
-        )
-        Text(stringResource(MR.strings.player_sync_hint), fontSize = 13.sp, color = Color.White)
-        Text(
-            text = styled(text),
-            fontWeight = FontWeight.SemiBold,
-            color = Color.White,
-            textAlign = TextAlign.Center,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SyncButton(stringResource(MR.strings.player_sync_now), primary = true, onClick = onTap)
-            if (step == 2) SyncButton(stringResource(MR.strings.player_sync_done), primary = false, onClick = onDone)
-            SyncButton(stringResource(MR.strings.action_cancel), primary = false, onClick = onCancel)
-        }
-    }
-}
-
-@Composable
-private fun SyncButton(text: String, primary: Boolean, onClick: () -> Unit) {
-    Text(
-        text = text,
-        color = if (primary) Color.Black else Color.White,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (primary) Color.White else ControlFill)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 9.dp),
-    )
 }
 
 /** iOS `PlayerWatchPage`: title, quick actions, the version picker and the episode list under the video. */
@@ -952,40 +994,5 @@ fun KindPicker(kinds: List<StreamKind>, selected: StreamKind?, onSelect: (Stream
                     .padding(vertical = 7.dp),
             )
         }
-    }
-}
-
-/** The TV's answer to OK while only the video shows: a round Play or Pause badge that grows and fades. */
-@Composable
-private fun PlayPauseFlash(tick: Int, playing: Boolean, modifier: Modifier = Modifier) {
-    val alpha = remember { androidx.compose.animation.core.Animatable(0f) }
-    val scale = remember { androidx.compose.animation.core.Animatable(1f) }
-    LaunchedEffect(tick) {
-        if (tick == 0) return@LaunchedEffect
-        alpha.snapTo(1f)
-        scale.snapTo(0.8f)
-        launch { scale.animateTo(1.25f, androidx.compose.animation.core.tween(650)) }
-        delay(250)
-        alpha.animateTo(0f, androidx.compose.animation.core.tween(400))
-    }
-    if (alpha.value == 0f) return
-    Box(
-        modifier
-            .graphicsLayer {
-                this.alpha = alpha.value
-                scaleX = scale.value
-                scaleY = scale.value
-            }
-            .size(96.dp)
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.55f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            if (playing) MaterialSymbols.RoundedFilled.PlayArrow else MaterialSymbols.RoundedFilled.Pause,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(52.dp),
-        )
     }
 }

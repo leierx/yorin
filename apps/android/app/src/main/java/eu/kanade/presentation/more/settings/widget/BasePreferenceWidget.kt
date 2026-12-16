@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.more.settings.LocalPreferenceHighlighted
 import eu.kanade.presentation.more.settings.LocalPreferenceMinHeight
 import kotlinx.coroutines.delay
+import tachiyomi.presentation.core.util.tvFocusKey
 import kotlin.time.Duration.Companion.seconds
 
 @Composable
@@ -52,6 +53,7 @@ internal fun BasePreferenceWidget(
         modifier = modifier
             .highlightBackground(highlighted)
             .sizeIn(minHeight = minHeight)
+            .then(if (enabled && onClick != null && !title.isNullOrBlank()) Modifier.tvFocusKey(title) else Modifier)
             .clickable(enabled = enabled && onClick != null, onClick = { onClick?.invoke() })
             .fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,

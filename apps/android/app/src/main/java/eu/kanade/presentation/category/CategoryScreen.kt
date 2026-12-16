@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -19,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.category.components.CategoryFloatingActionButton
 import eu.kanade.presentation.category.components.CategoryListItem
@@ -42,6 +45,7 @@ import tachiyomi.presentation.core.theme.GroupedSectionFooter
 import tachiyomi.presentation.core.theme.GroupedSectionHeader
 import tachiyomi.presentation.core.theme.GroupedSeparator
 import tachiyomi.presentation.core.theme.groupedRow
+import tachiyomi.presentation.core.util.LocalIsTv
 
 /** What the manga library's categories screen does with smart categories; media categories have none. */
 @Immutable
@@ -83,7 +87,11 @@ fun CategoryScreen(
     ) { paddingValues ->
         if (state.isEmpty && state.smart == null) {
             EmptyScreen(
-                stringRes = MR.strings.information_empty_category,
+                stringRes = if (LocalIsTv.current) {
+                    MR.strings.information_empty_category_tv
+                } else {
+                    MR.strings.information_empty_category
+                },
                 modifier = Modifier.padding(paddingValues),
             )
             return@Scaffold
@@ -115,6 +123,15 @@ private fun CategoryContent(
     val smart = state.smart?.takeIf { smartActions != null }
     val categoriesState = remember { categories.toMutableStateList() }
     val smartState = remember { smart?.categories.orEmpty().toMutableStateList() }
+    fun moveCategory(from: Int, to: Int) {
+        val item = categoriesState.removeAt(from)
+        categoriesState.add(to, item)
+        onChangeOrder(item, to)
+    }
+    fun moveSmart(from: Int, to: Int) {
+        smartState.add(to, smartState.removeAt(from))
+        smartActions?.onMove(from, to)
+    }
     // Rows move by key within their own list; headers and other rows in between don't shift their positions
     val reorderableState = rememberReorderableLazyListState(lazyListState, paddingValues) { from, to ->
         val fromKey = from.key as? String ?: return@rememberReorderableLazyListState
@@ -122,17 +139,12 @@ private fun CategoryContent(
         val fromCategory = categoriesState.indexOfFirst { it.key == fromKey }
         val toCategory = categoriesState.indexOfFirst { it.key == toKey }
         if (fromCategory >= 0 && toCategory >= 0) {
-            val item = categoriesState.removeAt(fromCategory)
-            categoriesState.add(toCategory, item)
-            onChangeOrder(item, toCategory)
+            moveCategory(fromCategory, toCategory)
             return@rememberReorderableLazyListState
         }
         val fromSmart = smartState.indexOfFirst { it.key == fromKey }
         val toSmart = smartState.indexOfFirst { it.key == toKey }
-        if (fromSmart >= 0 && toSmart >= 0) {
-            smartState.add(toSmart, smartState.removeAt(fromSmart))
-            smartActions?.onMove(fromSmart, toSmart)
-        }
+        if (fromSmart >= 0 && toSmart >= 0) moveSmart(fromSmart, toSmart)
     }
 
     LaunchedEffect(categories) {
@@ -148,8 +160,13 @@ private fun CategoryContent(
         }
     }
 
+    val direction = LocalLayoutDirection.current
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(top = paddingValues.calculateTopPadding()),
+        modifier = Modifier.fillMaxSize().padding(
+            start = paddingValues.calculateStartPadding(direction),
+            top = paddingValues.calculateTopPadding(),
+            end = paddingValues.calculateEndPadding(direction),
+        ),
         state = lazyListState,
         // Room for the add button
         contentPadding = PaddingValues(bottom = paddingValues.calculateBottomPadding() + 88.dp),
@@ -165,6 +182,9 @@ private fun CategoryContent(
                     if (index > 0) GroupedSeparator()
                     CategoryListItem(
                         category = category,
+                        index = index,
+                        count = categoriesState.size,
+                        onMove = ::moveCategory,
                         onRename = { onClickRename(category) },
                         onDelete = { onClickDelete(category) },
                         shown = smart?.let { category.id !in it.hiddenCategoryIds },
@@ -177,10 +197,12 @@ private fun CategoryContent(
         if (smart == null || smartActions == null) return@LazyColumn
 
         item(key = "footer-categories") {
-            val footer = if (categoriesState.isEmpty()) {
-                MR.strings.information_empty_category
-            } else {
-                MR.strings.categories_yours_footer
+            val isTv = LocalIsTv.current
+            val footer = when {
+                categoriesState.isEmpty() && isTv -> MR.strings.information_empty_category_tv
+                categoriesState.isEmpty() -> MR.strings.information_empty_category
+                isTv -> MR.strings.categories_yours_footer_tv
+                else -> MR.strings.categories_yours_footer
             }
             GroupedSectionFooter(stringResource(footer))
             Spacer(Modifier.height(8.dp))
@@ -193,6 +215,9 @@ private fun CategoryContent(
                     SmartCategoryListItem(
                         category = category,
                         sourceNames = smart.sourceNames,
+                        index = index,
+                        count = smartState.size,
+                        onMove = ::moveSmart,
                         onEdit = { smartActions.onEdit(category) },
                         onToggleShown = { smartActions.onToggleShown(category, it) },
                         modifier = Modifier.groupedRow(index, smartState.size + 1),

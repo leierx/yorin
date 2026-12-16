@@ -6,6 +6,11 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.SeekableTransitionState
 import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
@@ -23,6 +28,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import soup.compose.material.motion.animation.materialSharedAxisX
 import soup.compose.material.motion.animation.rememberSlideDistance
+import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.tvFreshPress
 
 /**
  * For invoking back press to the parent activity
@@ -48,20 +55,28 @@ fun DefaultNavigatorScreenTransition(
     modifier: Modifier = Modifier,
 ) {
     val slideDistance = rememberSlideDistance()
+    val isTv = LocalIsTv.current
     ScreenTransition(
         navigator = navigator,
         transition = {
-            // A predictive back gesture seeks towards the screen under the current one, which is still in the stack
-            val from = navigator.items.indexOf(initialState)
-            val to = navigator.items.indexOf(targetState)
-            materialSharedAxisX(
-                forward = if (from >= 0 && to >= 0) to > from else navigator.lastEvent != StackEvent.Pop,
-                slideDistance = slideDistance,
-            )
+            if (isTv) {
+                // TV screens draw full-screen backdrops: a short fade blends two of them for far fewer frames.
+                fadeIn(tween(TV_FADE_MILLIS)) togetherWith fadeOut(tween(TV_FADE_MILLIS))
+            } else {
+                // A predictive back gesture seeks towards the screen under the current one, which is still in the stack
+                val from = navigator.items.indexOf(initialState)
+                val to = navigator.items.indexOf(targetState)
+                materialSharedAxisX(
+                    forward = if (from >= 0 && to >= 0) to > from else navigator.lastEvent != StackEvent.Pop,
+                    slideDistance = slideDistance,
+                )
+            }
         },
         modifier = modifier,
     )
 }
+
+private const val TV_FADE_MILLIS = 150
 
 @Composable
 fun ScreenTransition(
@@ -70,6 +85,7 @@ fun ScreenTransition(
     modifier: Modifier = Modifier,
     content: ScreenTransitionContent = { it.Content() },
 ) {
+    val isTv = LocalIsTv.current
     val transitionState = remember { SeekableTransitionState(navigator.lastItem) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(navigator.lastItem) {
@@ -85,7 +101,11 @@ fun ScreenTransition(
         modifier = modifier,
     ) { screen ->
         navigator.saveableState("transition", screen) {
-            content(screen)
+            if (isTv) {
+                Box(Modifier.tvFreshPress(), propagateMinConstraints = true) { content(screen) }
+            } else {
+                content(screen)
+            }
         }
     }
 

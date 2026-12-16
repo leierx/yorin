@@ -79,6 +79,7 @@ import tachiyomi.presentation.core.theme.GroupedSectionFooter
 import tachiyomi.presentation.core.theme.GroupedSectionHeader
 import tachiyomi.presentation.core.theme.GroupedSeparator
 import tachiyomi.presentation.core.theme.groupedRow
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 import kotlin.time.Clock
 
 val TrackBadge.title: StringResource
@@ -387,7 +388,11 @@ private fun SmartCategoryEditor(
                     },
                     onClick = { adding = true },
                 )
-                DropdownMenu(expanded = adding, onDismissRequest = { adding = false }) {
+                DropdownMenu(
+                    expanded = adding,
+                    onDismissRequest = { adding = false },
+                    modifier = Modifier.tvFocusOnEnter(adding),
+                ) {
                     SmartRule.Kind.entries.forEach { kind ->
                         DropdownMenuItem(
                             text = { Text(stringResource(kind.title)) },
@@ -474,7 +479,11 @@ private fun RuleValue(rule: SmartRule, choices: SmartRuleChoices, onChange: (Sma
                                     stringResource(MR.strings.smart_category_pick),
                                 )
                             }
-                            DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
+                            DropdownMenu(
+                                expanded = picking,
+                                onDismissRequest = { picking = false },
+                                modifier = Modifier.tvFocusOnEnter(picking),
+                            ) {
                                 choices.genres.forEach { genre ->
                                     DropdownMenuItem(
                                         text = { Text(genre) },
@@ -529,7 +538,11 @@ private fun ChoiceButton(
             Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             Icon(MaterialSymbols.Rounded.KeyboardArrowDown, null, modifier = Modifier.size(20.dp))
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.tvFocusOnEnter(expanded),
+        ) {
             options.forEachIndexed { index, option ->
                 DropdownMenuItem(
                     text = { Text(option) },

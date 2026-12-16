@@ -7,6 +7,8 @@ import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.presentation.theme.colorscheme.BaseColorScheme
 import eu.kanade.presentation.theme.colorscheme.CatppuccinColorScheme
@@ -28,6 +30,7 @@ import mihon.app.di.appGraph
 import tachiyomi.presentation.core.theme.IosShapes
 import tachiyomi.presentation.core.theme.iosTypography
 import tachiyomi.presentation.core.util.isTelevision
+import kotlin.math.roundToInt
 
 @Composable
 fun TachiyomiTheme(
@@ -70,7 +73,7 @@ private fun BaseTachiyomiTheme(
                 isAmoled = isAmoled,
             )
         },
-        typography = IosTypography,
+        typography = if (isTv) TvIosTypography else IosTypography,
         shapes = IosShapes,
         content = content,
     )
@@ -112,3 +115,30 @@ private val colorSchemes: Map<AppTheme, BaseColorScheme> = mapOf(
 )
 
 private val IosTypography = iosTypography()
+
+// Phone screens on TV (settings, sources) are read from across the room.
+private val TvIosTypography = with(IosTypography) {
+    copy(
+        displayLarge = displayLarge.forTv(),
+        displayMedium = displayMedium.forTv(),
+        displaySmall = displaySmall.forTv(),
+        headlineLarge = headlineLarge.forTv(),
+        headlineMedium = headlineMedium.forTv(),
+        headlineSmall = headlineSmall.forTv(),
+        titleLarge = titleLarge.forTv(),
+        titleMedium = titleMedium.forTv(),
+        titleSmall = titleSmall.forTv(),
+        bodyLarge = bodyLarge.forTv(),
+        bodyMedium = bodyMedium.forTv(),
+        bodySmall = bodySmall.forTv(),
+        labelLarge = labelLarge.forTv(),
+        labelMedium = labelMedium.forTv(),
+        labelSmall = labelSmall.forTv(),
+    )
+}
+
+/** 15% larger and at least 14 sp, the smallest text a TV reads at a distance. */
+private fun TextStyle.forTv(): TextStyle {
+    val size = maxOf((fontSize.value * 1.15f).roundToInt(), 14)
+    return copy(fontSize = size.sp, lineHeight = (lineHeight.value * size / fontSize.value).roundToInt().sp)
+}

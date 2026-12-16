@@ -30,6 +30,7 @@ import mihon.app.di.appGraph
 import mihon.feature.titlepage.SettingsTitlePagesScreen
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.collectAsState
 import kotlin.time.Clock
 
@@ -57,6 +58,7 @@ object SettingsAppearanceScreen : SearchableSettings {
     ): Preference.PreferenceGroup {
         val context = LocalContext.current
 
+        val isTv = LocalIsTv.current
         val themeModePref = uiPreferences.themeMode
         val themeMode by themeModePref.collectAsState()
 
@@ -73,13 +75,15 @@ object SettingsAppearanceScreen : SearchableSettings {
                     title = stringResource(MR.strings.pref_app_theme),
                 ) {
                     Column {
-                        AppThemeModePreferenceWidget(
-                            value = themeMode,
-                            onItemClick = {
-                                themeModePref.set(it)
-                                setAppCompatDelegateThemeMode(it)
-                            },
-                        )
+                        if (!isTv) {
+                            AppThemeModePreferenceWidget(
+                                value = themeMode,
+                                onItemClick = {
+                                    themeModePref.set(it)
+                                    setAppCompatDelegateThemeMode(it)
+                                },
+                            )
+                        }
 
                         AppThemePreferenceWidget(
                             value = appTheme,
@@ -91,7 +95,7 @@ object SettingsAppearanceScreen : SearchableSettings {
                 Preference.PreferenceItem.SwitchPreference(
                     preference = amoledPref,
                     title = stringResource(MR.strings.pref_dark_theme_pure_black),
-                    visible = themeMode != ThemeMode.LIGHT,
+                    visible = isTv || themeMode != ThemeMode.LIGHT,
                     onValueChanged = {
                         (context as? Activity)?.let { ActivityCompat.recreate(it) }
                         true

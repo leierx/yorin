@@ -31,6 +31,11 @@ class PagerViewerAdapter(
     private var readerThemedContext = viewer.activity.createReaderThemeContext()
 
     /**
+     * Whether a holder was made since the current one last asked for its pages.
+     */
+    private var madeHolder = false
+
+    /**
      * Updates this adapter with the given [chapters]. It handles setting a few pages of the
      * next/previous chapter to allow seamless transitions and inverting the pages if the viewer
      * has R2L direction.
@@ -56,10 +61,22 @@ class PagerViewerAdapter(
      * Creates a new view for the item at the given [position].
      */
     override fun createView(container: ViewGroup, position: Int): View {
+        madeHolder = true
         return when (val item = items[position]) {
             is ReaderPage -> PagerPageHolder(readerThemedContext, viewer, item)
+            is PagerSpread -> PagerSpreadHolder(readerThemedContext, viewer, item)
             is ChapterTransition -> PagerTransitionHolder(readerThemedContext, viewer, item)
             else -> throw NotImplementedError("Holder for ${item.javaClass} not implemented")
+        }
+    }
+
+    override fun setPrimaryItem(container: ViewGroup, position: Int, obj: Any) {
+        super.setPrimaryItem(container, position, obj)
+        // The loader downloads around the page asked for last, and the holders made after the current one ask for
+        // theirs: a spread's neighbours are two pages away, out of reach of its first page
+        if (madeHolder) {
+            madeHolder = false
+            (obj as? PagerSpreadHolder)?.loadPages()
         }
     }
 

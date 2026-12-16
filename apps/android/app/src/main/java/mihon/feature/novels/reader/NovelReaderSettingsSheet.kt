@@ -1,5 +1,6 @@
 package mihon.feature.novels.reader
 
+import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -50,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -68,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.components.AdaptiveSheet
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import mihon.feature.novels.NovelReaderSettings
@@ -82,6 +85,10 @@ import tachiyomi.presentation.core.components.GroupedSwitchRow
 import tachiyomi.presentation.core.components.SegmentedPicker
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.GroupedSection
+import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.isTelevision
+import tachiyomi.presentation.core.util.tvFocusOnEnter
+import tachiyomi.presentation.core.util.tvSliderKeys
 
 private enum class Section(val keys: List<String>) {
     TEXT(
@@ -320,6 +327,7 @@ private typealias Change = (String, Any) -> Unit
 
 @Composable
 private fun TextSection(settings: NovelReaderSettings, model: NovelReaderModel, change: Change) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var importFailed by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -353,7 +361,15 @@ private fun TextSection(settings: NovelReaderSettings, model: NovelReaderModel, 
                 stringResource(MR.strings.novels_rs_font_import_hint)
             },
             chevron = false,
-            onClick = { picker.launch(FONT_TYPES) },
+            onClick = {
+                try {
+                    picker.launch(FONT_TYPES)
+                } catch (_: ActivityNotFoundException) {
+                    context.toast(
+                        if (context.isTelevision()) MR.strings.tv_no_file_picker else MR.strings.file_picker_error,
+                    )
+                }
+            },
         )
         if (imported.isNotEmpty()) {
             GroupedDivider(startInset = 16.dp)
@@ -824,6 +840,7 @@ private fun ReadingSection(settings: NovelReaderSettings, model: NovelReaderMode
         val default = stringResource(MR.strings.novels_rs_tts_voice_default)
         AlertDialog(
             onDismissRequest = { voiceDialog = false },
+            modifier = Modifier.tvFocusOnEnter(),
             title = { Text(stringResource(MR.strings.novels_rs_tts_voice_pick)) },
             text = {
                 LazyColumn {
@@ -864,17 +881,21 @@ private fun ProfileSection(model: NovelReaderModel) {
         model.profiles.forEach { profile ->
             val apply = stringResource(MR.strings.novels_rs_profile_apply, profile.name)
             val delete = stringResource(MR.strings.novels_rs_profile_delete, profile.name)
-            GroupedRow(
-                title = profile.name,
-                chevron = false,
-                trailing = {
-                    IconButton(onClick = { model.deleteProfile(profile) }, modifier = Modifier.size(48.dp)) {
-                        Icon(MaterialSymbols.Rounded.Delete, delete, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                },
-                modifier = Modifier.semantics { contentDescription = apply },
-                onClick = { model.applyProfile(profile) },
-            )
+            // Delete beside the row, not inside it: the D-pad cannot move into a focused row's own buttons.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                GroupedRow(
+                    title = profile.name,
+                    chevron = false,
+                    modifier = Modifier.weight(1f).semantics { contentDescription = apply },
+                    onClick = { model.applyProfile(profile) },
+                )
+                IconButton(
+                    onClick = { model.deleteProfile(profile) },
+                    modifier = Modifier.padding(end = 16.dp).size(48.dp),
+                ) {
+                    Icon(MaterialSymbols.Rounded.Delete, delete, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             GroupedDivider(startInset = 16.dp)
         }
         GroupedRow(
@@ -898,6 +919,7 @@ private fun ProfileSection(model: NovelReaderModel) {
         var name by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { naming = false },
+            modifier = Modifier.tvFocusOnEnter(),
             title = { Text(stringResource(MR.strings.novels_rs_profile_save)) },
             text = {
                 OutlinedTextField(
@@ -986,7 +1008,7 @@ private fun SliderBody(
         valueRange = range,
         steps = steps,
         colors = SliderDefaults.colors(activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
-        modifier = Modifier.height(48.dp).semantics {
+        modifier = Modifier.tvSliderKeys().height(48.dp).semantics {
             contentDescription = title
             stateDescription = valueLabel
         },
@@ -1141,6 +1163,7 @@ private fun ColourDialog(title: String, hex: String, onPick: (String) -> Unit, o
     }
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.tvFocusOnEnter(),
         title = { Text(stringResource(MR.strings.novels_rs_pick_colour) + " · " + title) },
         text = {
             Column {
@@ -1164,7 +1187,7 @@ private fun ColourDialog(title: String, hex: String, onPick: (String) -> Unit, o
                             value = rgb[channel],
                             onValueChange = { commit(rgb.copyOf().also { copy -> copy[channel] = it }) },
                             valueRange = 0f..255f,
-                            modifier = Modifier.weight(1f).height(48.dp).semantics {
+                            modifier = Modifier.tvSliderKeys().weight(1f).height(48.dp).semantics {
                                 contentDescription = name
                                 stateDescription = "${rgb[channel].toInt()}"
                             },
@@ -1187,7 +1210,10 @@ private fun ColourDialog(title: String, hex: String, onPick: (String) -> Unit, o
                     },
                     label = { Text(stringResource(MR.strings.novels_rs_hex)) },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Ascii,
+                        showKeyboardOnFocus = !LocalIsTv.current,
+                    ),
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 )
             }

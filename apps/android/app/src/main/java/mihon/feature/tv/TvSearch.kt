@@ -64,11 +64,17 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import dev.zacsweers.metrox.viewmodel.metroViewModel
+import eu.kanade.presentation.util.formattedMessage
+import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchViewModel
+import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchItemResult
+import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SourceFilter
 import kotlinx.coroutines.delay
 import mihon.app.di.appGraph
 import mihon.feature.media.discover.Loadable
 import mihon.feature.media.ui.detail.MediaDetailScreen
+import mihon.feature.media.ui.mediaErrorMessage
 import mihon.feature.media.ui.search.MediaSearchRanking
 import mihon.feature.media.ui.search.MediaSearchViewModel
 import mihon.feature.media.ui.search.SearchScope
@@ -77,23 +83,26 @@ import mihon.feature.media.ui.search.SearchSection
 import mihon.feature.media.ui.search.label
 import mihon.feature.media.ui.search.popularLabel
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Explore
 import mihon.icons.materialsymbols.rounded.History
 import mihon.icons.materialsymbols.rounded.Mic
 import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.presentation.core.util.tvRow
 
 /**
  * Search on TV: one field (the system keyboard, with its voice input, opens on OK), scope chips (Everything and the
  * sections that are on), the recent searches and the scope's popular rows, then the results split by type (In your
- * library, Movies, TV shows, Anime) and each anime source's row. Manga on TV searches the library only.
+ * library, Movies, TV shows, Anime) and each anime and manga source's row.
  *
  * It opens on the current mode's scope ([initialScope]: the section you came from, else the app's mode), never on
- * Everything, which stays the first chip for a manual pick.
+ * Everything, which stays the first chip for a manual pick. A link into the app (an assistant's search) passes
+ * [initialQuery], which the page searches when it opens.
  */
 @Composable
-fun TvSearchPage(initialScope: SearchScope = SearchScope.ALL) {
+fun TvSearchPage(initialScope: SearchScope = SearchScope.ALL, initialQuery: String? = null) {
     val context = LocalContext.current
     val navigator = LocalNavigator.currentOrThrow
     val items = rememberTvItems()
@@ -102,25 +111,76 @@ fun TvSearchPage(initialScope: SearchScope = SearchScope.ALL) {
     val history by viewModel.history.collectAsStateWithLifecycle()
     val popular by viewModel.popular.collectAsStateWithLifecycle()
     val prefs = context.appGraph.mediaPreferences
-    val hidden by prefs.hiddenModes.collectAsState()
+    val storedHidden by prefs.hiddenModes.collectAsState()
+    val hidden = SearchScopes.hiddenWith(storedHidden, mediaEnabled = true, novelsEnabled = false)
     val scopes = SearchScopes.available(hidden)
     var chosen by rememberSaveable(initialScope) {
         val from = SearchScopes.mode(initialScope)
-        mutableStateOf(SearchScopes.initial(from, null, prefs.hiddenModes.get()))
+        mutableStateOf(SearchScopes.initial(from, null, hidden))
     }
     val scope = chosen.takeIf { it in scopes }
         ?: SearchScopes.initial(null, null, hidden)
     LaunchedEffect(scope) { prefs.searchScope.set(scope) }
     val shown = SearchScopes.sections(scope, hidden)
+    val manga = if (SearchSection.MANGA in shown) {
+        assistedMetroViewModel<GlobalSearchViewModel, GlobalSearchViewModel.Factory> {
+            create(initialQuery = "", initialExtensionFilter = null)
+        }
+    } else {
+        null
+    }
+    val mangaState = manga?.state?.collectAsStateWithLifecycle()?.value
+    val hasPinned = remember { context.appGraph.sourcePreferences.pinnedSources.get().isNotEmpty() }
+    // Pinned only, as on the phone, unless nothing is pinned: then it would search no source at all.
+    LaunchedEffect(manga) {
+        if (manga != null && !hasPinned && manga.state.value.sourceFilter != SourceFilter.All) {
+            manga.setSourceFilter(SourceFilter.All)
+        }
+    }
     viewModel.includeMovies = SearchSection.MOVIES in shown
-    var query by rememberSaveable { mutableStateOf(state.query) }
+    var query by rememberSaveable { mutableStateOf(initialQuery ?: state.query) }
     val latestQuery by rememberUpdatedState(state.query.takeIf { state.searched })
     DisposableEffect(viewModel) { onDispose { latestQuery?.let(viewModel::record) } }
     val search: (String) -> Unit = {
         query = it
         viewModel.setQuery(it)
+        manga?.updateSearchQuery(it)
+    }
+    val submit: (String) -> Unit = {
+        search(it)
+        viewModel.record(it)
+        viewModel.search(it)
+        manga?.search()
     }
     val searching = query.isNotBlank()
+    // Back from a title the page is composed again: searching anew would reload the rows under the focused card.
+    var searchedScope by rememberSaveable { mutableStateOf<SearchScope?>(null) }
+    LaunchedEffect(scope) {
+        if (searching && searchedScope != scope) {
+            viewModel.search(query)
+            manga?.updateSearchQuery(query)
+            manga?.search()
+        }
+        searchedScope = scope
+    }
+    if (manga != null) {
+        var mangaSearched by rememberSaveable { mutableStateOf<String?>(null) }
+        LaunchedEffect(query) {
+            if (query.isBlank() || query == mangaSearched) return@LaunchedEffect
+            delay(MediaSearchRanking.SEARCH_DEBOUNCE_MS)
+            manga.search()
+            mangaSearched = query
+        }
+    }
+    // Back from Browse sources, focus returns to its button rather than to the field.
+    var browsed by rememberSaveable { mutableStateOf(false) }
+    val browseFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        if (!browsed) return@LaunchedEffect
+        browsed = false
+        withFrameNanos {}
+        runCatching { browseFocus.requestFocus() }
+    }
     val popularSections = SearchScopes.popular(scope, hidden)
     LaunchedEffect(popularSections) { viewModel.loadPopular(popularSections) }
     val popularTitles = popularSections.associateWith { popularLabel(it) }
@@ -130,16 +190,16 @@ fun TvSearchPage(initialScope: SearchScope = SearchScope.ALL) {
                 val title = popularTitles.getValue(section)
                 val key = "popular:${section.name}"
                 if (section == SearchSection.ANIME) {
-                    when (val anime = popular.anime) {
-                        null, Loadable.Loading -> add(TvRowData(key, title, emptyList(), loading = true))
-                        is Loadable.Ready -> add(TvRowData(key, title, anime.value.map { items.catalog(it) }))
-                        is Loadable.Failed -> Unit
-                    }
+                    add(popular.anime.row(key, title, retry = null) { items.catalog(it) })
                 } else {
                     when (val row = popular.rows[section]) {
                         null, Loadable.Loading -> add(TvRowData(key, title, emptyList(), loading = true))
                         is Loadable.Ready -> add(TvRowData(key, title, row.value.items.map { items.stremio(it) }))
-                        is Loadable.Failed -> Unit
+                        // No add-on has such a catalog: nothing failed, there is just no row.
+                        is Loadable.Failed -> if (row.error !is NoSuchElementException) {
+                            val message = with(context) { row.error.formattedMessage }
+                            add(TvRowData(key, title, emptyList(), error = TvRowError(message)))
+                        }
                     }
                 }
             }
@@ -187,6 +247,40 @@ fun TvSearchPage(initialScope: SearchScope = SearchScope.ALL) {
                         title = result.name,
                         items = result.items.map { items.source(result.sourceId, it) },
                         loading = result.loading,
+                        error = result.error?.let { TvRowError(mediaErrorMessage(context, it)) },
+                    ),
+                )
+            }
+        }
+        if (mangaState != null) {
+            val duplicateNames = mangaState.filteredItems.keys
+                .groupingBy { it.name }
+                .eachCount()
+                .filterValues { it > 1 }
+                .keys
+            val seeAll = stringResource(MR.strings.media_see_all)
+            // Empty sources become rows with nothing to show, which TvBrowse leaves out; failed ones say why.
+            mangaState.filteredItems.forEach { (source, result) ->
+                val found = (result as? SearchItemResult.Success)?.result.orEmpty()
+                    .map { items.manga(it, fromSource = true) }
+                val browse = {
+                    navigator.push(TvMangaBrowseScreen(initialSourceId = source.id, initialQuery = query.trim()))
+                }
+                val more = TvItem(key = "more", title = seeAll, image = null, onClick = browse)
+                add(
+                    TvRowData(
+                        key = "manga-source:${source.id}",
+                        title = if (source.name in duplicateNames) {
+                            "${source.name} (${source.lang.uppercase()})"
+                        } else {
+                            source.name
+                        },
+                        items = if (found.isEmpty()) found else found + more,
+                        loading = result is SearchItemResult.Loading,
+                        // Retried in the source's own search, which also offers WebView for a Cloudflare check.
+                        error = (result as? SearchItemResult.Error)?.let {
+                            TvRowError(with(context) { it.throwable.formattedMessage }, onRetry = browse)
+                        },
                     ),
                 )
             }
@@ -196,16 +290,56 @@ fun TvSearchPage(initialScope: SearchScope = SearchScope.ALL) {
         hero = emptyList(),
         rows = rows,
         requestFocus = false,
+        // Not with failed rows: they show their own cards, each retried in its own source.
+        empty = if (searching && rows.none { it.error != null }) {
+            { TvEmpty(stringResource(MR.strings.no_results_found)) }
+        } else {
+            null
+        },
         header = {
             Column {
                 TvSearchField(
                     query = query,
                     onQuery = search,
-                    onSubmit = viewModel::record,
+                    onSubmit = submit,
+                    hint = if (scope == SearchScope.MANGA) {
+                        stringResource(MR.strings.bs_search_hint, scope.label())
+                    } else {
+                        stringResource(MR.strings.tvui_search_hint)
+                    },
                 )
                 if (scopes.size > 2) TvScopeChips(scopes, scope) { chosen = it }
+                if (searching && manga != null && mangaState != null && hasPinned) {
+                    Box(Modifier.padding(bottom = 12.dp)) {
+                        TvChips(
+                            options = listOf(
+                                SourceFilter.PinnedOnly to stringResource(MR.strings.browse_pinned_sources),
+                                SourceFilter.All to stringResource(MR.strings.browse_all_sources),
+                            ),
+                            selected = mangaState.sourceFilter,
+                            onSelect = manga::setSourceFilter,
+                        )
+                    }
+                }
                 if (!searching && history.isNotEmpty()) {
-                    TvRecentSearches(history, onPick = search, onClear = viewModel::clearHistory)
+                    TvRecentSearches(
+                        history,
+                        onPick = submit,
+                        onClear = viewModel::clearHistory,
+                    )
+                }
+                if (!searching && scope == SearchScope.MANGA) {
+                    TvButton(
+                        label = stringResource(MR.strings.tvui_browse_sources),
+                        icon = MaterialSymbols.Rounded.Explore,
+                        onClick = {
+                            browsed = true
+                            navigator.push(TvMangaBrowseScreen())
+                        },
+                        modifier = Modifier
+                            .padding(start = LocalTvContentStart.current, top = 8.dp, bottom = 12.dp)
+                            .focusRequester(browseFocus),
+                    )
                 }
             }
         },
@@ -218,7 +352,7 @@ fun TvSearchPage(initialScope: SearchScope = SearchScope.ALL) {
 private fun TvScopeChips(scopes: List<SearchScope>, selected: SearchScope, onSelect: (SearchScope) -> Unit) {
     val selectedRequester = remember { FocusRequester() }
     LazyRow(
-        modifier = Modifier.padding(bottom = 16.dp).focusRestorer(selectedRequester),
+        modifier = Modifier.padding(bottom = 16.dp).tvRow().focusRestorer(selectedRequester),
         contentPadding = PaddingValues(start = LocalTvContentStart.current, end = TvDimens.SafeHorizontal),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -253,8 +387,8 @@ private fun TvRecentSearches(history: List<String>, onPick: (String) -> Unit, on
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 8.dp),
         )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(history, key = { it }) { text ->
+        LazyRow(modifier = Modifier.tvRow(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(history, key = { "query:$it" }) { text ->
                 FilterChip(
                     selected = false,
                     onClick = { onPick(text) },
@@ -292,6 +426,11 @@ internal fun TvSearchField(
     focusOnOpen: Boolean = true,
     /** A mic button after the field, when a speech recogniser is installed. */
     voice: Boolean = true,
+    padding: PaddingValues = PaddingValues(
+        start = LocalTvContentStart.current,
+        end = TvDimens.SafeHorizontal,
+        bottom = 12.dp,
+    ),
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
@@ -345,7 +484,7 @@ internal fun TvSearchField(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
-            .padding(start = LocalTvContentStart.current, end = TvDimens.SafeHorizontal, bottom = 12.dp)
+            .padding(padding)
             .fillMaxWidth(),
     ) {
         Box(

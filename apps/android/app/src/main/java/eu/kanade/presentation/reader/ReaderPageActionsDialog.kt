@@ -29,6 +29,8 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.ActionButton
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 
 @Composable
 fun ReaderPageActionsDialog(
@@ -106,15 +108,18 @@ fun ReaderPageActionsDialog(
                         onStyledScreenshot()
                     },
                 )
-                ActionButton(
-                    modifier = Modifier.weight(1f),
-                    title = stringResource(longScreenshotTitle),
-                    icon = longScreenshotIcon,
-                    onClick = {
-                        onDismissRequest()
-                        onLongScreenshot()
-                    },
-                )
+                // Its selection is dragged by touch
+                if (!LocalIsTv.current) {
+                    ActionButton(
+                        modifier = Modifier.weight(1f),
+                        title = stringResource(longScreenshotTitle),
+                        icon = longScreenshotIcon,
+                        onClick = {
+                            onDismissRequest()
+                            onLongScreenshot()
+                        },
+                    )
+                }
                 if (onMakeCard != null) {
                     ActionButton(
                         modifier = Modifier.weight(1f),
@@ -147,6 +152,7 @@ private fun SetCoverDialog(
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
+        modifier = Modifier.tvFocusOnEnter(),
         text = {
             Text(stringResource(MR.strings.confirm_set_image_as_cover))
         },

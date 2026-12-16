@@ -14,8 +14,10 @@ import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.await
 import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.isPackageInstalled
+import eu.kanade.tachiyomi.util.system.toastInstallPermissionMissing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -24,6 +26,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import okhttp3.OkHttpClient
@@ -90,6 +93,11 @@ class ExtensionInstaller(
         val job = scope.launch {
             val tmpFile = File(context.cacheDir, "extension_$pkgName.apk")
             try {
+                if (!(isUpdateForPrivatelyInstalled && allowPrivate) && lacksInstallPermission(allowPrivate)) {
+                    // Android's own prompt for it can leave the install session waiting forever
+                    withContext(Dispatchers.Main) { context.toastInstallPermissionMissing() }
+                    throw Exception("Not allowed to install unknown apps")
+                }
                 step.value = InstallStep.Downloading
                 val request = Request.Builder().url(apkUrl).build()
                 httpClient.newCall(request).await().use { response ->
@@ -134,11 +142,23 @@ class ExtensionInstaller(
 
         return step.asStateFlow()
             .onCompletion {
-                activeJobs.remove(pkgName)
-                activeSteps.remove(downloadId)
+                // A newer install of the same package may already have taken these slots
+                activeJobs.remove(pkgName, job)
+                activeSteps.remove(downloadId, step)
                 job.cancel()
             }
     }
+
+    /**
+     * True when an install would go through Android's installer and Yorin isn't allowed to "Install unknown apps".
+     * [allowPrivate] is false for Aniyomi anime extensions, as in [downloadAndInstall].
+     */
+    fun lacksInstallPermission(allowPrivate: Boolean): Boolean =
+        installerFor(allowPrivate).requiresSystemPermission && !context.packageManager.canRequestPackageInstalls()
+
+    private fun installerFor(allowPrivate: Boolean) = extensionInstaller.get()
+        .takeIf { allowPrivate || it != BasePreferences.ExtensionInstaller.PRIVATE }
+        ?: BasePreferences.ExtensionInstaller.PACKAGEINSTALLER
 
     /**
      * Starts an intent to install the extension at the given uri.
@@ -159,9 +179,7 @@ class ExtensionInstaller(
             return
         }
 
-        val installer = extensionInstaller.get()
-            .takeIf { allowPrivate || it != BasePreferences.ExtensionInstaller.PRIVATE }
-            ?: BasePreferences.ExtensionInstaller.PACKAGEINSTALLER
+        val installer = installerFor(allowPrivate)
         when (installer) {
             BasePreferences.ExtensionInstaller.LEGACY -> {
                 val intent = Intent(context, ExtensionInstallActivity::class.java)

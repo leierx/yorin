@@ -27,10 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import eu.kanade.tachiyomi.ui.player.PlayerPreferences
 import eu.kanade.tachiyomi.ui.player.SubtitleOutline
 import eu.kanade.tachiyomi.ui.player.SubtitleStyle
@@ -38,7 +35,9 @@ import eu.kanade.tachiyomi.ui.player.SubtitleWeight
 import mihon.feature.media.core.SubtitleCue
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.presentation.core.util.tvSliderKeys
 import kotlin.math.roundToInt
 
 /**
@@ -77,6 +76,7 @@ fun SubtitleStyleEditor(preferences: PlayerPreferences, modifier: Modifier = Mod
                 val on = swatch == color
                 Box(
                     Modifier
+                        .tvFocusScale()
                         .size(32.dp)
                         .clip(CircleShape)
                         .background(Color(swatch))
@@ -151,7 +151,10 @@ private fun LabeledSlider(
         Slider(
             value = current.toFloat(),
             onValueChange = { onChange(((it / step).roundToInt() * step).coerceIn(range)) },
+            modifier = Modifier.tvSliderKeys(),
             valueRange = range.first.toFloat()..range.last.toFloat(),
+            // A key press moves a continuous slider by 1 % of its range, which rounds back to the same step.
+            steps = if (LocalIsTv.current) (range.last - range.first) / step - 1 else 0,
         )
     }
 }
@@ -167,20 +170,15 @@ private fun <T> StyleSegments(options: List<Pair<T, String>>, selected: T, onSel
             .padding(2.dp),
     ) {
         options.forEach { (value, label) ->
-            val on = value == selected
-            Text(
+            ChoiceText(
                 text = label,
-                fontSize = 13.sp,
-                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (on) colors.surface else colors.onSurface,
-                maxLines = 1,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (on) colors.onSurface else Color.Transparent)
-                    .clickable { onSelect(value) }
-                    .padding(vertical = 8.dp),
+                selected = value == selected,
+                shape = RoundedCornerShape(8.dp),
+                onClick = { onSelect(value) },
+                modifier = Modifier.weight(1f),
+                strong = colors.onSurface,
+                onStrong = colors.surface,
+                ink = colors.onSurface,
             )
         }
     }

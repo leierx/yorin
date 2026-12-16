@@ -44,6 +44,7 @@ import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonStripImageView
 import eu.kanade.tachiyomi.util.system.animatorDurationScale
 import eu.kanade.tachiyomi.util.view.isVisibleOnScreen
 import okio.BufferedSource
+import tachiyomi.presentation.core.util.isTelevision
 
 /**
  * A wrapper view for showing page image.
@@ -146,26 +147,27 @@ open class ReaderPageImageView @JvmOverloads constructor(
     }
 
     private fun SubsamplingScaleImageView.landscapeZoom(forward: Boolean) {
+        val config = config ?: return
         if (
-            config != null &&
-            config!!.landscapeZoom &&
-            config!!.minimumScaleType == SCALE_TYPE_CENTER_INSIDE &&
+            config.landscapeZoom &&
+            config.minimumScaleType == SCALE_TYPE_CENTER_INSIDE &&
             sWidth > sHeight &&
             scale == minScale
         ) {
             handler?.postDelayed(500) {
-                val point = when (config!!.zoomStartPosition) {
+                val point = when (config.zoomStartPosition) {
                     ZoomStartPosition.LEFT -> if (forward) PointF(0F, 0F) else PointF(sWidth.toFloat(), 0F)
                     ZoomStartPosition.RIGHT -> if (forward) PointF(sWidth.toFloat(), 0F) else PointF(0F, 0F)
                     ZoomStartPosition.CENTER -> center
                 }
 
                 val targetScale = height.toFloat() / sHeight.toFloat()
-                animateScaleAndCenter(targetScale, point)!!
-                    .withDuration(500)
-                    .withEasing(EASE_IN_OUT_QUAD)
-                    .withInterruptible(true)
-                    .start()
+                // Null once the page was recycled during the delay, as happens when scrubbing the chapter slider
+                animateScaleAndCenter(targetScale, point)
+                    ?.withDuration(500)
+                    ?.withEasing(EASE_IN_OUT_QUAD)
+                    ?.withInterruptible(true)
+                    ?.start()
             }
         }
     }
@@ -219,6 +221,16 @@ open class ReaderPageImageView @JvmOverloads constructor(
     fun canPanRight(): Boolean = canPan { it.right }
 
     /**
+     * Check if the image can be panned up
+     */
+    fun canPanUp(): Boolean = canPan { it.top }
+
+    /**
+     * Check if the image can be panned down
+     */
+    fun canPanDown(): Boolean = canPan { it.bottom }
+
+    /**
      * Check whether the image can be panned.
      * @param fn a function that returns the direction to check for
      */
@@ -247,6 +259,39 @@ open class ReaderPageImageView @JvmOverloads constructor(
     }
 
     /**
+     * Pans the image up by a screen's height worth.
+     */
+    fun panUp() {
+        pan { center, view -> center.also { it.y -= view.height / view.scale } }
+    }
+
+    /**
+     * Pans the image down by a screen's height worth.
+     */
+    fun panDown() {
+        pan { center, view -> center.also { it.y += view.height / view.scale } }
+    }
+
+    /**
+     * Zooms the image in or out by a step around the centre of the screen, for a remote's keys.
+     */
+    fun zoomStep(zoomIn: Boolean) {
+        val view = pageView as? SubsamplingScaleImageView ?: return
+        if (!view.isReady) return
+        val target = if (zoomIn) view.scale * ZOOM_STEP else view.scale / ZOOM_STEP
+        view.animateScale(target.coerceIn(view.minScale, view.maxScale))
+            ?.withEasing(EASE_OUT_QUAD)
+            ?.withDuration(250)
+            ?.withInterruptible(true)
+            ?.start()
+    }
+
+    /**
+     * Where [x] on the view falls on the image, in its pixels, or null while it isn't shown.
+     */
+    fun imageX(x: Float): Float? = (pageView as? SubsamplingScaleImageView)?.viewToSourceCoord(x, 0f)?.x
+
+    /**
      * Pans the image.
      * @param fn a function that computes the new center of the image
      */
@@ -254,11 +299,11 @@ open class ReaderPageImageView @JvmOverloads constructor(
         (pageView as? SubsamplingScaleImageView)?.let { view ->
 
             val target = fn(view.center ?: return, view)
-            view.animateCenter(target)!!
-                .withEasing(EASE_OUT_QUAD)
-                .withDuration(250)
-                .withInterruptible(true)
-                .start()
+            view.animateCenter(target)
+                ?.withEasing(EASE_OUT_QUAD)
+                ?.withDuration(250)
+                ?.withInterruptible(true)
+                ?.start()
         }
     }
 
@@ -269,7 +314,9 @@ open class ReaderPageImageView @JvmOverloads constructor(
         pageView = SubsamplingScaleImageView(context).apply {
             setDoubleTapZoomStyle(SubsamplingScaleImageView.ZOOM_FOCUS_CENTER)
             setPanLimit(SubsamplingScaleImageView.PAN_LIMIT_INSIDE)
-            setMinimumTileDpi(180)
+            // The library caps this at the display's dpi, which decodes at the screen's own resolution; 180 halves it
+            // on a TV and blurs the lettering
+            setMinimumTileDpi(if (context.isTelevision()) Int.MAX_VALUE else 180)
             setOnStateChangedListener(
                 object : SubsamplingScaleImageView.OnStateChangedListener {
                     override fun onScaleChanged(newScale: Float, origin: Int) {
@@ -477,3 +524,5 @@ open class ReaderPageImageView @JvmOverloads constructor(
 }
 
 private const val MAX_ZOOM_SCALE = 5F
+
+private const val ZOOM_STEP = 1.5F

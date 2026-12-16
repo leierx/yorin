@@ -12,15 +12,30 @@ import eu.kanade.tachiyomi.ui.reader.viewer.viewerItems
 
 /**
  * Items of a pager, where [ViewerChapters] updates are posted, inverted when the pager [isReversed] reads right to
- * left. Wide pages split in two get an [InsertPage] for their second half.
+ * left. Wide pages split in two get an [InsertPage] for their second half, and while it shows [spreads] the pages
+ * come two at a time in [PagerSpread]s.
  */
-class PagerItems(private val isReversed: Boolean) {
+class PagerItems(private val isReversed: Boolean, spreads: Boolean) {
 
     /**
      * List of currently set items.
      */
     var items: List<Any> by mutableStateOf(emptyList())
         private set
+
+    /**
+     * Whether pages are shown two at a time, see [pairPages].
+     */
+    var spreads = spreads
+        private set
+
+    /**
+     * Pages found to stand alone in a spread, by chapter id and index: kept while the viewer lives, as whether a
+     * page is one is only known once it's decoded.
+     */
+    private val lonePages = mutableSetOf<Pair<Long, Int>>()
+
+    internal var openingPage: ReaderPage? = null
 
     /**
      * Holds preprocessed items so they don't get removed when changing chapter
@@ -41,6 +56,7 @@ class PagerItems(private val isReversed: Boolean) {
         var insertPageLastPage: InsertPage? = null
 
         val currPages = chapters.currChapter.pages?.toMutableList()?.also { pages ->
+            if (spreads) return@also
             val lastPage = pages.last()
 
             // Insert preprocessed pages into current page list. Pages of the adjacent chapters are split too, and
@@ -55,7 +71,7 @@ class PagerItems(private val isReversed: Boolean) {
                 }
         }
 
-        val newItems = viewerItems(chapters, forceTransition, currPages)
+        val newItems = viewerItems(chapters, forceTransition, currPages).let { if (spreads) spread(it) else it }
         currentChapter = chapters.currChapter
         nextTransition = ChapterTransition.Next(chapters.currChapter, chapters.nextChapter)
 
@@ -80,7 +96,8 @@ class PagerItems(private val isReversed: Boolean) {
      * Adds [newPage], the second half of [currentPage], and returns whether the items changed.
      */
     fun onPageSplit(currentPage: Any?, newPage: InsertPage): Boolean {
-        if (currentPage !is ReaderPage) return false
+        // A holder made before spreads were turned on may still be splitting its page
+        if (currentPage !is ReaderPage || spreads) return false
 
         val currentIndex = items.indexOf(currentPage)
 
@@ -111,6 +128,61 @@ class PagerItems(private val isReversed: Boolean) {
 
     fun cleanupPageSplit() {
         items = items.filterNot { it is InsertPage }
+    }
+
+    /**
+     * Shows the pages two at a time or not while the pager is at [currentPosition], and returns where it must go to
+     * stay on the same page, null when it can't tell.
+     */
+    fun setSpreads(spreads: Boolean, currentPosition: Int): Int? {
+        this.spreads = spreads
+        if (spreads) preprocessed = emptyList()
+        return regroup(currentPosition)
+    }
+
+    /**
+     * Takes [pages], found to be spreads already, out of the spreads they were paired in while the pager is at
+     * [currentPosition], and returns where it must go to stay on the same page, null when nothing changed.
+     */
+    fun onPagesAlone(pages: List<ReaderPage>, currentPosition: Int): Int? {
+        val added = pages.map { lonePages.add(it.chapter.chapter.id to it.index) }
+        if (added.none { it }) return null
+        return regroup(currentPosition)
+    }
+
+    /**
+     * Pairs the pages again after [spreads] or [lonePages] changed, and returns where the item showing the first page
+     * of the one at [currentPosition] now is, keeping [openingPage] instead while its spread is visible.
+     */
+    private fun regroup(currentPosition: Int): Int? {
+        val anchor = when (val current = items.getOrNull(currentPosition)) {
+            is PagerSpread -> openingPage?.takeIf { it in current } ?: current.first
+            else -> current
+        } ?: return null
+        val readingOrder = (if (isReversed) items.asReversed() else items)
+            .flatMap { if (it is PagerSpread) it.pages else listOf(it) }
+        val newItems = if (spreads) spread(readingOrder.filterNot { it is InsertPage }) else readingOrder
+        items = if (isReversed) newItems.asReversed().toList() else newItems
+        return items.indexOfFirst { it == anchor || (it is PagerSpread && anchor is ReaderPage && anchor in it) }
+            .takeIf { it != -1 }
+    }
+
+    /**
+     * [items], in reading order, with each chapter's pages paired, see [pairPages].
+     */
+    private fun spread(items: List<Any>): MutableList<Any> {
+        val spread = mutableListOf<Any>()
+        val chapterPages = mutableListOf<ReaderPage>()
+        fun pairChapterPages() {
+            spread.addAll(pairPages(chapterPages) { (it.chapter.chapter.id to it.index) in lonePages })
+            chapterPages.clear()
+        }
+        items.forEach { item ->
+            if (item !is ReaderPage || chapterPages.lastOrNull()?.chapter != item.chapter) pairChapterPages()
+            if (item is ReaderPage) chapterPages.add(item) else spread.add(item)
+        }
+        pairChapterPages()
+        return spread
     }
 
     /**

@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.util.system
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -11,14 +13,17 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.widget.Toast
 import androidx.appcompat.view.ContextThemeWrapper
 import androidx.core.content.getSystemService
 import androidx.core.net.toUri
 import com.hippo.unifile.UniFile
 import eu.kanade.domain.ui.model.ThemeMode
+import eu.kanade.presentation.components.canOpenLink
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.base.delegate.ThemingDelegate
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import eu.kanade.tachiyomi.util.lang.truncateCenter
 import logcat.LogPriority
 import mihon.app.di.appGraph
@@ -27,6 +32,7 @@ import rikka.sui.Sui
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.util.isTelevision
 import java.io.File
 
 /**
@@ -61,6 +67,15 @@ fun Context.openInBrowser(url: String, forceDefaultBrowser: Boolean = false) {
 }
 
 fun Context.openInBrowser(uri: Uri, forceDefaultBrowser: Boolean = false) {
+    val url = uri.toString()
+    // TV-WB: Android TV devices usually lack a browser (only framework stubs); fall back to in-app WebView.
+    if (isTelevision() && (uri.scheme == "http" || uri.scheme == "https") && !canOpenLink(url)) {
+        val intent = WebViewActivity.newIntent(this, url).apply {
+            if (this@openInBrowser !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivity(intent)
+        return
+    }
     try {
         val intent = Intent(Intent.ACTION_VIEW, uri).apply {
             // Force default browser so that verified extensions don't re-open Tachiyomi
@@ -180,8 +195,21 @@ val Context.isShizukuInstalled: Boolean
         }
 
 fun Context.launchRequestPackageInstallsPermission() {
-    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
-        data = "package:$packageName".toUri()
-        startActivity(this)
+    try {
+        startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:$packageName".toUri()))
+    } catch (e: ActivityNotFoundException) {
+        // Some Google TV builds have no screen for it
+        logcat(LogPriority.WARN, e) { "Nothing opens the Install unknown apps setting" }
+        toastInstallPermissionMissing()
     }
+}
+
+/** Tells where to allow "Install unknown apps" by hand. */
+fun Context.toastInstallPermissionMissing() {
+    val message = if (isTelevision()) {
+        MR.strings.ext_install_permission_missing_tv
+    } else {
+        MR.strings.ext_install_permission_missing
+    }
+    toast(message, Toast.LENGTH_LONG)
 }

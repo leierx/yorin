@@ -75,6 +75,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.GroupedSection
 import tachiyomi.presentation.core.theme.GroupedSectionFooter
 import tachiyomi.presentation.core.theme.IosColors
+import tachiyomi.presentation.core.util.LocalIsTv
 
 /** Extensions & Add-ons › Servers: "Add server" on top, then the servers and shared folders; a tap browses one. */
 @Composable
@@ -384,7 +385,12 @@ internal fun SheetField(
             } else {
                 VisualTransformation.None
             },
-            keyboardOptions = KeyboardOptions(keyboardType = type, imeAction = action, autoCorrectEnabled = false),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = type,
+                imeAction = action,
+                autoCorrectEnabled = false,
+                showKeyboardOnFocus = !LocalIsTv.current,
+            ),
             keyboardActions = KeyboardActions(onGo = { onGo() }),
             modifier = Modifier.fillMaxWidth(),
         )

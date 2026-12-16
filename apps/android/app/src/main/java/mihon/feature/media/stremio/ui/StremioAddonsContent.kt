@@ -45,7 +45,10 @@ import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
+import eu.kanade.presentation.components.TvMoveButtons
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import mihon.app.di.appGraph
 import mihon.feature.media.stremio.InstalledAddon
 import mihon.feature.media.stremio.StremioAddonManager
@@ -65,6 +68,7 @@ import tachiyomi.presentation.core.theme.GroupedSectionFooter
 import tachiyomi.presentation.core.theme.GroupedSectionHeader
 import tachiyomi.presentation.core.theme.IosColors
 import tachiyomi.presentation.core.theme.groupedRow
+import tachiyomi.presentation.core.util.LocalIsTv
 
 /**
  * Extensions & Add-ons › Add-ons: "Add add-on" on top, then the installed add-ons in stream priority order (drag
@@ -79,6 +83,7 @@ fun StremioAddonsContent(startAdding: Boolean = false) {
     val haptic = LocalHapticFeedback.current
     val addons by manager.addons.collectAsState()
     val records by graph.sourceHealthMonitor.records.collectAsState()
+    val isTv = LocalIsTv.current
     var adding by rememberSaveable { mutableStateOf(startAdding) }
     LaunchedEffect(Unit) { manager.start() }
 
@@ -96,6 +101,8 @@ fun StremioAddonsContent(startAdding: Boolean = false) {
         rows.add(toIndex, rows.removeAt(fromIndex))
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     }
+    // One save at a time: each compares against the order the previous one saved, and presses come fast.
+    val reordering = remember { Mutex() }
     LaunchedEffect(reorderable.isAnyItemDragging) {
         if (!reorderable.isAnyItemDragging && rows.map { it.key } != loaded.map { it.key }) {
             manager.reorder(rows.map { it.key })
@@ -123,14 +130,22 @@ fun StremioAddonsContent(startAdding: Boolean = false) {
                     ),
                     modifier = Modifier.groupedRow(index, rows.size),
                     handle = {
-                        Icon(
-                            MaterialSymbols.Rounded.DragHandle,
-                            contentDescription = stringResource(MR.strings.discover_reorder),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .draggableHandle()
-                                .padding(10.dp),
-                        )
+                        if (isTv) {
+                            TvMoveButtons(index, rows.size, onMove = { from, to ->
+                                rows.add(to, rows.removeAt(from))
+                                val keys = rows.map { it.key }
+                                scope.launch { reordering.withLock { manager.reorder(keys) } }
+                            })
+                        } else {
+                            Icon(
+                                MaterialSymbols.Rounded.DragHandle,
+                                contentDescription = stringResource(MR.strings.discover_reorder),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .draggableHandle()
+                                    .padding(10.dp),
+                            )
+                        }
                     },
                     onToggle = { enabled -> scope.launch { manager.setEnabled(addon, enabled) } },
                     onClick = { navigator.push(StremioAddonScreen(addon.key)) },
@@ -183,50 +198,59 @@ private fun AddonRow(
     onToggle: (Boolean) -> Unit,
     onClick: () -> Unit,
 ) {
+    // On TV only the logo and name are clickable: the remote can't reach controls nested in a clickable row.
+    val isTv = LocalIsTv.current
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .then(if (isTv) Modifier else Modifier.clickable(onClick = onClick))
             .heightIn(min = 60.dp)
             .padding(end = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         handle()
-        AddonLogo(addon.manifest.logo, Modifier.size(36.dp))
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .then(if (isTv) Modifier.heightIn(min = 60.dp).clickable(onClick = onClick) else Modifier),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AddonLogo(addon.manifest.logo, Modifier.size(36.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        addon.name,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    HealthDot(status, Modifier.padding(start = 6.dp))
+                }
                 Text(
-                    addon.name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
+                    text = if (addon.paused) {
+                        stringResource(MR.strings.cs_paused)
+                    } else if (addon.managed) {
+                        stringResource(MR.strings.cs_via_addon)
+                    } else if (addon.needsSetup) {
+                        stringResource(MR.strings.stremio_needs_setup)
+                    } else {
+                        resourceSummary(addon)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (addon.needsSetup ||
+                        addon.paused
+                    ) {
+                        IosColors.Orange
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
                 )
-                HealthDot(status, Modifier.padding(start = 6.dp))
             }
-            Text(
-                text = if (addon.paused) {
-                    stringResource(MR.strings.cs_paused)
-                } else if (addon.managed) {
-                    stringResource(MR.strings.cs_via_addon)
-                } else if (addon.needsSetup) {
-                    stringResource(MR.strings.stremio_needs_setup)
-                } else {
-                    resourceSummary(addon)
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = if (addon.needsSetup ||
-                    addon.paused
-                ) {
-                    IosColors.Orange
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
         IosSwitch(checked = addon.enabled, onCheckedChange = onToggle)
     }

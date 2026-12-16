@@ -146,8 +146,13 @@ class PagerPageHolder(
             val buffer = withContext(Dispatchers.IO) { streamFn().use { Buffer().readFrom(it) } }
             // Splitting, merging and sampling the background decode the image, which is CPU work
             val (source, isAnimated, background) = withContext(Dispatchers.Default) {
-                val source = viewer.simplePaged.processPagedImage(item, buffer, viewer is L2RPagerViewer) {
-                    viewer.onPageSplit(item, it)
+                // A wide page alone among spreads is shown whole
+                val source = if (viewer.showsSpreads) {
+                    buffer
+                } else {
+                    viewer.simplePaged.processPagedImage(item, buffer, viewer is L2RPagerViewer) {
+                        viewer.onPageSplit(item, it)
+                    }
                 }
                 val isAnimated = ImageUtil.isAnimatedAndSupported(source)
                 val background = if (!isAnimated && viewer.general.automaticBackground) {

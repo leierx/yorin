@@ -37,11 +37,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
@@ -56,6 +59,10 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -74,13 +81,19 @@ import androidx.tv.material3.Text
 import androidx.tv.material3.rememberCarouselState
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import coil3.request.allowRgb565
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import mihon.feature.account.continueon.PulsingDot
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.CloudOff
 import mihon.icons.materialsymbols.rounded.Info
+import mihon.icons.materialsymbols.rounded.Refresh
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.tvMenuKey
+import tachiyomi.presentation.core.util.tvRow
 
 /** A title on a TV row: what its card, the hero and the backdrop show, and what selecting it does. */
 @Immutable
@@ -115,11 +128,18 @@ class TvRowData(
     val loading: Boolean = false,
     /** Beside the title, in the muted colour ("From your other devices"). */
     val subtitle: String? = null,
+    /** In place of the cards when the row couldn't load. */
+    val error: TvRowError? = null,
 )
+
+/** Why a row couldn't load and, when it can be tried again, what OK on its card does. */
+@Immutable
+class TvRowError(val message: String, val onRetry: (() -> Unit)? = null)
 
 /**
  * A TV browse page: the hero carousel, then horizontal rows, over a backdrop that follows the focused title. Moves
- * focus into the page once it has something to focus, unless [requestFocus] is off.
+ * focus into the page once it has something to focus, unless [requestFocus] is off. Once nothing is loading and there
+ * is nothing to show, [empty] shows instead; when rows failed, their message and one Retry for them all.
  */
 @Composable
 fun TvBrowse(
@@ -133,7 +153,7 @@ fun TvBrowse(
     var focused by remember { mutableStateOf<TvItem?>(null) }
     var heroItem by remember { mutableStateOf<TvItem?>(null) }
     var heroFocused by remember { mutableStateOf(true) }
-    val visibleRows = rows.filter { it.loading || it.items.isNotEmpty() }
+    val visibleRows = remember(rows) { rows.filter { it.loading || it.items.isNotEmpty() || it.error != null } }
     val shown = if (heroFocused && heroItem != null) heroItem else focused ?: heroItem
     val requester = remember { FocusRequester() }
     var focusedOnce by rememberSaveable { mutableStateOf(!requestFocus) }
@@ -142,11 +162,30 @@ fun TvBrowse(
     var lastCard by rememberSaveable { mutableStateOf<String?>(null) }
     val cardFocus = remember { FocusRequester() }
     val ready = hero.isNotEmpty() || visibleRows.any { it.items.isNotEmpty() }
-    LaunchedEffect(ready) {
-        if (ready && (!focusedOnce || entered)) {
+    val loading = visibleRows.any { it.loading }
+    // Retried from the page's message, the failures keep it (and its focused Retry) on screen while the rows reload.
+    var retried by remember { mutableStateOf(emptyList<TvRowError>()) }
+    LaunchedEffect(loading) {
+        if (!loading) retried = emptyList()
+    }
+    val failed = remember(visibleRows) { visibleRows.mapNotNull { it.error } }
+    val failures = when {
+        empty == null || ready -> emptyList()
+        loading -> retried
+        else -> failed
+    }
+    val canRetry = failures.any { it.onRetry != null }
+    val windowInfo = LocalWindowInfo.current
+    // Read only in the effect below: rows reloading under the user (a search scope picked) leave focus where it is.
+    var inList by remember { mutableStateOf(false) }
+    LaunchedEffect(ready, canRetry) {
+        if ((ready || canRetry) && (!focusedOnce || entered) && !inList) {
+            // Asked before the window has focus (a failure comes back at once), the request is lost to the menu.
+            snapshotFlow { windowInfo.isWindowFocused }.first { it }
             withFrameNanos {}
-            val back = lastCard != null && runCatching { cardFocus.requestFocus() }.isSuccess
-            focusedOnce = back || runCatching { requester.requestFocus() }.isSuccess
+            val back = lastCard != null && runCatching { cardFocus.requestFocus() }.getOrDefault(false)
+            if (!back) lastCard = null
+            focusedOnce = back || runCatching { requester.requestFocus() }.getOrDefault(false)
         }
     }
     val listState = rememberLazyListState()
@@ -161,7 +200,10 @@ fun TvBrowse(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .onFocusChanged { if (it.hasFocus) entered = true }
+                .onFocusChanged {
+                    inList = it.hasFocus
+                    if (it.hasFocus) entered = true
+                }
                 .focusRequester(requester)
                 .focusRestorer()
                 .focusGroup(),
@@ -173,25 +215,61 @@ fun TvBrowse(
                     TvHero(
                         items = hero,
                         onActive = { heroItem = it },
-                        modifier = Modifier.onFocusChanged {
-                            heroFocused = it.hasFocus
-                            if (it.hasFocus) lastCard = null
-                        },
+                        modifier = Modifier
+                            // With accessibility on, the carousel takes the focus for each title it shows: not off a
+                            // card. The remote comes in with a direction, not Enter.
+                            .focusProperties {
+                                onEnter = {
+                                    if (requestedFocusDirection == FocusDirection.Enter && lastCard != null) {
+                                        cancelFocusChange()
+                                    }
+                                }
+                            }
+                            .focusGroup()
+                            .onFocusChanged {
+                                heroFocused = it.hasFocus
+                                if (it.hasFocus) lastCard = null
+                            },
                     )
                 }
             }
-            items(visibleRows, key = { it.key }) { row ->
-                TvRow(
-                    row,
-                    onFocus = {
-                        focused = it
-                        lastCard = "${row.key}/${it.key}"
-                    },
-                    restore = lastCard?.takeIf { it.startsWith("${row.key}/") }?.removePrefix("${row.key}/"),
-                    restoreFocus = cardFocus,
-                )
+            if (failures.isNotEmpty()) {
+                item(key = "failed") {
+                    Column(
+                        Modifier.fillMaxWidth().padding(
+                            start = LocalTvContentStart.current,
+                            end = TvDimens.SafeHorizontal,
+                        ),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        TvEmpty(failures.first().message)
+                        if (canRetry) {
+                            TvButton(
+                                label = stringResource(MR.strings.action_retry),
+                                icon = MaterialSymbols.Rounded.Refresh,
+                                onClick = {
+                                    retried = failures
+                                    failures.forEach { it.onRetry?.invoke() }
+                                },
+                                modifier = Modifier.padding(top = 24.dp),
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(visibleRows, key = { it.key }) { row ->
+                    TvRow(
+                        row,
+                        onFocus = {
+                            focused = it
+                            lastCard = "${row.key}/${it.key}"
+                        },
+                        restore = lastCard?.takeIf { it.startsWith("${row.key}/") }?.removePrefix("${row.key}/"),
+                        restoreFocus = cardFocus,
+                    )
+                }
+                if (!ready && visibleRows.isEmpty() && empty != null) item(key = "empty") { empty() }
             }
-            if (!ready && visibleRows.isEmpty() && empty != null) item(key = "empty") { empty() }
         }
     }
 }
@@ -209,6 +287,22 @@ fun TvRow(
     restoreFocus: FocusRequester? = null,
 ) {
     val start = LocalTvContentStart.current
+    // After Retry the failed card stays, keeping the focus, while the row reloads; then its first title takes it.
+    var retried by remember { mutableStateOf<TvRowError?>(null) }
+    var errorFocused by remember { mutableStateOf(false) }
+    val error = row.error ?: retried?.takeIf { row.loading }
+    val firstCard = remember { FocusRequester() }
+    // Read here: by the time the effect runs, the card is gone and has given up the focus.
+    val handOff = errorFocused
+    LaunchedEffect(row.loading) {
+        if (row.loading || retried == null) return@LaunchedEffect
+        retried = null
+        if (handOff && row.items.isNotEmpty()) {
+            errorFocused = false
+            withFrameNanos {}
+            runCatching { firstCard.requestFocus() }
+        }
+    }
     Column(modifier.padding(top = 10.dp)) {
         Row(Modifier.padding(start = start), verticalAlignment = Alignment.Bottom) {
             Text(
@@ -227,12 +321,25 @@ fun TvRow(
         }
         val width = if (row.wide) TvDimens.StillWidth else TvDimens.PosterWidth
         LazyRow(
-            modifier = Modifier.focusRestorer(),
+            modifier = Modifier.tvRow().focusRestorer(),
             // Room for the focused card's growth and glow, which the row would clip.
             contentPadding = PaddingValues(start = start, end = TvDimens.SafeHorizontal, top = 20.dp, bottom = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(TvDimens.CardGap),
         ) {
-            if (row.items.isEmpty()) {
+            if (error != null) {
+                item(key = "error") {
+                    TvRowFailed(
+                        error.message,
+                        onRetry = error.onRetry?.let { retry ->
+                            {
+                                retried = error
+                                retry()
+                            }
+                        },
+                        modifier = Modifier.onFocusChanged { errorFocused = it.isFocused },
+                    )
+                }
+            } else if (row.items.isEmpty()) {
                 items(6) { TvPlaceholderCard(width, row.wide) }
             } else {
                 items(row.items, key = { it.key }) { item ->
@@ -241,15 +348,74 @@ fun TvRow(
                         width = width,
                         wide = row.wide,
                         onFocus = { onFocus(item) },
-                        modifier = if (item.key == restore && restoreFocus != null) {
-                            Modifier.focusRequester(restoreFocus)
-                        } else {
-                            Modifier
-                        },
+                        modifier = Modifier
+                            .then(
+                                if (item.key == restore && restoreFocus != null) {
+                                    Modifier.focusRequester(restoreFocus)
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .then(if (item === row.items.first()) Modifier.focusRequester(firstCard) else Modifier),
                     )
                 }
             }
         }
+    }
+}
+
+/** A failed row's one card: why and, when OK tries again, Retry; else only the message, which takes no focus. */
+@Composable
+private fun TvRowFailed(message: String, onRetry: (() -> Unit)?, modifier: Modifier) {
+    val size = Modifier.width(TvDimens.StillWidth * 2 + TvDimens.CardGap).height(TvDimens.StillWidth * 9 / 16)
+    val content = @Composable {
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 24.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            Icon(MaterialSymbols.Rounded.CloudOff, contentDescription = null, modifier = Modifier.size(32.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    message,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (onRetry != null) {
+                    Row(
+                        Modifier.padding(top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            MaterialSymbols.Rounded.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(stringResource(MR.strings.action_retry), style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
+    }
+    if (onRetry == null) {
+        Box(
+            modifier
+                .then(size)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+        ) { content() }
+    } else {
+        Card(
+            onClick = onRetry,
+            modifier = modifier.then(size),
+            shape = CardDefaults.shape(RoundedCornerShape(10.dp)),
+            colors = CardDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            scale = CardDefaults.scale(focusedScale = TvDimens.RowFocusScale),
+            border = tvFocusBorder(),
+            glow = tvFocusGlow(MaterialTheme.colorScheme.primary),
+        ) { content() }
     }
 }
 
@@ -259,6 +425,9 @@ fun TvCard(item: TvItem, width: Dp, wide: Boolean, onFocus: () -> Unit, modifier
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val accent = item.accent ?: MaterialTheme.colorScheme.primary
+    val a11yLabel = remember(item.title, item.meta, item.badge) {
+        listOfNotNull(item.title, item.meta, item.badge).joinToString(", ")
+    }
     Column(modifier.width(width)) {
         Card(
             onClick = item.onClick,
@@ -267,10 +436,12 @@ fun TvCard(item: TvItem, width: Dp, wide: Boolean, onFocus: () -> Unit, modifier
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(if (wide) 16f / 9f else 2f / 3f)
-                .onFocusChanged { if (it.isFocused) onFocus() },
+                .semantics { contentDescription = a11yLabel }
+                .onFocusChanged { if (it.isFocused) onFocus() }
+                .tvMenuKey(item.onLongClick),
             shape = CardDefaults.shape(RoundedCornerShape(10.dp)),
             colors = CardDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-            scale = CardDefaults.scale(focusedScale = 1.1f),
+            scale = CardDefaults.scale(focusedScale = TvDimens.CardFocusScale),
             border = tvFocusBorder(),
             glow = tvFocusGlow(accent),
         ) {
@@ -302,6 +473,7 @@ fun TvCard(item: TvItem, width: Dp, wide: Boolean, onFocus: () -> Unit, modifier
             overflow = if (focused) TextOverflow.Clip else TextOverflow.Ellipsis,
             modifier = Modifier
                 .padding(top = 14.dp)
+                .clearAndSetSemantics {}
                 .then(if (focused) Modifier.basicMarquee(initialDelayMillis = 800) else Modifier),
         )
         if (wide && item.meta != null) {
@@ -311,6 +483,7 @@ fun TvCard(item: TvItem, width: Dp, wide: Boolean, onFocus: () -> Unit, modifier
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clearAndSetSemantics {},
             )
         }
     }
@@ -363,7 +536,7 @@ fun BoxScope.TvProgressBar(progress: Float, accent: Color = MaterialTheme.colorS
 }
 
 @Composable
-private fun TvPlaceholderCard(width: Dp, wide: Boolean) {
+internal fun TvPlaceholderCard(width: Dp, wide: Boolean) {
     Column(Modifier.width(width)) {
         Box(
             Modifier
@@ -411,6 +584,8 @@ fun TvBackdrop(item: TvItem?, modifier: Modifier = Modifier) {
             val request = remember(data, tiny) {
                 ImageRequest.Builder(context)
                     .data(data)
+                    // Full screen under gradients, 16-bit colour bands; the app allows it below 3 GB, as on a Shield.
+                    .allowRgb565(false)
                     .apply {
                         if (tiny) {
                             size(36, 54)
@@ -464,17 +639,7 @@ fun TvHero(items: List<TvItem>, onActive: (TvItem) -> Unit, modifier: Modifier =
         itemCount = items.size,
         carouselState = state,
         autoScrollDurationMillis = 9_000,
-        modifier = modifier
-            .fillMaxWidth()
-            .height(TvDimens.HeroHeight)
-            // Left on the first title goes to the menu; the carousel would wrap round to the last one instead.
-            .onPreviewKeyEvent { event ->
-                if (event.key != Key.DirectionLeft || state.activeItemIndex != 0 || toMenu == null) {
-                    return@onPreviewKeyEvent false
-                }
-                if (event.type == KeyEventType.KeyDown) toMenu()
-                true
-            },
+        modifier = modifier.fillMaxWidth().height(TvDimens.HeroHeight),
         carouselIndicator = {
             CarouselDefaults.IndicatorRow(
                 itemCount = items.size,
@@ -485,6 +650,15 @@ fun TvHero(items: List<TvItem>, onActive: (TvItem) -> Unit, modifier: Modifier =
     ) { index ->
         val item = items[index]
         val accent = item.accent ?: MaterialTheme.colorScheme.primary
+        val leadingAction = if (index == 0 && toMenu != null) {
+            Modifier.onPreviewKeyEvent { event ->
+                if (event.key != Key.DirectionLeft || state.activeItemIndex != 0) return@onPreviewKeyEvent false
+                if (event.type == KeyEventType.KeyDown) toMenu()
+                true
+            }
+        } else {
+            Modifier
+        }
         LaunchedEffect(item.key) { onActive(item) }
         Box(Modifier.fillMaxSize()) {
             Column(
@@ -522,16 +696,25 @@ fun TvHero(items: List<TvItem>, onActive: (TvItem) -> Unit, modifier: Modifier =
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
-                Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(
+                    Modifier.padding(top = 18.dp).tvRow(),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
                     item.onPlay?.let {
                         TvButton(
                             label = stringResource(MR.strings.media_play),
                             icon = MaterialSymbols.RoundedFilled.PlayArrow,
                             onClick = it,
+                            modifier = leadingAction,
                             accent = accent,
                         )
                     }
-                    TvButton(stringResource(MR.strings.tvui_details), MaterialSymbols.Rounded.Info, item.onClick)
+                    TvButton(
+                        stringResource(MR.strings.tvui_details),
+                        MaterialSymbols.Rounded.Info,
+                        item.onClick,
+                        modifier = if (item.onPlay == null) leadingAction else Modifier,
+                    )
                 }
             }
         }

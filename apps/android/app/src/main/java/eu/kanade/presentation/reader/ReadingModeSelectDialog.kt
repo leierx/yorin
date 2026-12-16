@@ -23,6 +23,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.SettingsIconGrid
 import tachiyomi.presentation.core.components.material.IconToggleButton
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.tvInitialFocus
 
 private val ReadingModesWithoutDefault = ReadingMode.entries - ReadingMode.DEFAULT
 
@@ -65,7 +66,7 @@ private fun DialogContent(
                     onCheckedChange = {
                         selected = mode
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.then(tvInitialFocus(mode == readingMode)).fillMaxWidth(),
                     imageVector = mode.icon,
                     title = stringResource(mode.stringRes),
                 )

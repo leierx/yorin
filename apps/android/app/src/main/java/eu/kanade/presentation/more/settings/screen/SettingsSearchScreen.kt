@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.components.UpIcon
+import eu.kanade.presentation.components.appBarWindowInsets
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.util.Screen
 import kotlinx.coroutines.flow.collectLatest
@@ -56,6 +57,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
+import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.runOnEnterKeyPressed
 import cafe.adriel.voyager.core.screen.Screen as VoyagerScreen
 
@@ -68,6 +70,9 @@ class SettingsSearchScreen : Screen() {
         val focusManager = LocalFocusManager.current
         val focusRequester = remember { FocusRequester() }
         val listState = rememberLazyListState()
+        // On a TV the remote's moves scroll the list too, and with focus cleared the remote would do nothing
+        val isTv = LocalIsTv.current
+        val clearFocus = { if (!isTv) focusManager.clearFocus() }
 
         // Hide keyboard on change screen
         DisposableEffect(Unit) {
@@ -79,7 +84,7 @@ class SettingsSearchScreen : Screen() {
         // Hide keyboard on outside text field is touched
         LaunchedEffect(listState.isScrollInProgress) {
             if (listState.isScrollInProgress) {
-                focusManager.clearFocus()
+                clearFocus()
             }
         }
 
@@ -93,6 +98,7 @@ class SettingsSearchScreen : Screen() {
             topBar = {
                 Column {
                     TopAppBar(
+                        windowInsets = appBarWindowInsets(),
                         navigationIcon = {
                             val canPop = remember { navigator.canPop }
                             if (canPop) {
@@ -107,12 +113,15 @@ class SettingsSearchScreen : Screen() {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .focusRequester(focusRequester)
-                                    .runOnEnterKeyPressed(action = focusManager::clearFocus),
+                                    .runOnEnterKeyPressed(action = clearFocus),
                                 textStyle = MaterialTheme.typography.bodyLarge
                                     .copy(color = MaterialTheme.colorScheme.onSurface),
                                 lineLimits = TextFieldLineLimits.SingleLine,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                onKeyboardAction = { focusManager.clearFocus() },
+                                keyboardOptions = KeyboardOptions(
+                                    imeAction = ImeAction.Search,
+                                    showKeyboardOnFocus = !isTv,
+                                ),
+                                onKeyboardAction = { clearFocus() },
                                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                 decorator = {
                                     if (textFieldState.text.isEmpty()) {

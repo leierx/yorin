@@ -108,6 +108,9 @@ sealed interface PlayerToast {
 
     data object SleepStopped : PlayerToast
 
+    /** "Press Back again to exit": on TV a lone Back while watching only warns. */
+    data object ConfirmExit : PlayerToast
+
     data object SubtitleFailed : PlayerToast
 
     data object NoOtherKind : PlayerToast
@@ -143,6 +146,8 @@ data class PlayerState(
     val description: String? = null,
     val episode: PlayerEpisode? = null,
     val episodes: List<PlayerEpisode> = emptyList(),
+    val hasPreviousEpisode: Boolean = false,
+    val hasNextEpisode: Boolean = false,
     val phase: PlayerPhase = PlayerPhase.IDLE,
     /** Playback is wanted (autoplay or Play); false once the viewer paused. The spinner only shows while it is set. */
     val playRequested: Boolean = true,
@@ -215,6 +220,8 @@ data class PlayerState(
 ) {
     val hasPrevious: Boolean get() = episode != null && episodes.indexOfFirst { it.id == episode.id } > 0
     val isPlaying: Boolean get() = phase == PlayerPhase.PLAYING || phase == PlayerPhase.BUFFERING
+    val toggleWillPause: Boolean
+        get() = isPlaying || (playRequested && (phase == PlayerPhase.RESOLVING || phase == PlayerPhase.LOADING))
     val isLoading: Boolean
         get() = phase == PlayerPhase.RESOLVING || phase == PlayerPhase.LOADING || phase == PlayerPhase.BUFFERING
 

@@ -3,11 +3,17 @@ package eu.kanade.presentation.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -70,8 +76,10 @@ import mihon.icons.materialsymbols.rounded.MoreHoriz
 import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.IosSearchField
+import tachiyomi.presentation.core.components.material.TvSafeInsets
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.iosGlassCapsule
+import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.clearFocusOnSoftKeyboardHide
 import tachiyomi.presentation.core.util.runOnEnterKeyPressed
 import tachiyomi.presentation.core.util.secondaryItemAlpha
@@ -160,6 +168,7 @@ fun AppBar(
             content = actions,
         )
     }
+    val isTv = LocalIsTv.current
     val navigationIconContent: @Composable () -> Unit = {
         if (isActionMode) {
             IconButton(onClick = onCancelActionMode) {
@@ -168,7 +177,7 @@ fun AppBar(
                     contentDescription = stringResource(MR.strings.action_cancel),
                 )
             }
-        } else if (navigateUp != null) {
+        } else if (navigateUp != null && !(isTv && navigationIcon == null)) {
             IconButton(
                 onClick = navigateUp,
                 modifier = if (glass) Modifier.padding(start = 8.dp).iosGlassCapsule() else Modifier,
@@ -195,6 +204,7 @@ fun AppBar(
         navigationIconContentColor = MaterialTheme.colorScheme.primary,
         actionIconContentColor = MaterialTheme.colorScheme.primary,
     )
+    val windowInsets = appBarWindowInsets()
     Column(
         modifier = if (bottomContent != null) modifier.background(containerColor) else modifier,
     ) {
@@ -216,6 +226,7 @@ fun AppBar(
                 },
                 actions = glassActions,
                 expandedHeight = LargeTitleExpandedHeight,
+                windowInsets = windowInsets,
                 colors = colors,
                 scrollBehavior = scrollBehavior,
             )
@@ -224,11 +235,16 @@ fun AppBar(
                 navigationIcon = navigationIconContent,
                 title = titleContent,
                 actions = glassActions,
+                windowInsets = windowInsets,
                 colors = colors,
                 scrollBehavior = scrollBehavior,
             )
         }
-        bottomContent?.invoke()
+        if (bottomContent != null && isTv) {
+            Box(Modifier.windowInsetsPadding(TvSafeInsets.only(WindowInsetsSides.Horizontal))) { bottomContent() }
+        } else {
+            bottomContent?.invoke()
+        }
     }
 }
 
@@ -309,6 +325,11 @@ fun AppBarActions(
 
     val overflowActions = actions.filterIsInstance<AppBar.OverflowAction>()
     if (overflowActions.isNotEmpty()) {
+        val tooltip = rememberTooltipState()
+        // Shown while the button has D-pad focus, which the open menu doesn't take: it would sit over the menu
+        LaunchedEffect(showMenu) {
+            if (showMenu) tooltip.dismiss()
+        }
         TooltipBox(
             positionProvider = rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
             tooltip = {
@@ -316,7 +337,7 @@ fun AppBarActions(
                     Text(stringResource(MR.strings.action_menu_overflow_description))
                 }
             },
-            state = rememberTooltipState(),
+            state = tooltip,
             focusable = false,
         ) {
             IconButton(
@@ -397,14 +418,16 @@ fun SearchToolbar(
 
             val keyboardController = LocalSoftwareKeyboardController.current
             val focusManager = LocalFocusManager.current
+            val isTv = LocalIsTv.current
 
             val searchAndClearFocus: () -> Unit = f@{
                 val query = searchFieldState.text.toString()
                 if (query.isBlank()) return@f
                 onSearch(query)
-                focusManager.clearFocus()
+                // On a TV the field keeps focus: with it cleared the remote would do nothing
+                if (!isTv) focusManager.clearFocus()
                 keyboardController?.hide()
-                focusManager.moveFocus(FocusDirection.Next)
+                if (!isTv) focusManager.moveFocus(FocusDirection.Next)
             }
 
             BasicTextField(
@@ -413,14 +436,14 @@ fun SearchToolbar(
                     .fillMaxWidth()
                     .focusRequester(focusRequester)
                     .runOnEnterKeyPressed(action = searchAndClearFocus)
-                    .showSoftKeyboard(remember { searchQuery.isEmpty() })
+                    .showSoftKeyboard(remember { !isTv && searchQuery.isEmpty() })
                     .clearFocusOnSoftKeyboardHide(),
                 textStyle = MaterialTheme.typography.titleMedium.copy(
                     color = MaterialTheme.colorScheme.onBackground,
                     fontWeight = FontWeight.Normal,
                     fontSize = 18.sp,
                 ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, showKeyboardOnFocus = !isTv),
                 onKeyboardAction = { searchAndClearFocus() },
                 lineLimits = TextFieldLineLimits.SingleLine,
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.onBackground),
@@ -556,4 +579,12 @@ sealed interface AppBar {
         val icon: ImageVector? = null,
         val onClick: () -> Unit,
     ) : AppBarAction
+}
+
+/** A top bar's insets; on TV its safe margins, as the bar's own, so that its background still runs to the edges. */
+@Composable
+fun appBarWindowInsets(): WindowInsets = if (LocalIsTv.current) {
+    TopAppBarDefaults.windowInsets.add(TvSafeInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+} else {
+    TopAppBarDefaults.windowInsets
 }

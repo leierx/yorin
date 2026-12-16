@@ -67,6 +67,7 @@ import mihon.icons.materialsymbols.roundedfilled.Visibility
 import mihon.icons.materialsymbols.roundedfilled.VisibilityOff
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 import java.time.format.DateTimeFormatter
 
 @Composable
@@ -84,8 +85,10 @@ fun TrackInfoDialogHome(
     onCopyLink: (TrackItem) -> Unit,
     onTogglePrivate: (TrackItem) -> Unit,
 ) {
+    // On TV a pushed picker takes focus with it; coming back, the remote restarts on the first tracker.
     Column(
         modifier = Modifier
+            .tvFocusOnEnter()
             .animateContentSize()
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())

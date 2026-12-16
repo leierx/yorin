@@ -45,6 +45,7 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.browse.components.SourceIcon
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
+import eu.kanade.presentation.components.TvMoveButtons
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.browse.migration.search.MigrateSearchScreen
@@ -74,6 +75,7 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.LoadingScreen
+import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.shouldExpandFAB
 
 class MigrationConfigScreen(private val mangaIds: Collection<Long>) : Screen() {
@@ -201,14 +203,15 @@ class MigrationConfigScreen(private val mangaIds: Collection<Long>) : Screen() {
                         key = { _, item -> item.id },
                     ) { index, item ->
                         SourceItemContainer(
-                            firstItem = index == 0,
-                            lastItem = index == (sources.size - 1),
+                            index = index,
+                            count = sources.size,
                             source = item,
                             showLanguage = showLanguage,
                             dragEnabled = selectedSourceList && sources.size > 1,
                             state = reorderableState,
                             key = { if (selectedSourceList) it.id else "available-${it.id}" },
                             onClick = { viewModel.toggleSelection(item.id) },
+                            onMove = viewModel::orderSource,
                         )
                     }
                 }
@@ -229,15 +232,18 @@ class MigrationConfigScreen(private val mangaIds: Collection<Long>) : Screen() {
 
     @Composable
     private fun LazyItemScope.SourceItemContainer(
-        firstItem: Boolean,
-        lastItem: Boolean,
+        index: Int,
+        count: Int,
         source: MigrationSource,
         showLanguage: Boolean,
         dragEnabled: Boolean,
         state: ReorderableLazyListState,
         key: (MigrationSource) -> Any,
         onClick: () -> Unit,
+        onMove: (from: Int, to: Int) -> Unit,
     ) {
+        val firstItem = index == 0
+        val lastItem = index == count - 1
         val shape = remember(firstItem, lastItem) {
             val top = if (firstItem) 12.dp else 0.dp
             val bottom = if (lastItem) 12.dp else 0.dp
@@ -261,6 +267,7 @@ class MigrationConfigScreen(private val mangaIds: Collection<Long>) : Screen() {
                     dragEnabled = dragEnabled,
                     scope = this@ReorderableItem,
                     onClick = onClick,
+                    moveButtons = { TvMoveButtons(index, count, onMove) },
                 )
             }
         }
@@ -277,43 +284,49 @@ class MigrationConfigScreen(private val mangaIds: Collection<Long>) : Screen() {
         dragEnabled: Boolean,
         scope: ReorderableCollectionItemScope,
         onClick: () -> Unit,
+        moveButtons: @Composable () -> Unit,
     ) {
-        ListItem(
-            modifier = Modifier.clickable(onClick = onClick),
-            trailingContent = if (dragEnabled) {
-                {
-                    Icon(
-                        imageVector = MaterialSymbols.Rounded.DragHandle,
-                        contentDescription = null,
-                        modifier = with(scope) {
-                            Modifier.draggableHandle()
-                        },
-                    )
-                }
-            } else {
-                null
-            },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-                verticalAlignment = Alignment.CenterVertically,
+        // On TV the move buttons sit beside the clickable item: the remote can't reach buttons nested in it.
+        val isTv = LocalIsTv.current
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ListItem(
+                modifier = Modifier.weight(1f).clickable(onClick = onClick),
+                trailingContent = if (dragEnabled && !isTv) {
+                    {
+                        Icon(
+                            imageVector = MaterialSymbols.Rounded.DragHandle,
+                            contentDescription = null,
+                            modifier = with(scope) {
+                                Modifier.draggableHandle()
+                            },
+                        )
+                    }
+                } else {
+                    null
+                },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             ) {
-                SourceIcon(source = source.source)
-                Text(
-                    text = source.name,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.weight(1f),
-                )
-                if (showLanguage) {
-                    Pill(
-                        text = LocaleHelper.getShortDisplayName(source.shortLanguage, uppercase = true),
-                        style = MaterialTheme.typography.bodySmall,
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SourceIcon(source = source.source)
+                    Text(
+                        text = source.name,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
                     )
+                    if (showLanguage) {
+                        Pill(
+                            text = LocaleHelper.getShortDisplayName(source.shortLanguage, uppercase = true),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                 }
             }
+            if (dragEnabled && isTv) moveButtons()
         }
     }
 

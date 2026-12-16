@@ -1,9 +1,13 @@
 package mihon.feature.novels.reader
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,6 +34,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -56,6 +65,8 @@ import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.IosColors
+import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.tvInitialFocus
 
 /** Back, book and chapter, then Contents, Search, Bookmark, Aa and More. */
 @Composable
@@ -70,6 +81,7 @@ internal fun NovelTopChrome(
     onBookDetails: () -> Unit,
 ) {
     var more by remember { mutableStateOf(false) }
+    val tv = LocalIsTv.current
     val title = listOfNotNull(model.novel?.title, model.chapter?.name).joinToString(" · ")
     val settingsDescription = stringResource(MR.strings.novels_reader_settings)
     Row(
@@ -87,7 +99,7 @@ internal fun NovelTopChrome(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        IconButton(onClick = onContents, modifier = Modifier.size(44.dp)) {
+        IconButton(onClick = onContents, modifier = Modifier.then(tvInitialFocus(!model.finishedBook)).size(44.dp)) {
             Icon(
                 MaterialSymbols.AutoMirroredRounded.FormatListBulleted,
                 stringResource(MR.strings.novels_rd_contents),
@@ -126,6 +138,18 @@ internal fun NovelTopChrome(
                         if (model.speech == NovelReaderModel.Speech.OFF) model.startSpeech() else model.stopSpeech()
                     },
                 )
+                // The player's own buttons sit under the bars, and Down on the page turns it.
+                if (tv && model.speech != NovelReaderModel.Speech.OFF) {
+                    val playing = model.speech == NovelReaderModel.Speech.PLAYING
+                    val label = if (playing) MR.strings.novels_rs_listen_pause else MR.strings.novels_rs_listen_play
+                    DropdownMenuItem(
+                        text = { Text(stringResource(label)) },
+                        onClick = {
+                            more = false
+                            if (playing) model.pauseSpeech() else model.resumeSpeech()
+                        },
+                    )
+                }
                 DropdownMenuItem(
                     text = {
                         Text(
@@ -235,7 +259,10 @@ internal fun NovelBottomChrome(model: NovelReaderModel, background: Color, text:
     }
 }
 
-/** A track with chapter ticks, an accent thumb and a label above it while dragged. */
+/**
+ * A track with chapter ticks, an accent thumb and a label above it while dragged. On TV Left and Right move it by
+ * [keyStep], as a drag that ends when the key is released, and hand focus on at either end.
+ */
 @Composable
 internal fun Scrubber(
     value: Double,
@@ -245,6 +272,7 @@ internal fun Scrubber(
     label: (Double) -> String,
     onChange: (Double, Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    keyStep: Float = 0.01f,
 ) {
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(0f) }
@@ -252,9 +280,43 @@ internal fun Scrubber(
     val shown = if (dragging) dragValue.toDouble() else value
     val padPx = with(androidx.compose.ui.platform.LocalDensity.current) { THUMB_PAD.toPx() }
     fun at(x: Float) = ((x - padPx) / (width - 2 * padPx).coerceAtLeast(1f)).coerceIn(0f, 1f)
+    val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .height(44.dp)
+            .then(
+                if (LocalIsTv.current) {
+                    Modifier
+                        .onKeyEvent { event ->
+                            val delta = when (event.key) {
+                                Key.DirectionLeft -> -keyStep
+                                Key.DirectionRight -> keyStep
+                                else -> return@onKeyEvent false
+                            }
+                            when (event.type) {
+                                KeyEventType.KeyDown -> {
+                                    val from = if (dragging) dragValue else value.toFloat()
+                                    val next = (from + delta).coerceIn(0f, 1f)
+                                    if (!dragging && next == from) return@onKeyEvent false
+                                    dragging = true
+                                    dragValue = next
+                                    onChange(next.toDouble(), false)
+                                }
+                                KeyEventType.KeyUp -> {
+                                    if (!dragging) return@onKeyEvent false
+                                    dragging = false
+                                    onChange(dragValue.toDouble(), true)
+                                }
+                                else -> return@onKeyEvent false
+                            }
+                            true
+                        }
+                        .focusable(interactionSource = interaction)
+                        .indication(interaction, LocalIndication.current)
+                } else {
+                    Modifier
+                },
+            )
             .semantics {
                 contentDescription = description
                 progressBarRangeInfo = ProgressBarRangeInfo(shown.toFloat(), 0f..1f)

@@ -80,6 +80,7 @@ import tachiyomi.presentation.core.theme.GroupedSectionFooter
 import tachiyomi.presentation.core.theme.GroupedSectionHeader
 import tachiyomi.presentation.core.theme.IosColors
 import tachiyomi.presentation.core.theme.groupedRow
+import tachiyomi.presentation.core.util.LocalIsTv
 
 /**
  * Extensions & Add-ons › Plugins: Nuvio-format plugin repositories (docs/NUVIO_PLUGINS.md), each with its plugins and
@@ -248,7 +249,11 @@ private fun TmdbKeySection(plugins: NuvioPlugins) {
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    imeAction = ImeAction.Done,
+                    showKeyboardOnFocus = !LocalIsTv.current,
+                ),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -391,7 +396,11 @@ private fun AddPluginRepoSheet(onDismissRequest: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurface,
                         ),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Uri,
+                            imeAction = ImeAction.Go,
+                            showKeyboardOnFocus = !LocalIsTv.current,
+                        ),
                         keyboardActions = KeyboardActions(onGo = { load() }),
                         modifier = Modifier.fillMaxWidth(),
                     )

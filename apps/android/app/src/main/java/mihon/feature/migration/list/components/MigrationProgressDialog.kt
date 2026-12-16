@@ -8,9 +8,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.DialogProperties
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 
 @Composable
 fun MigrationProgressDialog(
@@ -19,6 +21,7 @@ fun MigrationProgressDialog(
 ) {
     AlertDialog(
         onDismissRequest = {},
+        modifier = Modifier.tvFocusOnEnter(),
         confirmButton = {
             TextButton(onClick = exitMigration) {
                 Text(text = stringResource(MR.strings.migrationListScreen_progressDialog_cancelLabel))

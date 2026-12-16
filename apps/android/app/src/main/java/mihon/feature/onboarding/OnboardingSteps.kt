@@ -77,6 +77,7 @@ import tachiyomi.presentation.core.theme.IosColors
 import tachiyomi.presentation.core.theme.SettingsIcon
 import tachiyomi.presentation.core.theme.card
 import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 
 @Composable
 internal fun ThemeStep() {
@@ -375,7 +376,11 @@ private fun IntervalMenu(current: Int, onSelect: (Int) -> Unit) {
                 fontWeight = FontWeight.Medium,
             )
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.tvFocusOnEnter(expanded),
+        ) {
             UpdateIntervals.forEach { (hours, label) ->
                 DropdownMenuItem(
                     text = { Text(stringResource(label)) },

@@ -2,6 +2,8 @@ package mihon.feature.tv
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +39,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
@@ -100,6 +103,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.presentation.core.util.tvRow
 import yorin.account.Keys
 
 /** What the TV title page's buttons and rows do; the show page's own handlers. */
@@ -146,8 +150,7 @@ fun TvTitlePage(
         val title = detail?.item?.title?.ifBlank { null } ?: state.media?.title ?: fallbackTitle.orEmpty()
         val cover = detail?.item?.cover ?: state.media?.thumbnailUrl ?: fallbackCover
         val backdrop = info?.cinemeta?.background ?: anilist?.banner ?: state.media?.backgroundUrl
-        val description = (detail?.description?.ifBlank { null } ?: anilist?.description ?: state.media?.description)
-            ?.let(::plainText)
+        val description = detail?.description?.ifBlank { null } ?: anilist?.description ?: state.media?.description
         val genres = anilist?.genres.orEmpty().ifEmpty { info?.cinemeta?.genres.orEmpty() }
             .ifEmpty { detail?.genres.orEmpty().ifEmpty { detail?.item?.genres.orEmpty() } }
         val year = detail?.item?.year ?: anilist?.seasonYear ?: info?.cinemeta?.releaseInfo?.take(4)?.toIntOrNull()
@@ -265,20 +268,12 @@ fun TvTitlePage(
                             modifier = Modifier.padding(top = 4.dp),
                         )
                     }
-                    description?.let {
-                        Text(
-                            it,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 14.dp),
-                        )
-                    }
+                    description?.let { TvDescription(title, it) }
                 }
                 FlowRow(
                     modifier = Modifier
                         .padding(start = TvDimens.SafeHorizontal, top = 24.dp, end = TvDimens.SafeHorizontal)
+                        .tvRow()
                         // Back on the buttons, the whole header shows again, title included.
                         .onFocusChanged { if (it.hasFocus) scope.launch { scroll.animateScrollTo(0) } },
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -428,7 +423,7 @@ fun TvTitlePage(
                     }
                     LazyRow(
                         state = listState,
-                        modifier = Modifier.focusRestorer(),
+                        modifier = Modifier.tvRow().focusRestorer(),
                         contentPadding = PaddingValues(
                             start = TvDimens.SafeHorizontal,
                             end = TvDimens.SafeHorizontal,
@@ -499,19 +494,22 @@ private fun TvDetailsRow(rows: List<Pair<String, String>>) {
         modifier = Modifier.padding(start = TvDimens.SafeHorizontal, top = 24.dp),
     )
     LazyRow(
-        modifier = Modifier.focusRestorer(),
+        modifier = Modifier.tvRow().focusRestorer(),
         contentPadding = PaddingValues(horizontal = TvDimens.SafeHorizontal, vertical = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(TvDimens.CardGap),
     ) {
         items(rows) { (label, value) ->
-            Card(
-                onClick = {},
-                modifier = Modifier.width(DetailWidth),
-                shape = CardDefaults.shape(RoundedCornerShape(10.dp)),
-                colors = CardDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                scale = CardDefaults.scale(focusedScale = 1.06f),
-                border = tvFocusBorder(),
-                glow = tvFocusGlow(MaterialTheme.colorScheme.primary),
+            // OK does nothing: focus only rings it, as on the cast
+            val interaction = remember { MutableInteractionSource() }
+            val focused by interaction.collectIsFocusedAsState()
+            val shape = RoundedCornerShape(10.dp)
+            Box(
+                Modifier
+                    .width(DetailWidth)
+                    .focusable(interactionSource = interaction)
+                    .border(3.dp, if (focused) MaterialTheme.colorScheme.onSurfaceVariant else Color.Transparent, shape)
+                    .clip(shape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
             ) {
                 Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
                     Text(
@@ -564,7 +562,10 @@ private fun TvTitleMark(title: String, logo: String?) {
     )
 }
 
-/** Cast photos with name and role; focusable so the remote can scroll down to them. */
+/**
+ * Cast photos with name and role; focusable so the remote can scroll down to them. OK does nothing, so focus only rings
+ * the photo: a card's growth and glow would promise an action.
+ */
 @Composable
 private fun TvCastRow(cast: List<TvCastMember>) {
     Text(
@@ -573,43 +574,39 @@ private fun TvCastRow(cast: List<TvCastMember>) {
         modifier = Modifier.padding(start = TvDimens.SafeHorizontal, top = 24.dp),
     )
     LazyRow(
-        modifier = Modifier.focusRestorer(),
+        modifier = Modifier.tvRow().focusRestorer(),
         contentPadding = PaddingValues(horizontal = TvDimens.SafeHorizontal, vertical = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(TvDimens.CardGap),
     ) {
-        items(cast.take(20)) { member ->
+        // One card per person and role: an actor voicing several main characters is listed once per character.
+        items(cast.distinctBy { it.name to it.role }.take(20), key = { "${it.name}/${it.role}" }) { member ->
             val interaction = remember { MutableInteractionSource() }
             val focused by interaction.collectIsFocusedAsState()
             val colors = MaterialTheme.colorScheme
             Column(Modifier.width(CastWidth), horizontalAlignment = Alignment.CenterHorizontally) {
-                Card(
-                    onClick = {},
-                    interactionSource = interaction,
-                    modifier = Modifier.size(CastWidth),
-                    shape = CardDefaults.shape(CircleShape),
-                    colors = CardDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                    scale = CardDefaults.scale(focusedScale = 1.1f),
-                    border = CardDefaults.border(
-                        focusedBorder = Border(BorderStroke(3.dp, colors.onSurface), shape = CircleShape),
-                    ),
-                    glow = tvFocusGlow(MaterialTheme.colorScheme.primary),
+                Box(
+                    Modifier
+                        .size(CastWidth)
+                        .focusable(interactionSource = interaction)
+                        .border(3.dp, if (focused) colors.onSurfaceVariant else Color.Transparent, CircleShape)
+                        .clip(CircleShape)
+                        .background(colors.surfaceVariant),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        if (member.image != null) {
-                            AsyncImage(
-                                model = member.image,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        } else {
-                            Text(
-                                member.name.split(' ').mapNotNull { it.firstOrNull()?.uppercase() }.take(2)
-                                    .joinToString(""),
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                    if (member.image != null) {
+                        AsyncImage(
+                            model = member.image,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Text(
+                            member.name.split(' ').mapNotNull { it.firstOrNull()?.uppercase() }.take(2)
+                                .joinToString(""),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
                 Text(
@@ -687,7 +684,7 @@ private fun TvSeasonRow(cards: List<SeasonCard>, selected: Double?, onSelect: (D
     }
     LazyRow(
         state = listState,
-        modifier = Modifier.padding(top = 22.dp).focusRestorer(),
+        modifier = Modifier.padding(top = 22.dp).tvRow().focusRestorer(),
         contentPadding = PaddingValues(horizontal = TvDimens.SafeHorizontal, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(TvDimens.CardGap),
         verticalAlignment = Alignment.CenterVertically,
@@ -712,7 +709,7 @@ private fun TvSeasonCard(card: SeasonCard, selected: Boolean, onClick: () -> Uni
             modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
             shape = CardDefaults.shape(shape),
             colors = CardDefaults.colors(containerColor = colors.surfaceVariant),
-            scale = CardDefaults.scale(focusedScale = 1.08f),
+            scale = CardDefaults.scale(focusedScale = TvDimens.CardFocusScale),
             border = CardDefaults.border(
                 border = if (selected) Border(BorderStroke(3.dp, colors.primary), shape = shape) else Border.None,
                 focusedBorder = Border(BorderStroke(3.dp, colors.onSurface), shape = shape),
@@ -758,7 +755,7 @@ private fun <T> SeasonChips(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     LazyRow(
-        modifier = Modifier.padding(top = 22.dp).focusRestorer(),
+        modifier = Modifier.padding(top = 22.dp).tvRow().focusRestorer(),
         contentPadding = PaddingValues(horizontal = TvDimens.SafeHorizontal, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -793,7 +790,7 @@ private fun EpisodeCard(row: EpisodeRow, fallback: String?, onClick: () -> Unit,
             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
             shape = CardDefaults.shape(RoundedCornerShape(10.dp)),
             colors = CardDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-            scale = CardDefaults.scale(focusedScale = 1.1f),
+            scale = CardDefaults.scale(focusedScale = TvDimens.CardFocusScale),
             border = tvFocusBorder(),
             glow = tvFocusGlow(MaterialTheme.colorScheme.primary),
         ) {

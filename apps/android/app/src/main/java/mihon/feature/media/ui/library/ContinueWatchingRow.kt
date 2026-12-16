@@ -55,6 +55,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.GroupedSectionHeader
 import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 
 /**
  * The Continue watching cards. Each has an X (and a long-press menu) that removes it from the row only; an Undo bar
@@ -208,7 +209,11 @@ private fun ContinueCard(
             ) {
                 Icon(MaterialSymbols.Rounded.Close, removeLabel, tint = Color.White, modifier = Modifier.size(16.dp))
             }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenu(
+                expanded = menu,
+                onDismissRequest = { menu = false },
+                modifier = Modifier.tvFocusOnEnter(menu),
+            ) {
                 DropdownMenuItem(
                     text = { Text(removeLabel) },
                     leadingIcon = { Icon(MaterialSymbols.Rounded.Close, null) },

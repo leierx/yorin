@@ -68,6 +68,9 @@ enum class MinimalAction(val id: String) {
     SAVE_PAGE("savePage"),
     STYLED_SCREENSHOT("stylisedScreenshot"),
     LONG_SCREENSHOT("longScreenshot"),
+    ;
+
+    fun available(isTv: Boolean): Boolean = !isTv || (this != ROTATION_LOCK && this != LONG_SCREENSHOT)
 }
 
 /** The ordered list of [MinimalAction]s kept as comma separated ids. */
@@ -82,8 +85,9 @@ object MinimalActions {
     )
 
     /** The buttons in [stored]: unknown ids and repeats dropped, at most [MAX]. */
-    fun parse(stored: String): List<MinimalAction> = stored.split(',')
+    fun parse(stored: String, isTv: Boolean = false): List<MinimalAction> = stored.split(',')
         .mapNotNull { id -> MinimalAction.entries.firstOrNull { it.id == id.trim() } }
+        .filter { it.available(isTv) }
         .distinct()
         .take(MAX)
 

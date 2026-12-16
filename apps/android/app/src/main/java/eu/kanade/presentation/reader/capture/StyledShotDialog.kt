@@ -53,6 +53,7 @@ import mihon.icons.materialsymbols.rounded.Share
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -96,7 +97,8 @@ fun StyledShotDialog(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(contentPadding),
+                    .padding(contentPadding)
+                    .tvFocusOnEnter(),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 val scroll = rememberScrollState()

@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.ui.reader.setting
 
+import android.content.Context
+import android.content.res.Configuration
 import android.os.Build
 import androidx.compose.ui.graphics.BlendMode
 import dev.icerock.moko.resources.StringResource
@@ -17,12 +19,16 @@ import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getEnum
 import tachiyomi.core.common.preference.getEnumSet
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.util.isTelevision
 
 @Inject
 @SingleIn(AppScope::class)
 class ReaderPreferences(
+    context: Context,
     preferenceStore: PreferenceStore,
 ) {
+
+    private val isTv = context.isTelevision()
 
     // region General
 
@@ -32,7 +38,11 @@ class ReaderPreferences(
 
     val showChapterButtons: Preference<Boolean> = preferenceStore.getBoolean("reader_show_chapter_buttons", true)
 
-    val showRotationLock: Preference<Boolean> = preferenceStore.getBoolean("reader_show_rotation_lock", true)
+    // A TV doesn't turn: on one the button would only take a place in the remote's path
+    val showRotationLock: Preference<Boolean> = preferenceStore.getBoolean(
+        "reader_show_rotation_lock",
+        !isTv,
+    )
 
     val showCropButton: Preference<Boolean> = preferenceStore.getBoolean("reader_show_crop_button", true)
 
@@ -72,13 +82,19 @@ class ReaderPreferences(
         )
 
     /** The buttons under Settings in the Minimal style: up to [MinimalActions.MAX] ids, comma separated. */
-    val minimalButtons: Preference<String> =
-        preferenceStore.getString(Preference.appStateKey("reader_minimal_buttons"), "").also {
-            // Once: whoever never chose buttons keeps what Minimal showed (rotation only; its crop toggle was regular-only).
-            if (!it.isSet()) {
-                it.set(MinimalActions.serialize(MinimalActions.migrate(showRotationLock.get(), cropBorders = false)))
+    val minimalButtons: Preference<String> = run {
+        val stored = preferenceStore.getString(Preference.appStateKey("reader_minimal_buttons"), "")
+        if (isTv) {
+            preferenceStore.getString(Preference.appStateKey("tv_reader_minimal_buttons"), stored.get())
+        } else {
+            if (!stored.isSet()) {
+                stored.set(
+                    MinimalActions.serialize(MinimalActions.migrate(showRotationLock.get(), cropBorders = false)),
+                )
             }
+            stored
         }
+    }
 
     val pageTransitions: Preference<Boolean> = preferenceStore.getBoolean("pref_enable_transitions_key", true)
 
@@ -120,7 +136,11 @@ class ReaderPreferences(
 
     val drawUnderCutout: Preference<Boolean> = preferenceStore.getBoolean("cutout_short", true)
 
-    val keepScreenOn: Preference<Boolean> = preferenceStore.getBoolean("pref_keep_screen_on_key", false)
+    // On a TV the screensaver would otherwise start mid-chapter: a remote is idle while a page is read
+    val keepScreenOn: Preference<Boolean> = preferenceStore.getBoolean(
+        "pref_keep_screen_on_key",
+        isTv,
+    )
 
     val defaultReadingMode: Preference<Int> = preferenceStore.getInt(
         "pref_default_reading_mode_key",
@@ -158,9 +178,10 @@ class ReaderPreferences(
 
     val webtoonSidePadding: Preference<Int> = preferenceStore.getInt("webtoon_side_padding", WEBTOON_PADDING_MIN)
 
+    // A strip as wide as a TV makes a panel a few screens tall
     val webtoonWideSidePadding: Preference<Int> = preferenceStore.getInt(
         "webtoon_wide_side_padding",
-        StripLayout.SAME_AS_SIDE_PADDING,
+        if (isTv) 30 else StripLayout.SAME_AS_SIDE_PADDING,
     )
 
     val webtoonPageGap: Preference<Int> = preferenceStore.getInt("webtoon_page_gap", 0)
@@ -223,9 +244,10 @@ class ReaderPreferences(
         false,
     )
 
+    // A TV is wide enough for two pages, and leaves two thirds of itself black around one
     val dualPageView: Preference<DualPageView> = preferenceStore.getEnum(
         "pref_dual_page_view",
-        DualPageView.NEVER,
+        if (isTv) DualPageView.WIDE else DualPageView.NEVER,
     )
 
     // endregion
@@ -475,6 +497,16 @@ class ReaderPreferences(
         NEVER(MR.strings.dual_page_view_never),
         ALWAYS(MR.strings.dual_page_view_always),
         WIDE(MR.strings.dual_page_view_wide),
+        ;
+
+        /**
+         * Whether the pages are shown two at a time in a window of [configuration].
+         */
+        fun showsSpreads(configuration: Configuration): Boolean = when (this) {
+            NEVER -> false
+            ALWAYS -> true
+            WIDE -> configuration.screenWidthDp > configuration.screenHeightDp
+        }
     }
 
     companion object {

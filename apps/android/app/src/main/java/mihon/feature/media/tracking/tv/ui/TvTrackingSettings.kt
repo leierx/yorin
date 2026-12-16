@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -31,10 +32,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.presentation.components.canOpenLink
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.tachiyomi.data.track.simkl.SimklDeviceCode
 import eu.kanade.tachiyomi.data.track.simkl.SimklRequests
@@ -45,12 +50,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import mihon.feature.media.tracking.tv.TvTrackers
+import mihon.feature.transfer.ReceiveFromPhoneScreen
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.presentation.core.util.tvFocusOnEnter
+import tachiyomi.presentation.core.util.tvInitialFocus
 
 private val TraktRed = Color(0xFFED1C24)
 private val SimklDark = Color(0xFF1C1C1E)
@@ -60,9 +69,15 @@ private val SimklDark = Color(0xFF1C1C1E)
 fun tvTrackingPreferences(): Preference.PreferenceGroup {
     val context = LocalContext.current
     val trackers = remember { context.appGraph.tvTrackers }
+    val isTv = LocalIsTv.current
     var dialog by remember { mutableStateOf<TvDialog?>(null) }
     when (dialog) {
         TvDialog.TraktCode -> TraktCodeDialog(trackers) { dialog = null }
+        TvDialog.TraktPhone -> PhoneLoginDialog(
+            tracker = "Trakt",
+            onOpenBrowser = { context.openInBrowser(trackers.trakt.authorizeUrl(), forceDefaultBrowser = true) },
+            onDismiss = { dialog = null },
+        )
         TvDialog.SimklPin -> SimklPinDialog(trackers) { dialog = null }
         null -> Unit
     }
@@ -83,7 +98,14 @@ fun tvTrackingPreferences(): Preference.PreferenceGroup {
                     color = TraktRed,
                     loggedIn = loggedIn,
                     username = username,
-                    onLogIn = { context.openInBrowser(trackers.trakt.authorizeUrl(), forceDefaultBrowser = true) },
+                    onLogIn = {
+                        // Trakt has no device login here, and a TV seldom has a browser for its page.
+                        if (isTv) {
+                            dialog = TvDialog.TraktPhone
+                        } else {
+                            context.openInBrowser(trackers.trakt.authorizeUrl(), forceDefaultBrowser = true)
+                        }
+                    },
                     onLogOut = { scope.launch { trackers.trakt.logout() } },
                     onSecondary = if (loggedIn) null else ({ dialog = TvDialog.TraktCode }),
                     secondaryLabel = stringResource(MR.strings.tv_trakt_manual),
@@ -106,7 +128,46 @@ fun tvTrackingPreferences(): Preference.PreferenceGroup {
     )
 }
 
-private enum class TvDialog { TraktCode, SimklPin }
+private enum class TvDialog { TraktCode, TraktPhone, SimklPin }
+
+/**
+ * TV: logging in to [tracker] takes a web page. The phone logs in and Transfer from phone brings the login over; the
+ * page opens here too when the TV has a browser.
+ */
+@Composable
+internal fun PhoneLoginDialog(tracker: String, onOpenBrowser: () -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val navigator = LocalNavigator.currentOrThrow
+    val hasBrowser = remember { context.canOpenLink("https://") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.tvFocusOnEnter(),
+        title = { Text(stringResource(MR.strings.tv_tracker_login_title, tracker)) },
+        text = { Text(stringResource(MR.strings.tv_tracker_login_message, tracker)) },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onDismiss()
+                    navigator.push(ReceiveFromPhoneScreen)
+                },
+                modifier = tvInitialFocus(),
+            ) { Text(stringResource(MR.strings.transfer_receive_title)) }
+        },
+        dismissButton = {
+            Row {
+                if (hasBrowser) {
+                    TextButton(
+                        onClick = {
+                            onDismiss()
+                            onOpenBrowser()
+                        },
+                    ) { Text(stringResource(MR.strings.action_open_in_browser)) }
+                }
+                TextButton(onClick = onDismiss) { Text(stringResource(MR.strings.action_cancel)) }
+            }
+        },
+    )
+}
 
 /** A login row in the tracker list's look, with the service's initials as its logo. */
 @Composable
@@ -169,18 +230,23 @@ internal fun TvTrackerRow(
 @Composable
 private fun TraktCodeDialog(trackers: TvTrackers, onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val isTv = LocalIsTv.current
+    val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     var code by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.tvFocusOnEnter(),
         title = { Text(stringResource(MR.strings.tv_trakt_code_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(MR.strings.tv_trakt_code_message))
                 TextButton(
                     onClick = {
-                        context.openInBrowser(trackers.trakt.authorizeUrl(oob = true), forceDefaultBrowser = true)
+                        val url = trackers.trakt.authorizeUrl(oob = true)
+                        // The TV's link handler shows the page as a QR code when there's no browser.
+                        if (isTv) uriHandler.openUri(url) else context.openInBrowser(url, forceDefaultBrowser = true)
                     },
                 ) { Text(stringResource(MR.strings.tv_trakt_open_code_page)) }
                 OutlinedTextField(
@@ -188,6 +254,7 @@ private fun TraktCodeDialog(trackers: TvTrackers, onDismiss: () -> Unit) {
                     onValueChange = { code = it },
                     singleLine = true,
                     label = { Text(stringResource(MR.strings.tv_trakt_code_hint)) },
+                    keyboardOptions = KeyboardOptions(showKeyboardOnFocus = !isTv),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -225,6 +292,8 @@ private fun TraktCodeDialog(trackers: TvTrackers, onDismiss: () -> Unit) {
 @Composable
 private fun SimklPinDialog(trackers: TvTrackers, onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val isTv = LocalIsTv.current
+    val uriHandler = LocalUriHandler.current
     var pin by remember { mutableStateOf<SimklDeviceCode?>(null) }
     var expired by remember { mutableStateOf(false) }
     var attempt by remember { mutableStateOf(0) }
@@ -272,6 +341,7 @@ private fun SimklPinDialog(trackers: TvTrackers, onDismiss: () -> Unit) {
     }
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.tvFocusOnEnter(),
         title = { Text(stringResource(MR.strings.tv_simkl_pin_title)) },
         text = {
             Column(
@@ -302,7 +372,16 @@ private fun SimklPinDialog(trackers: TvTrackers, onDismiss: () -> Unit) {
             if (expired) {
                 TextButton(onClick = { attempt++ }) { Text(stringResource(MR.strings.action_retry)) }
             } else if (current != null) {
-                TextButton(onClick = { context.openInBrowser(current.verificationUrl, forceDefaultBrowser = true) }) {
+                TextButton(
+                    onClick = {
+                        if (isTv) {
+                            uriHandler.openUri(current.verificationUrl)
+                        } else {
+                            context.openInBrowser(current.verificationUrl, forceDefaultBrowser = true)
+                        }
+                    },
+                    modifier = tvInitialFocus(),
+                ) {
                     Text(stringResource(MR.strings.tv_simkl_pin_open))
                 }
             }

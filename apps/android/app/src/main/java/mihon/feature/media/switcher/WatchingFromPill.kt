@@ -28,6 +28,7 @@ import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 
 /** "Watching from: TestMedia ▾" above Play: the title's source, switchable. [switching] shows a spinner. */
 @Composable
@@ -62,7 +63,7 @@ fun WatchingFromPill(
                 }
             }
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.tvFocusOnEnter(open)) {
             choices.forEach { choice ->
                 DropdownMenuItem(
                     text = { Text(choice.name) },

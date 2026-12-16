@@ -38,6 +38,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.FloatingTabBarHeight
 import eu.kanade.presentation.components.FloatingTabBarMargin
@@ -47,6 +49,8 @@ import mihon.feature.media.jellyfin.ui.AddServerSheet
 import mihon.feature.media.jellyfin.ui.SERVER_KIND_SUWAYOMI
 import mihon.feature.novels.ui.AddOpdsServerSheet
 import mihon.feature.novels.ui.OpdsServersViewModel
+import mihon.feature.sources.SourcesScreen
+import mihon.feature.tv.TvPhoneScreen
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.MoreVert
 import tachiyomi.i18n.MR
@@ -54,6 +58,8 @@ import tachiyomi.presentation.core.components.GroupedDivider
 import tachiyomi.presentation.core.components.GroupedRow
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.GroupedSection
+import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 import yorin.account.SetupEntry
 import yorin.account.SetupItem
 import yorin.account.SetupKeys
@@ -120,6 +126,8 @@ fun SetupSheetHost(onOpen: (SetupEntry) -> Unit) {
     val account = LocalContext.current.appGraph.yorinAccount
     val status by account.setup.collectAsState()
     var signIn by remember { mutableStateOf<SetupEntry?>(null) }
+    val isTv = LocalIsTv.current
+    val navigator = LocalNavigator.currentOrThrow
     if (!status.sheetOpen) return
     ModalBottomSheet(
         onDismissRequest = account::closeSetupSheet,
@@ -128,8 +136,19 @@ fun SetupSheetHost(onOpen: (SetupEntry) -> Unit) {
         SetupSheetContent(
             status,
             account,
-            // A server row signs in right here; every other row goes where it is set up.
-            onOpen = { entry -> if (entry.key.startsWith("server:")) signIn = entry else onOpen(entry) },
+            // A server row signs in right here; every other row goes where it is set up. The TV has no Browse tab
+            // for [onOpen] to switch to: its sources open on their own back stack over the TV's menu.
+            onOpen = { entry ->
+                when {
+                    entry.key.startsWith("server:") -> signIn = entry
+                    isTv -> {
+                        account.closeSetupSheet()
+                        navigator.push(TvPhoneScreen(SourcesScreen()))
+                    }
+                    else -> onOpen(entry)
+                }
+            },
+            modifier = Modifier.tvFocusOnEnter(),
         )
     }
     signIn?.let { entry ->
@@ -187,12 +206,17 @@ private fun SkipMenu(onSkip: () -> Unit) {
 }
 
 @Composable
-fun SetupSheetContent(status: SetupStatus, account: YorinAccount, onOpen: (SetupEntry) -> Unit) {
+fun SetupSheetContent(
+    status: SetupStatus,
+    account: YorinAccount,
+    onOpen: (SetupEntry) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val result = status.result
     var showUnavailable by remember { mutableStateOf(false) }
     var showReady by remember { mutableStateOf(false) }
     var showSkipped by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState())) {
+    Column(modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState())) {
         Text(
             stringResource(MR.strings.setup_row_title),
             Modifier.padding(horizontal = 24.dp),

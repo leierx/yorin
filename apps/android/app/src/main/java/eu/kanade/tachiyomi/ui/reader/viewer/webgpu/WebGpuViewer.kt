@@ -1076,10 +1076,18 @@ open class WebGpuViewer(
         }
     }
 
+    fun retryFailedPage(): Boolean {
+        val current = currentPage ?: return false
+        val anchor = getSpreadAnchor(current) as? ViewerReaderPage ?: return false
+        val partner = spreadPartner(anchor)
+        val retried = retryLoad(anchor)
+        return (partner != null && retryLoad(partner)) || retried
+    }
+
     /** [ErrorPage]'s Retry: back to the ring, then loaded and decoded afresh. */
-    internal fun retryLoad(page: ViewerReaderPage) {
+    internal fun retryLoad(page: ViewerReaderPage): Boolean {
         synchronized(lock) {
-            if (!pageInCache(page) || page.imagePage !is ErrorPage) return
+            if (!pageInCache(page) || page.imagePage !is ErrorPage) return false
             val old = page.imagePage
             page.imagePage = ProgressPage(this)
             cleanupImage(old)
@@ -1090,6 +1098,7 @@ open class WebGpuViewer(
             if (pageInCache(page)) queueForDecode(page, prioritize = true)
         }
         viewerState.invalidate()
+        return true
     }
 
     /** Downloads [page] if needed, then re-queues it for decode once ready. */

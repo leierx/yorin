@@ -1,9 +1,12 @@
 package tachiyomi.presentation.core.components.material
 
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.only
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ScaffoldDefaults
@@ -12,19 +15,33 @@ import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.TvSafeHorizontal
+import tachiyomi.presentation.core.util.TvSafeVertical
 
 @Composable
 fun Scaffold(
@@ -39,15 +56,39 @@ fun Scaffold(
     floatingActionButtonPosition: FabPosition = FabPosition.End,
     containerColor: Color = MaterialTheme.colorScheme.background,
     contentColor: Color = contentColorFor(containerColor),
-    contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
+    // Only by default: the app's root, which also holds the TV shell, passes its own.
+    contentWindowInsets: WindowInsets = if (LocalIsTv.current) {
+        ScaffoldDefaults.contentWindowInsets.add(TvSafeInsets)
+    } else {
+        ScaffoldDefaults.contentWindowInsets
+    },
     content: @Composable (PaddingValues) -> Unit,
 ) {
     var fabHeight by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
+    val isTv = LocalIsTv.current
+    val focusManager = LocalFocusManager.current
+    val body = remember { FocusRequester() }
 
     androidx.compose.material3.Scaffold(
         modifier = modifier.nestedScroll(topBarScrollBehavior.nestedScrollConnection),
-        topBar = { topBar(topBarScrollBehavior) },
+        topBar = {
+            if (isTv) {
+                // The content runs under the bar, so Down from the bar's buttons can find nothing: go into the content.
+                Box(
+                    Modifier.onKeyEvent { event ->
+                        if (event.key != Key.DirectionDown || event.type != KeyEventType.KeyDown) {
+                            return@onKeyEvent false
+                        }
+                        focusManager.moveFocus(FocusDirection.Down) || body.requestFocus()
+                    },
+                ) {
+                    topBar(topBarScrollBehavior)
+                }
+            } else {
+                topBar(topBarScrollBehavior)
+            }
+        },
         bottomBar = bottomBar,
         snackbarHost = snackbarHost,
         floatingActionButton = {
@@ -65,9 +106,30 @@ fun Scaffold(
                 if (fabHeight == 0) 0.dp else with(density) { fabHeight.toDp() } + FabSpacing
             }
         }
-        content(paddingValues)
+        if (isTv) {
+            Box(Modifier.focusRequester(body).focusGroup()) { content(paddingValues) }
+        } else {
+            content(paddingValues)
+        }
     }
 }
+
+/** True inside a TV shell page, right of its side menu: phone screens there need no safe margin at the start. */
+val LocalTvSideMenu = staticCompositionLocalOf { false }
+
+/**
+ * The overscan margins phone screens keep their bars and content inside on TV, where the system bars take none. None
+ * at the start beside the TV shell's side menu.
+ */
+val TvSafeInsets: WindowInsets
+    @Composable
+    @ReadOnlyComposable
+    get() = WindowInsets(top = TvSafeVertical, bottom = TvSafeVertical)
+        .add(
+            WindowInsets(left = TvSafeHorizontal, right = TvSafeHorizontal).only(
+                if (LocalTvSideMenu.current) WindowInsetsSides.End else WindowInsetsSides.Horizontal,
+            ),
+        )
 
 /**
  * Height the floating tab bar covers at the bottom of a tab's screen, so lists scroll under it and end

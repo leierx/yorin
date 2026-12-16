@@ -65,6 +65,7 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.GroupedSection
 import tachiyomi.presentation.core.theme.IosColors
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 
 /** The settings a plugin declares (`pluginSettings`): text, switches, a dropdown per `Select`, checkbox groups. */
 class NovelPluginSettingsScreen(private val sourceId: Long) : Screen() {
@@ -252,7 +253,11 @@ private fun SettingRow(
                     chevron = true,
                     onClick = { open = true },
                 )
-                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                DropdownMenu(
+                    expanded = open,
+                    onDismissRequest = { open = false },
+                    modifier = Modifier.tvFocusOnEnter(open),
+                ) {
                     definition.options.forEach { option ->
                         DropdownMenuItem(
                             text = { Text(option.label) },

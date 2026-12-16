@@ -41,6 +41,7 @@ import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.components.TvMoveButtons
 import eu.kanade.presentation.util.Screen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
@@ -77,6 +78,7 @@ import tachiyomi.presentation.core.theme.GroupedSection
 import tachiyomi.presentation.core.theme.GroupedSectionFooter
 import tachiyomi.presentation.core.theme.GroupedSectionHeader
 import tachiyomi.presentation.core.theme.groupedRow
+import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.collectAsState
 import kotlin.time.Clock
 
@@ -195,6 +197,7 @@ class LibrarySectionsScreen : Screen() {
         val enabled by viewModel.preferences.sectionsEnabled.collectAsState()
         val upNextDays by viewModel.preferences.upNextDays.collectAsState()
         val order = remember(storedOrder) { LibrarySection.parseOrder(storedOrder) }
+        val isTv = LocalIsTv.current
 
         Scaffold(
             topBar = { scrollBehavior ->
@@ -207,10 +210,13 @@ class LibrarySectionsScreen : Screen() {
         ) { padding ->
             val listState = rememberLazyListState()
             val items = remember { order.toMutableStateList() }
+            fun move(from: Int, to: Int) {
+                items.add(to, items.removeAt(from))
+                viewModel.move(from, to)
+            }
             val reorderableState = rememberReorderableLazyListState(listState, padding) { from, to ->
                 // The header item comes first
-                items.add(to.index - 1, items.removeAt(from.index - 1))
-                viewModel.move(from.index - 1, to.index - 1)
+                move(from.index - 1, to.index - 1)
             }
             LaunchedEffect(order) {
                 if (!reorderableState.isAnyItemDragging) {
@@ -234,11 +240,15 @@ class LibrarySectionsScreen : Screen() {
                                 .groupedRow(index, items.size)
                                 .padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
                         ) {
-                            Icon(
-                                imageVector = MaterialSymbols.Rounded.DragHandle,
-                                contentDescription = null,
-                                modifier = Modifier.draggableHandle().padding(12.dp),
-                            )
+                            if (isTv) {
+                                TvMoveButtons(index, items.size, onMove = ::move)
+                            } else {
+                                Icon(
+                                    imageVector = MaterialSymbols.Rounded.DragHandle,
+                                    contentDescription = null,
+                                    modifier = Modifier.draggableHandle().padding(12.dp),
+                                )
+                            }
                             Column(Modifier.weight(1f)) {
                                 Text(stringResource(section.title), style = MaterialTheme.typography.bodyLarge)
                                 Text(

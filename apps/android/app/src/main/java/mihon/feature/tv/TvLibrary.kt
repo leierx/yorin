@@ -1,14 +1,18 @@
 package mihon.feature.tv
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,6 +26,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.FilterChip
@@ -40,15 +45,15 @@ import mihon.feature.media.ui.library.MediaLibraryGrouping
 import mihon.feature.media.ui.library.ServerLibrary
 import mihon.feature.media.ui.library.ServerLibraryStatus
 import mihon.feature.media.ui.library.SourceFilter
-import mihon.feature.media.ui.library.openServer
 import mihon.feature.media.ui.library.rememberContinueHidden
 import mihon.feature.media.ui.library.rememberLibraryServers
 import mihon.feature.media.ui.library.rememberServerLibrary
 import mihon.feature.media.ui.library.screen
-import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.presentation.core.util.rememberTvFocusMemory
+import tachiyomi.presentation.core.util.tvRow
 
 /**
  * The library, as on desktop: one tab per mode (Anime, Movies & TV, Manga), the mode's categories beside it, and
@@ -62,9 +67,19 @@ fun TvLibraryPage() {
     val hidden by context.appGraph.mediaPreferences.hiddenModes.collectAsState()
     val modes = listOf(MediaMode.ANIME, MediaMode.MOVIES_TV, MediaMode.MANGA).filter { it.name !in hidden }
     var modeName by rememberSaveable { mutableStateOf<String?>(null) }
-    // Until a tab is picked: the first mode that has titles, so the page never opens on an empty tab.
-    val mode = modes.firstOrNull { it.name == modeName }
-        ?: modes.firstOrNull { it.isMedia && library.ofMode(it).isNotEmpty() }
+    val preferred = modes.firstOrNull { it.name == modeName }
+        ?: modes.firstOrNull { mode ->
+            mode.isMedia && library.entries.any { MediaLibraryGrouping.matches(it.media, mode) }
+        }
+        ?: modes.singleOrNull()
+    val mangaLibrary = if (preferred == MediaMode.MANGA ||
+        (preferred == null && !library.loading && MediaMode.MANGA in modes)
+    ) {
+        rememberTvMangaLibrary()
+    } else {
+        null
+    }
+    val mode = preferred ?: MediaMode.MANGA.takeIf { mangaLibrary?.state?.isLibraryEmpty == false }
         ?: modes.firstOrNull()
     var categoryId by rememberSaveable(mode) { mutableStateOf<Long?>(null) }
     val navigator = LocalNavigator.currentOrThrow
@@ -84,22 +99,24 @@ fun TvLibraryPage() {
         null
     }
     val inLibrary = stringResource(MR.strings.in_library)
-    var manga by remember { mutableStateOf<List<Manga>?>(null) }
-    LaunchedEffect(mode) {
-        if (mode == MediaMode.MANGA && manga == null) {
-            manga = context.appGraph.getFavorites.await().sortedBy { it.title.lowercase() }
-        }
-    }
+    val manga = mangaLibrary.takeIf { mode == MediaMode.MANGA }
 
     val allLabel = stringResource(MR.strings.label_library)
-    val continueLabel = stringResource(MR.strings.media_continue_watching)
+    val continueLabel = stringResource(
+        if (manga != null) MR.strings.library_section_continue else MR.strings.media_continue_watching,
+    )
     val categories: List<Pair<Long?, String>>
     val titles: List<TvItem>
     val continuing: List<TvItem>
-    if (mode == null || mode == MediaMode.MANGA) {
+    if (mode == null) {
         categories = emptyList()
-        titles = manga.orEmpty().map(items::manga)
+        titles = emptyList()
         continuing = emptyList()
+    } else if (manga != null) {
+        // The phone's categories, and the one picked here is the phone's too.
+        categories = manga.categories()
+        titles = manga.titles.map(manga::card)
+        continuing = rememberTvContinueReading()
     } else if (shownServer != null && serverLibrary != null) {
         val saved = ServerLibrary.saved(library.ofMode(mode), shownServer.sourceId)
         categories = emptyList()
@@ -110,7 +127,10 @@ fun TvLibraryPage() {
                 image = title.posterUrl,
                 meta = listOfNotNull(title.caption, inLibrary.takeIf { title.url in saved })
                     .joinToString(" · ").ifEmpty { null },
-                onClick = { navigator.push(title.screen(shownServer.sourceId)) },
+                onClick = {
+                    val screen = title.screen(shownServer.sourceId)
+                    navigator.push(if (title.folder) TvPhoneScreen(screen) else screen)
+                },
             )
         }
         continuing = emptyList()
@@ -132,13 +152,27 @@ fun TvLibraryPage() {
         continuing = library.continuing(mode, rememberContinueHidden()).map(items::continuing)
     }
 
+    val selectedCategory = if (manga != null) manga.state.activeCategory?.id else categoryId
     var focused by remember { mutableStateOf<TvItem?>(null) }
+    // Back from a title or a server, focus returns to what opened it ("continue/…", "card:…", "servers").
+    val memory = rememberTvFocusMemory()
+    val target = memory.last
+    var restored by remember { mutableStateOf(false) }
+    val hasCards = titles.isNotEmpty() || continuing.isNotEmpty()
+    LaunchedEffect(hasCards) {
+        if (restored || !hasCards) return@LaunchedEffect
+        restored = true
+        if (target != null) memory.restore()
+    }
+    val remembered = { key: String -> memory.modifier(key, target) }
     val start = LocalTvContentStart.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val gap = TvDimens.CardGap
-        val columns = ((maxWidth - start - TvDimens.SafeHorizontal + gap) / (TvDimens.PosterWidth + gap))
-            .toInt().coerceAtLeast(1)
-        TvBackdrop(focused)
+        val columns = tvPosterColumns(maxWidth, start)
+        // Only a card still shown: not a title just removed from the library, nor one on the tab left behind.
+        val backdrop = focused?.takeIf { card ->
+            titles.any { it.key == card.key } || continuing.any { it.key == card.key }
+        }
+        TvBackdrop(backdrop)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = TvDimens.SafeVertical, bottom = TvDimens.SafeVertical),
@@ -162,7 +196,13 @@ fun TvLibraryPage() {
             }
             if (mode?.isMedia == true && servers.isNotEmpty()) {
                 item(key = "servers") {
-                    TvServersRow(servers, onOpen = { navigator.openServer(it) }, onAdd = { addingServer = true })
+                    Box(remembered("servers")) {
+                        TvServersRow(
+                            servers,
+                            onOpen = { navigator.push(TvPhoneScreen(it.screen())) },
+                            onAdd = { addingServer = true },
+                        )
+                    }
                 }
                 item(key = "sources:${mode.name}") {
                     TvChips(
@@ -180,24 +220,50 @@ fun TvLibraryPage() {
             }
             if (categories.size > 1) {
                 item(key = "categories:${mode?.name}") {
-                    TvChips(options = categories, selected = categoryId, onSelect = { categoryId = it })
+                    TvChips(
+                        options = categories,
+                        selected = selectedCategory,
+                        onSelect = { id ->
+                            if (manga != null && id != null) manga.selectCategory(id) else categoryId = id
+                        },
+                    )
                 }
             }
             if (continuing.isNotEmpty() && categoryId == null) {
                 item(key = "continue") {
-                    TvRow(TvRowData("continue", continueLabel, continuing, wide = true), onFocus = { focused = it })
+                    TvRow(
+                        TvRowData("continue", continueLabel, continuing, wide = manga == null),
+                        onFocus = {
+                            focused = it
+                            memory.last = "continue/${it.key}"
+                        },
+                        restore = target?.takeIf { it.startsWith("continue/") }?.removePrefix("continue/"),
+                        restoreFocus = memory.requester,
+                    )
                 }
             }
             if (shownServer != null && serverLibrary != null &&
                 (titles.isEmpty() || serverLibrary.loading || serverLibrary.error != null)
             ) {
                 item(key = "serverStatus") {
-                    ServerLibraryStatus(serverLibrary, shownServer, onOpen = { navigator.openServer(shownServer) })
+                    Box(remembered("serverStatus")) {
+                        ServerLibraryStatus(
+                            serverLibrary,
+                            shownServer,
+                            onOpen = { navigator.push(TvPhoneScreen(shownServer.screen())) },
+                        )
+                    }
                 }
-            } else if (titles.isEmpty() && (mode != MediaMode.MANGA || manga != null)) {
+            } else if (titles.isEmpty() && !library.loading && mangaLibrary?.loading != true) {
                 item(key = "empty") {
                     Text(
-                        stringResource(MR.strings.tvui_library_empty),
+                        stringResource(
+                            if (manga?.state?.hasActiveFilters == true) {
+                                MR.strings.information_no_entries_found
+                            } else {
+                                MR.strings.tvui_library_empty
+                            },
+                        ),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(
@@ -210,14 +276,17 @@ fun TvLibraryPage() {
             }
             val rows = titles.chunked(columns)
             rows.forEachIndexed { index, row ->
-                item(key = "row:${mode?.name}:$categoryId:$index") {
+                item(key = "row:${mode?.name}:$selectedCategory:$index") {
                     if (index == rows.lastIndex) LaunchedEffect(titles.size) { serverLibrary?.more() }
-                    Row(
-                        Modifier.padding(start = start, top = if (index == 0) 24.dp else 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(gap),
-                    ) {
+                    TvPosterRow(first = index == 0) {
                         row.forEach { item ->
-                            TvCard(item, width = TvDimens.PosterWidth, wide = false, onFocus = { focused = item })
+                            TvCard(
+                                item,
+                                width = TvDimens.PosterWidth,
+                                wide = false,
+                                onFocus = { focused = item },
+                                modifier = remembered("card:${item.key}"),
+                            )
                         }
                     }
                 }
@@ -235,6 +304,21 @@ private val MediaMode.label
         MediaMode.NOVELS -> MR.strings.media_mode_novels
     }
 
+/** How many posters fit across a grid that starts at [start]. */
+internal fun tvPosterColumns(maxWidth: Dp, start: Dp): Int =
+    ((maxWidth - start - TvDimens.SafeHorizontal + TvDimens.CardGap) / (TvDimens.PosterWidth + TvDimens.CardGap))
+        .toInt().coerceAtLeast(1)
+
+/** One row of a poster grid built from rows. */
+@Composable
+internal fun TvPosterRow(first: Boolean, content: @Composable RowScope.() -> Unit) {
+    Row(
+        Modifier.padding(start = LocalTvContentStart.current, top = if (first) 24.dp else 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(TvDimens.CardGap),
+        content = content,
+    )
+}
+
 /** A row of tabs as chips: the selected one tinted, the focused one white. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -244,9 +328,11 @@ internal fun <T> TvChips(
     onSelect: (T) -> Unit,
     /** Taken by the selected chip, to move focus there. */
     selectedFocus: FocusRequester? = null,
+    state: LazyListState = rememberLazyListState(),
 ) {
     LazyRow(
-        modifier = Modifier.focusRestorer(),
+        state = state,
+        modifier = Modifier.tvRow().focusRestorer(),
         contentPadding = PaddingValues(
             start = LocalTvContentStart.current,
             end = TvDimens.SafeHorizontal,

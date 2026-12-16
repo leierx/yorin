@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -32,6 +33,9 @@ import tachiyomi.domain.category.model.Category
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.tvFocusOnEnter
+import tachiyomi.presentation.core.util.tvInitialFocus
 
 @Composable
 fun CategoryCreateDialog(
@@ -46,6 +50,7 @@ fun CategoryCreateDialog(
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
+        modifier = Modifier.tvFocusOnEnter(),
         confirmButton = {
             TextButton(
                 enabled = name.isNotEmpty() && !nameAlreadyExists,
@@ -83,6 +88,7 @@ fun CategoryCreateDialog(
                     Text(text = stringResource(msgRes))
                 },
                 isError = name.isNotEmpty() && nameAlreadyExists,
+                keyboardOptions = KeyboardOptions(showKeyboardOnFocus = !LocalIsTv.current),
                 singleLine = true,
             )
         },
@@ -108,6 +114,7 @@ fun CategoryRenameDialog(
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
+        modifier = Modifier.tvFocusOnEnter(),
         confirmButton = {
             TextButton(
                 enabled = valueHasChanged && name.isNotEmpty() && !nameAlreadyExists,
@@ -145,6 +152,7 @@ fun CategoryRenameDialog(
                     Text(text = stringResource(msgRes))
                 },
                 isError = valueHasChanged && nameAlreadyExists,
+                keyboardOptions = KeyboardOptions(showKeyboardOnFocus = !LocalIsTv.current),
                 singleLine = true,
             )
         },
@@ -163,6 +171,7 @@ fun CategoryDeleteDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismissRequest,
+        modifier = Modifier.tvFocusOnEnter(),
         confirmButton = {
             TextButton(onClick = {
                 onDelete()
@@ -195,6 +204,7 @@ fun ChangeCategoryDialog(
     if (initialSelection.isEmpty()) {
         AlertDialog(
             onDismissRequest = onDismissRequest,
+            modifier = Modifier.tvFocusOnEnter(),
             confirmButton = {
                 tachiyomi.presentation.core.components.material.TextButton(
                     onClick = {
@@ -215,8 +225,12 @@ fun ChangeCategoryDialog(
         return
     }
     var selection by remember { mutableStateOf(initialSelection) }
+    val firstChecked = remember {
+        initialSelection.indexOfFirst { it is CheckboxState.State.Checked || it is CheckboxState.TriState.Include }
+    }
     AlertDialog(
         onDismissRequest = onDismissRequest,
+        modifier = Modifier.tvFocusOnEnter(),
         confirmButton = {
             Row {
                 tachiyomi.presentation.core.components.material.TextButton(onClick = {
@@ -253,7 +267,7 @@ fun ChangeCategoryDialog(
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
             ) {
-                selection.forEach { checkbox ->
+                selection.forEachIndexed { position, checkbox ->
                     val onChange: (CheckboxState<Category>) -> Unit = {
                         val index = selection.indexOf(it)
                         if (index != -1) {
@@ -265,6 +279,7 @@ fun ChangeCategoryDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(tvInitialFocus(position == firstChecked))
                             .clickable { onChange(checkbox) },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

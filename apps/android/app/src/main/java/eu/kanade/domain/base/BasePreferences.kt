@@ -47,6 +47,8 @@ class BasePreferences(
 
     val installationId: Preference<String> = preferenceStore.getString(Preference.appStateKey("installation_id"), "")
 
+    val checkAppUpdates: Preference<Boolean> = preferenceStore.getBoolean("pref_check_app_updates", true)
+
     val skippedAppUpdate: Preference<String> = preferenceStore.getString(
         Preference.appStateKey("skipped_app_update"),
         "",

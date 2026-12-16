@@ -30,6 +30,19 @@ class ReaderMinimalActionsTest {
     }
 
     @Test
+    fun `TV ignores unavailable buttons before counting slots`() {
+        val stored = "longScreenshot,rotationLock,cropBorders,sharePage,sleepTimer,savePage"
+        assertEquals(
+            listOf(MinimalAction.CROP_BORDERS, MinimalAction.SHARE_PAGE, MinimalAction.SLEEP_TIMER),
+            MinimalActions.parse(stored, isTv = true),
+        )
+        assertEquals(
+            listOf(MinimalAction.LONG_SCREENSHOT, MinimalAction.ROTATION_LOCK, MinimalAction.CROP_BORDERS),
+            MinimalActions.parse(stored, isTv = false),
+        )
+    }
+
+    @Test
     fun `serialize round trips and caps`() {
         val all = MinimalAction.entries
         assertEquals(MinimalActions.parse(MinimalActions.serialize(all)), all.take(3))

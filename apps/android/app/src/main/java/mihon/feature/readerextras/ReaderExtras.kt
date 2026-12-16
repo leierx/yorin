@@ -50,6 +50,8 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.LabeledCheckbox
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.tvFocusOnEnter
+import tachiyomi.presentation.core.util.tvInitialFocus
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -253,6 +255,7 @@ fun ReaderExtrasHost(
     offer?.let { current ->
         AlertDialog(
             onDismissRequest = viewModel::dismissQueueOffer,
+            modifier = Modifier.tvFocusOnEnter(),
             title = { Text(stringResource(MR.strings.binge_queue_next)) },
             text = { Text(stringResource(MR.strings.binge_queue_next_body, current.manga.title)) },
             confirmButton = {
@@ -301,7 +304,10 @@ private fun PageBookmarkDialog(
             )
         },
         confirmButton = {
-            TextButton(onClick = { onSave(note.text.toString()) }) { Text(stringResource(MR.strings.action_save)) }
+            // On TV not the note, whose focus would open the keyboard straight away
+            TextButton(onClick = { onSave(note.text.toString()) }, modifier = tvInitialFocus()) {
+                Text(stringResource(MR.strings.action_save))
+            }
         },
         dismissButton = {
             if (onRemove != null) {
@@ -325,6 +331,7 @@ private fun SleepTimerDialog(
     var duration by remember { mutableStateOf<Duration?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.tvFocusOnEnter(),
         title = { Text(stringResource(MR.strings.sleep_timer)) },
         text = {
             Column {

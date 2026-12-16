@@ -98,7 +98,8 @@ fun Modifier.clearFocusOnSoftKeyboardHide(
 ): Modifier {
     var isFocused by remember { mutableStateOf(false) }
     var keyboardShowedSinceFocused by remember { mutableStateOf(false) }
-    if (isFocused) {
+    // On a TV the field keeps focus: with it cleared the remote would do nothing
+    if (isFocused && !LocalIsTv.current) {
         val imeVisible = WindowInsets.isImeVisible
         val focusManager = LocalFocusManager.current
         LaunchedEffect(imeVisible) {

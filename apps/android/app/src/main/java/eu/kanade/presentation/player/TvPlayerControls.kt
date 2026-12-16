@@ -1,9 +1,11 @@
 package eu.kanade.presentation.player
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -30,7 +33,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +42,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -47,6 +50,10 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,10 +62,13 @@ import eu.kanade.tachiyomi.ui.player.PlayerGestures
 import eu.kanade.tachiyomi.ui.player.PlayerPosition
 import eu.kanade.tachiyomi.ui.player.PlayerState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import mihon.feature.titles.displayTitle
+import mihon.feature.tv.TvDimens
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.FastForward
 import mihon.icons.materialsymbols.rounded.FormatListNumbered
+import mihon.icons.materialsymbols.rounded.HighQuality
 import mihon.icons.materialsymbols.rounded.Hub
 import mihon.icons.materialsymbols.rounded.Info
 import mihon.icons.materialsymbols.rounded.Replay
@@ -68,44 +78,36 @@ import mihon.icons.materialsymbols.rounded.Tune
 import mihon.icons.materialsymbols.roundedfilled.Pause
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import mihon.icons.materialsymbols.roundedfilled.SkipNext
+import mihon.icons.materialsymbols.roundedfilled.SkipPrevious
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
 /**
  * The player's controls on TV: the title, a progress bar that seeks with Left and Right (showing where it will land),
- * and one row of pill buttons. Focused controls fill white; nothing draws a ring.
+ * and one row of pill buttons. Focused controls fill white; nothing draws a ring. [sheetFocus] goes on the button
+ * of [lastSheet], so Back from a sheet can land there; Up from the bar goes to [aboveBar] (a pill over the video).
  */
 @Composable
 fun TvPlayerControls(
     state: PlayerState,
     position: PlayerPosition,
-    hasNext: Boolean,
+    seekSeconds: Int,
     playFocus: FocusRequester,
+    sheetFocus: FocusRequester,
+    lastSheet: PlayerSheet?,
+    aboveBar: FocusRequester?,
     onTogglePlay: () -> Unit,
     onSeekTo: (Long) -> Unit,
+    onPrevious: () -> Unit,
     onNext: () -> Unit,
     onSheet: (PlayerSheet) -> Unit,
-    sheetOpen: Boolean,
     onOpenTitle: (() -> Unit)?,
     onHide: () -> Unit,
     onInteract: () -> Unit,
     onScrubbing: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Back from a sheet returns focus to the button that opened it.
-    var lastSheet by remember { mutableStateOf<PlayerSheet?>(null) }
-    val sheetFocus = remember { FocusRequester() }
-    val openSheet: (PlayerSheet) -> Unit = {
-        lastSheet = it
-        onSheet(it)
-    }
-    LaunchedEffect(sheetOpen) {
-        if (sheetOpen || lastSheet == null) return@LaunchedEffect
-        repeat(3) {
-            withFrameNanos {}
-            runCatching { sheetFocus.requestFocus() }
-        }
-    }
+    val seekMs = seekSeconds * 1000L
     val titleFocus = remember { FocusRequester() }
     // Up past the top control puts the controls away, back to just the video.
     val hideOnUp = Modifier.onPreviewKeyEvent { event ->
@@ -136,7 +138,7 @@ fun TvPlayerControls(
                 null,
                 Modifier
                     .align(Alignment.TopStart)
-                    .padding(horizontal = 40.dp, vertical = 28.dp)
+                    .padding(horizontal = TvPlayerSafeHorizontal, vertical = TvPlayerSafeVertical)
                     .focusRequester(titleFocus)
                     .focusProperties { down = playFocus }
                     .then(hideOnUp),
@@ -147,7 +149,7 @@ fun TvPlayerControls(
             Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .padding(horizontal = 40.dp, vertical = 20.dp),
+                .padding(horizontal = TvPlayerSafeHorizontal, vertical = TvPlayerSafeVertical),
         ) {
             val line = if (state.single) "" else episodeLine(state.episode)
             Text(
@@ -169,8 +171,10 @@ fun TvPlayerControls(
                 )
             }
             state.torrent?.let { TorrentChip(it, fontSize = 14.sp) }
+            val upTarget = aboveBar ?: titleFocus.takeIf { onOpenTitle != null }
             TvSeekBar(
                 position = position,
+                stepMs = seekMs,
                 onSeekTo = onSeekTo,
                 onInteract = onInteract,
                 onScrubbing = onScrubbing,
@@ -179,35 +183,47 @@ fun TvPlayerControls(
                     // Down always lands on Play/Pause, not on whichever button sits under the bar's middle.
                     .focusProperties {
                         down = playFocus
-                        if (onOpenTitle != null) up = titleFocus
+                        if (upTarget != null) up = upTarget
                     }
-                    .then(if (onOpenTitle == null) hideOnUp else Modifier),
+                    .then(if (upTarget == null) hideOnUp else Modifier),
             )
             Row(
-                Modifier.padding(top = 12.dp),
+                Modifier
+                    .padding(top = 12.dp)
+                    .fillMaxWidth()
+                    // With every button there, the focused one spelling out its label can be wider than the screen.
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TvPlayerButton(
-                    icon = if (state.isPlaying) {
+                    icon = if (state.toggleWillPause) {
                         MaterialSymbols.RoundedFilled.Pause
                     } else {
                         MaterialSymbols.RoundedFilled.PlayArrow
                     },
                     label = null,
                     description = stringResource(
-                        if (state.isPlaying) MR.strings.player_pause else MR.strings.player_play,
+                        if (state.toggleWillPause) MR.strings.player_pause else MR.strings.player_play,
                     ),
                     onClick = onTogglePlay,
                     modifier = Modifier.focusRequester(playFocus),
                 )
-                TvPlayerButton(MaterialSymbols.Rounded.Replay, "10", null) {
-                    onSeekTo((position.positionMs - SEEK_STEP_MS).coerceAtLeast(0))
+                TvPlayerButton(MaterialSymbols.Rounded.Replay, "$seekSeconds", null) {
+                    onSeekTo((position.positionMs - seekMs).coerceAtLeast(0))
                 }
-                TvPlayerButton(MaterialSymbols.Rounded.FastForward, "10", null) {
-                    onSeekTo(position.positionMs + SEEK_STEP_MS)
+                TvPlayerButton(MaterialSymbols.Rounded.FastForward, "$seekSeconds", null) {
+                    onSeekTo(position.positionMs + seekMs)
                 }
-                if (hasNext) {
+                if (state.hasPreviousEpisode) {
+                    TvPlayerButton(
+                        MaterialSymbols.RoundedFilled.SkipPrevious,
+                        stringResource(MR.strings.player_previous),
+                        null,
+                        onClick = onPrevious,
+                    )
+                }
+                if (state.hasNextEpisode) {
                     TvPlayerButton(
                         MaterialSymbols.RoundedFilled.SkipNext,
                         stringResource(MR.strings.player_next_short),
@@ -221,33 +237,41 @@ fun TvPlayerControls(
                     if (state.rate == 1f) stringResource(MR.strings.player_speed) else "${formatRate(state.rate)}×",
                     null,
                     Modifier.sheetButton(PlayerSheet.SPEED),
-                ) { openSheet(PlayerSheet.SPEED) }
+                ) { onSheet(PlayerSheet.SPEED) }
                 TvPlayerButton(
                     MaterialSymbols.Rounded.Subtitles,
                     stringResource(MR.strings.player_audio_subs),
                     null,
                     Modifier.sheetButton(PlayerSheet.AUDIO_SUBS),
-                ) { openSheet(PlayerSheet.AUDIO_SUBS) }
+                ) { onSheet(PlayerSheet.AUDIO_SUBS) }
+                if (state.qualities.size > 1) {
+                    TvPlayerButton(
+                        MaterialSymbols.Rounded.HighQuality,
+                        qualityLabel(state),
+                        null,
+                        Modifier.sheetButton(PlayerSheet.QUALITY),
+                    ) { onSheet(PlayerSheet.QUALITY) }
+                }
                 TvPlayerButton(
                     MaterialSymbols.Rounded.Hub,
                     stringResource(MR.strings.player_sources),
                     null,
                     Modifier.sheetButton(PlayerSheet.SOURCES),
-                ) { openSheet(PlayerSheet.SOURCES) }
+                ) { onSheet(PlayerSheet.SOURCES) }
                 if (!state.single && state.episodes.size > 1) {
                     TvPlayerButton(
                         MaterialSymbols.Rounded.FormatListNumbered,
                         stringResource(MR.strings.player_episodes),
                         null,
                         Modifier.sheetButton(PlayerSheet.EPISODES),
-                    ) { openSheet(PlayerSheet.EPISODES) }
+                    ) { onSheet(PlayerSheet.EPISODES) }
                 }
                 TvPlayerButton(
                     MaterialSymbols.Rounded.Tune,
                     null,
                     stringResource(MR.strings.player_more),
                     Modifier.sheetButton(PlayerSheet.MORE),
-                ) { openSheet(PlayerSheet.MORE) }
+                ) { onSheet(PlayerSheet.MORE) }
             }
         }
     }
@@ -260,6 +284,7 @@ fun TvPlayerControls(
 @Composable
 private fun TvSeekBar(
     position: PlayerPosition,
+    stepMs: Long,
     onSeekTo: (Long) -> Unit,
     onInteract: () -> Unit,
     onScrubbing: (Boolean) -> Unit,
@@ -281,12 +306,19 @@ private fun TvSeekBar(
     val shown = target ?: position.positionMs
     val fraction = if (duration > 0) (shown.toFloat() / duration).coerceIn(0f, 1f) else 0f
     val buffered = if (duration > 0) (position.bufferedMs.toFloat() / duration).coerceIn(0f, 1f) else 0f
+    val seekLabel = "${PlayerGestures.formatTime(shown)} / ${
+        if (duration > 0) PlayerGestures.formatTime(duration) else "--:--"
+    }"
 
     Column(modifier.fillMaxWidth()) {
         BoxWithConstraints(
             Modifier
                 .fillMaxWidth()
                 .height(36.dp)
+                .semantics {
+                    contentDescription = seekLabel
+                    progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+                }
                 .onKeyEvent { event ->
                     val step = when (event.key) {
                         Key.DirectionLeft -> -1
@@ -305,11 +337,11 @@ private fun TvSeekBar(
                     if (event.type == KeyEventType.KeyDown) {
                         onInteract()
                         repeats++
-                        // 10 s a press, growing to a minute while the key is held.
+                        // The seek step a press, growing to a minute while the key is held.
                         val size = when {
                             repeats > 24 -> 60_000L
                             repeats > 8 -> 30_000L
-                            else -> SEEK_STEP_MS
+                            else -> stepMs
                         }
                         target = ((target ?: position.positionMs) + step * size).coerceIn(0, duration)
                     }
@@ -411,5 +443,46 @@ private fun TvPlayerButton(
     }
 }
 
-private const val SEEK_STEP_MS = 10_000L
 private const val COMMIT_DELAY_MS = 700L
+
+/** How much larger the player draws on TV than the rest of the app: `PlayerActivity` scales its density by it. */
+const val TV_PLAYER_SCALE = 1.25f
+
+/** The TV's overscan-safe margins in the player's scaled dp. */
+val TvPlayerSafeHorizontal = TvDimens.SafeHorizontal / TV_PLAYER_SCALE
+val TvPlayerSafeVertical = TvDimens.SafeVertical / TV_PLAYER_SCALE
+
+/** The TV's answer to OK while only the video shows: a round Play or Pause badge that grows and fades. */
+@Composable
+internal fun PlayPauseFlash(tick: Int, playing: Boolean, modifier: Modifier = Modifier) {
+    val alpha = remember { androidx.compose.animation.core.Animatable(0f) }
+    val scale = remember { androidx.compose.animation.core.Animatable(1f) }
+    LaunchedEffect(tick) {
+        if (tick == 0) return@LaunchedEffect
+        alpha.snapTo(1f)
+        scale.snapTo(0.8f)
+        launch { scale.animateTo(1.25f, androidx.compose.animation.core.tween(650)) }
+        delay(250)
+        alpha.animateTo(0f, androidx.compose.animation.core.tween(400))
+    }
+    if (alpha.value == 0f) return
+    Box(
+        modifier
+            .graphicsLayer {
+                this.alpha = alpha.value
+                scaleX = scale.value
+                scaleY = scale.value
+            }
+            .size(96.dp)
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.55f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            if (playing) MaterialSymbols.RoundedFilled.PlayArrow else MaterialSymbols.RoundedFilled.Pause,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(52.dp),
+        )
+    }
+}

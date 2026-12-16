@@ -67,6 +67,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.GroupedSection
 import tachiyomi.presentation.core.theme.card
 import tachiyomi.presentation.core.theme.readableAccent
+import tachiyomi.presentation.core.util.tvFocusOnEnter
 
 /** What the preview shows of the open title: its cover, name, other name and the lines under it. */
 data class TitlePreviewContent(
@@ -257,7 +258,11 @@ private fun BarButtons(state: TitleLayoutState, available: List<TitleAction>) {
                 chevron = false,
                 onClick = { open = true },
             )
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenu(
+                expanded = open,
+                onDismissRequest = { open = false },
+                modifier = Modifier.tvFocusOnEnter(open),
+            ) {
                 addable.forEach { action ->
                     DropdownMenuItem(
                         text = { Text(stringResource(action.labelRes)) },

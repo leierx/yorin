@@ -17,6 +17,7 @@ import tachiyomi.presentation.core.components.SettingsChipRow
 import tachiyomi.presentation.core.components.SliderItem
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.collectAsState
 
 private val themes = listOf(
@@ -118,7 +119,9 @@ internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
     )
 
     CheckboxItem(
-        label = stringResource(MR.strings.pref_read_with_long_tap),
+        label = stringResource(
+            if (LocalIsTv.current) MR.strings.pref_read_with_hold_ok else MR.strings.pref_read_with_long_tap,
+        ),
         pref = viewModel.preferences.readWithLongTap,
     )
 
