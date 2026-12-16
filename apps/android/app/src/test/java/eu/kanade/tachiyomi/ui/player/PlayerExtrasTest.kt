@@ -29,12 +29,24 @@ class PlayerExtrasTest {
     }
 
     @Test
+    fun `TV transport keys stay with the system on phones`() {
+        val actions = mapOf(
+            KeyEvent.KEYCODE_MEDIA_PLAY to PlayerShortcut.PLAY,
+            KeyEvent.KEYCODE_MEDIA_PAUSE to PlayerShortcut.PAUSE,
+            KeyEvent.KEYCODE_MEDIA_STOP to PlayerShortcut.STOP,
+            KeyEvent.KEYCODE_MEDIA_REWIND to PlayerShortcut.SEEK_BACK,
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD to PlayerShortcut.SEEK_FORWARD,
+        )
+        for ((key, action) in actions) {
+            PlayerShortcuts.action(key, false, isTv = true) shouldBe action
+            PlayerShortcuts.action(key, false, isTv = false) shouldBe null
+        }
+    }
+
+    @Test
     fun `keyboard shortcuts`() {
         PlayerShortcuts.action(KeyEvent.KEYCODE_SPACE, false) shouldBe PlayerShortcut.PLAY_PAUSE
         PlayerShortcuts.action(KeyEvent.KEYCODE_K, false) shouldBe PlayerShortcut.PLAY_PAUSE
-        PlayerShortcuts.action(KeyEvent.KEYCODE_MEDIA_PLAY, false) shouldBe PlayerShortcut.PLAY
-        PlayerShortcuts.action(KeyEvent.KEYCODE_MEDIA_PAUSE, false) shouldBe PlayerShortcut.PAUSE
-        PlayerShortcuts.action(KeyEvent.KEYCODE_MEDIA_STOP, false) shouldBe PlayerShortcut.STOP
         PlayerShortcuts.action(KeyEvent.KEYCODE_DPAD_LEFT, false) shouldBe PlayerShortcut.SEEK_BACK
         PlayerShortcuts.action(KeyEvent.KEYCODE_L, false) shouldBe PlayerShortcut.SEEK_FORWARD
         PlayerShortcuts.action(KeyEvent.KEYCODE_N, true) shouldBe PlayerShortcut.NEXT

@@ -281,6 +281,7 @@ class PlayerViewModel(
     }
 
     fun play() {
+        if (upNextJob?.isActive == true) cancelUpNext()
         if (_state.value.phase == PlayerPhase.FAILED) return retry()
         _state.update { it.copy(playRequested = true) }
         engine.play()
@@ -288,6 +289,7 @@ class PlayerViewModel(
 
     /** The engine's pause event writes the progress. Play shows from now on, whatever the engine still loads. */
     fun pause() {
+        if (upNextJob?.isActive == true) cancelUpNext()
         _state.update {
             it.copy(
                 playRequested = false,
@@ -296,6 +298,19 @@ class PlayerViewModel(
         }
         stallJob?.cancel()
         engine.pause()
+    }
+
+    /** A display switch pauses the engine, not the viewer's request to play. */
+    suspend fun holdForDisplaySwitch(waitForPicture: suspend () -> Unit) {
+        val generation = loadGeneration
+        engine.pause()
+        waitForPicture()
+        val state = _state.value
+        if (generation == loadGeneration && state.playRequested &&
+            state.phase != PlayerPhase.ENDED && state.phase != PlayerPhase.FAILED
+        ) {
+            engine.play()
+        }
     }
 
     fun seekTo(positionMs: Long) {
@@ -695,6 +710,7 @@ class PlayerViewModel(
 
     /** "Try again" on the dead-end card: re-resolves and goes through every stream once more. */
     fun retry() {
+        _state.update { it.copy(playRequested = true) }
         prefetched = null
         p2pAttempts = P2PAttempts()
         p2pDone = false
@@ -708,10 +724,7 @@ class PlayerViewModel(
 
     /** The activity left the screen (not into PiP). */
     fun onStop(isTv: Boolean = false) {
-        if (isTv) {
-            if (upNextJob?.isActive == true) cancelUpNext()
-            pause()
-        }
+        if (isTv) pause()
         saveProgress(force = true)
     }
 
@@ -1423,7 +1436,7 @@ class PlayerViewModel(
         sleepTimer?.let {
             if (it.expired(clock())) {
                 setSleep(null)
-                engine.pause()
+                pause()
                 toast(PlayerToast.SleepStopped)
             }
         }

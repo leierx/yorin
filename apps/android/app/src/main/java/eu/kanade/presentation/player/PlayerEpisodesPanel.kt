@@ -130,11 +130,7 @@ private fun seasonLabel(number: Int): String = when (number) {
     else -> stringResource(MR.strings.player_season, number)
 }
 
-/**
- * One of a row of choices (segments, chips). On TV the focused one turns [strong] and the selected one is only tinted,
- * as the TV pages' chips: the app's focus fill doesn't show on the [strong] selected one, and a ring there read as a
- * double border. Off TV the selected one is [strong].
- */
+/** Use a solid fill for focus on TV, selection elsewhere. */
 @Composable
 internal fun ChoiceText(
     text: String,

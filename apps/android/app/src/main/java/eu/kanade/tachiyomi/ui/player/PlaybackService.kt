@@ -130,7 +130,9 @@ internal class EpisodeSessionPlayer(
     override fun getState(): State {
         val state = super.getState()
         val commands = state.availableCommands.buildUpon()
+            // Media3's Play prepares an idle player first, which would reopen the old episode during resolution.
             .removeAll(
+                Player.COMMAND_PREPARE,
                 Player.COMMAND_SEEK_TO_NEXT,
                 Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
                 Player.COMMAND_SEEK_TO_PREVIOUS,
@@ -147,6 +149,11 @@ internal class EpisodeSessionPlayer(
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
         requestPlayback(playWhenReady)
         return Futures.immediateVoidFuture()
+    }
+
+    override fun handleStop(): ListenableFuture<*> {
+        requestPlayback(false)
+        return super.handleStop()
     }
 
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {

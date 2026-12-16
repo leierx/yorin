@@ -117,7 +117,7 @@ class PlayerActivity : BaseActivity() {
         PlayerViewModel.Factory {
             PlayerViewModel(
                 session = session,
-                engine = ExoEngine(applicationContext, client, graph.mediaDownloads),
+                engine = ExoEngine(applicationContext, client, isTv, graph.mediaDownloads),
                 settings = graph.playerPreferences.snapshot(metered = isMetered()),
                 subtitleFetcher = HttpSubtitleFetcher(applicationContext, client),
                 skipTimes = aniSkip::skipTimes,
@@ -226,14 +226,14 @@ class PlayerActivity : BaseActivity() {
     /** The TV shows nothing for a few seconds while it changes mode: playback waits rather than run on unseen. */
     private fun holdForSwitch(display: Display, id: Int) {
         switchHold?.cancel()
-        viewModel.pause()
         switchHold = lifecycleScope.launch {
-            withTimeoutOrNull(MODE_SWITCH_TIMEOUT_MS) {
-                while (display.mode.modeId != id) delay(100)
+            viewModel.holdForDisplaySwitch {
+                withTimeoutOrNull(MODE_SWITCH_TIMEOUT_MS) {
+                    while (display.mode.modeId != id) delay(100)
+                }
+                // The display reports the new mode before the TV's picture comes back.
+                delay(MODE_SWITCH_SETTLE_MS)
             }
-            // The display reports the new mode at once; the TV's picture comes back after it resyncs.
-            delay(MODE_SWITCH_SETTLE_MS)
-            viewModel.play()
         }
     }
 
@@ -439,10 +439,8 @@ class PlayerActivity : BaseActivity() {
 
     private fun connectMediaSession() {
         PlaybackService.attach(exo.sessionPlayer, sessionKey)
-        if (controllerFuture == null) {
-            val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
-            controllerFuture = MediaController.Builder(this, token).buildAsync()
-        }
+        val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
+        controllerFuture = MediaController.Builder(this, token).buildAsync()
     }
 
     private fun isMetered(): Boolean =
@@ -510,7 +508,8 @@ class PlayerActivity : BaseActivity() {
         val arrow = keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
             keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
         if (arrow && isTv) return super.onKeyDown(keyCode, event)
-        val action = PlayerShortcuts.action(keyCode, event.isShiftPressed) ?: return super.onKeyDown(keyCode, event)
+        val action = PlayerShortcuts.action(keyCode, event.isShiftPressed, isTv)
+            ?: return super.onKeyDown(keyCode, event)
         // A held remote key repeats: seeking and volume keep going, a toggle would flip many times a second.
         val repeats = action == PlayerShortcut.SEEK_BACK || action == PlayerShortcut.SEEK_FORWARD ||
             action == PlayerShortcut.VOLUME_UP || action == PlayerShortcut.VOLUME_DOWN
@@ -548,7 +547,7 @@ class PlayerActivity : BaseActivity() {
     }
 
     private fun pipAllowed(): Boolean {
-        if (!pipSupported) return false
+        if (!pipSupported || !isTv) return pipSupported
         val appOps = getSystemService(APP_OPS_SERVICE) as? AppOpsManager ?: return true
         val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             appOps.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_PICTURE_IN_PICTURE, Process.myUid(), packageName)
@@ -589,7 +588,7 @@ class PlayerActivity : BaseActivity() {
             builder.setAutoEnterEnabled(!isTv && state.isPlaying && preferences.pipOnLeave.get())
                 .setSeamlessResizeEnabled(false)
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (isTv && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (state.title.isNotBlank()) builder.setTitle(state.title)
             if (!state.single) {
                 state.episode?.let { ep ->
@@ -639,11 +638,11 @@ class PlayerActivity : BaseActivity() {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         if (!started) return
         viewModel.onPipChanged(isInPictureInPictureMode)
-        // The small window shouldn't hold the TV in the film's mode for whatever plays around it.
-        if (isTv) setDisplayMode(if (isInPictureInPictureMode) 0 else frameRateMode)
-        // Closing the PiP window stops the activity without resuming it: pause.
+        // Closing PiP can deliver onStop while we're still in PiP. Don't restore the film's display mode on Home.
         if (!isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-            if (isTv) viewModel.onStop(isTv = true) else viewModel.pause()
+            if (isTv) stopTvPlayback() else viewModel.pause()
+        } else if (isTv) {
+            setDisplayMode(if (isInPictureInPictureMode) 0 else frameRateMode)
         }
     }
 
@@ -677,31 +676,37 @@ class PlayerActivity : BaseActivity() {
         super.onPause()
         if (!isFinishing) return
         // Stopped before the screen closes: video still running while its surface goes reads as a stutter.
-        if (started && isTv) viewModel.onStop(isTv = true)
-        setDisplayMode(0)
+        if (started && isTv) {
+            stopTvPlayback()
+            setDisplayMode(0)
+        }
     }
 
     override fun onStart() {
         super.onStart()
-        if (started && isTv) connectMediaSession()
+        if (started && isTv && controllerFuture == null) connectMediaSession()
     }
 
     override fun onStop() {
         super.onStop()
         gamepadTriggers.reset()
-        switchHold?.cancel()
         if (isFinishing || !started || isChangingConfigurations) return
         if (isInPictureInPictureMode) return
         // Background play: phones keep sound going without the surface; TV-NP pauses video and drops the session.
         if (isTv) {
-            viewModel.onStop(isTv = true)
-            controllerFuture?.let { MediaController.releaseFuture(it) }
-            controllerFuture = null
-            PlaybackService.detach(exo.sessionPlayer)
+            stopTvPlayback()
         } else {
             if (!preferences.backgroundPlay.get() || !viewModel.state.value.isPlaying) viewModel.pause()
             viewModel.onStop()
         }
+    }
+
+    private fun stopTvPlayback() {
+        switchHold?.cancel()
+        viewModel.onStop(isTv = true)
+        controllerFuture?.let { MediaController.releaseFuture(it) }
+        controllerFuture = null
+        PlaybackService.detach(exo.sessionPlayer)
     }
 
     override fun onDestroy() {

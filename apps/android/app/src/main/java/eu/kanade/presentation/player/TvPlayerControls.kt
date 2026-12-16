@@ -337,7 +337,6 @@ private fun TvSeekBar(
                     if (event.type == KeyEventType.KeyDown) {
                         onInteract()
                         repeats++
-                        // The seek step a press, growing to a minute while the key is held.
                         val size = when {
                             repeats > 24 -> 60_000L
                             repeats > 8 -> 30_000L

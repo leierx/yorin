@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
@@ -259,6 +260,20 @@ class PlayerViewModelTest {
     }
 
     @Test
+    fun `sleep expiring during a pending torrent reload keeps it paused`() {
+        val torrent = stream("P2P").copy(torrent = TorrentRef("08ada5a7a6183aae1e09d831df6748d566095a10"))
+        val vm = viewModel(resolve = { listOf(torrent) })
+        scope.runCurrent()
+        vm.setSleepMinutes(1)
+        advance(59_000)
+        engine.emit(EngineEvent.Error("HTTP 503"))
+        advance(PlayerViewModel.TORRENT_RELOAD_MS)
+        assertEquals(2, engine.loaded.size)
+        assertEquals(false, engine.playWhenReady)
+        assertEquals(false, vm.state.value.playRequested)
+    }
+
+    @Test
     fun `a TorBox stream plays before P2P torrents, without the torrent explanation`() {
         val ref = TorrentRef("a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", 1)
         val p2p = MediaStream(
@@ -371,6 +386,58 @@ class PlayerViewModelTest {
         assertEquals("e1", vm.state.value.episode?.id)
         assertEquals(1, engine.loaded.size)
         assertEquals(false, vm.state.value.playRequested)
+    }
+
+    @Test
+    fun `media session pause during Up next cancels autoplay`() {
+        val vm = viewModel()
+        scope.runCurrent()
+        engine.ready()
+        engine.emit(EngineEvent.Ended)
+        advance(1_000)
+        engine.emit(EngineEvent.SessionPlayRequest(false))
+        advance(PlayerViewModel.UP_NEXT_COUNTDOWN * 1_000L)
+        assertEquals("e1", vm.state.value.episode?.id)
+        assertEquals(false, engine.playWhenReady)
+    }
+
+    @Test
+    fun `playing again from PiP cancels an in-flight countdown`() {
+        val vm = viewModel()
+        scope.runCurrent()
+        engine.ready()
+        vm.onPipChanged(true)
+        engine.emit(EngineEvent.Ended)
+        advance(1_000)
+        vm.togglePlay()
+        advance(PlayerViewModel.UP_NEXT_COUNTDOWN * 1_000L)
+        assertEquals("e1", vm.state.value.episode?.id)
+        assertTrue(engine.playing)
+    }
+
+    @Test
+    fun `display switch resumes playback unless a pause supersedes it`() = runBlocking {
+        val vm = viewModel()
+        scope.runCurrent()
+        engine.ready()
+        vm.holdForDisplaySwitch {
+            assertEquals(false, engine.playing)
+        }
+        assertTrue(engine.playing)
+        vm.holdForDisplaySwitch {
+            engine.emit(EngineEvent.SessionPlayRequest(false))
+        }
+        assertEquals(false, engine.playing)
+    }
+
+    @Test
+    fun `phone background playback stays active on stop`() {
+        val vm = viewModel()
+        scope.runCurrent()
+        engine.ready()
+        vm.onStop()
+        assertTrue(engine.playing)
+        assertTrue(vm.state.value.playRequested)
     }
 
     @Test
@@ -576,6 +643,19 @@ class PlayerViewModelTest {
         vm.retry()
         scope.runCurrent()
         assertEquals(PlayerPhase.LOADING, vm.state.value.phase)
+        engine.ready()
+        assertEquals(PlayerPhase.PLAYING, vm.state.value.phase)
+    }
+
+    @Test
+    fun `Play after returning to a failed TV stream retries with playback requested`() {
+        var attempts = 0
+        val vm = viewModel(resolve = { if (++attempts == 1) emptyList() else listOf(stream("A")) })
+        scope.runCurrent()
+        vm.onStop(isTv = true)
+        assertEquals(PlayerPhase.FAILED, vm.state.value.phase)
+        vm.play()
+        scope.runCurrent()
         engine.ready()
         assertEquals(PlayerPhase.PLAYING, vm.state.value.phase)
     }

@@ -42,13 +42,14 @@ import okhttp3.OkHttpClient
 class ExoEngine(
     private val context: Context,
     private val client: OkHttpClient,
+    private val isTv: Boolean,
     private val offline: OfflineMedia? = null,
 ) : PlayerEngine {
 
-    val player: ExoPlayer = ExoPlayer.Builder(
-        context,
-        DefaultRenderersFactory(context).setEnableDecoderFallback(true),
-    )
+    val player: ExoPlayer = ExoPlayer.Builder(context)
+        .apply {
+            if (isTv) setRenderersFactory(DefaultRenderersFactory(context).setEnableDecoderFallback(true))
+        }
         .setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
@@ -63,7 +64,7 @@ class ExoEngine(
         .apply {
             val builder = trackSelectionParameters.buildUpon()
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (isTv && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val a11y = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
                 if (a11y?.isAudioDescriptionRequested == true) {
                     builder.setPreferredAudioRoleFlags(C.ROLE_FLAG_DESCRIBES_VIDEO)
@@ -72,15 +73,23 @@ class ExoEngine(
             trackSelectionParameters = builder.build()
         }
 
-    internal val sessionPlayer = EpisodeSessionPlayer(player) { listener?.invoke(EngineEvent.SessionPlayRequest(it)) }
+    private val episodePlayer = if (isTv) {
+        EpisodeSessionPlayer(player) { listener?.invoke(EngineEvent.SessionPlayRequest(it)) }
+    } else {
+        null
+    }
 
-    override fun setEpisodeNavigation(next: (() -> Unit)?, previous: (() -> Unit)?) =
-        sessionPlayer.setNavigation(next, previous)
+    internal val sessionPlayer: Player get() = episodePlayer ?: player
+
+    override fun setEpisodeNavigation(next: (() -> Unit)?, previous: (() -> Unit)?) {
+        episodePlayer?.setNavigation(next, previous)
+    }
 
     override val supportsMkv: Boolean = true
 
     override var listener: ((EngineEvent) -> Unit)? = null
 
+    private var sourceLoaded = false
     private var readySent = false
 
     /** The loaded stream's external audio, in the order merged after the video (track group ids "1:…", "2:…"). */
@@ -195,6 +204,7 @@ class ExoEngine(
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             .build()
         player.setMediaSource(source, startPositionMs.coerceAtLeast(0))
+        sourceLoaded = true
         player.playWhenReady = playWhenReady
         player.prepare()
     }
@@ -209,6 +219,10 @@ class ExoEngine(
     }
 
     override fun play() {
+        // Session Stop leaves the current source idle; a failed torrent waits for the view model's timed reload.
+        if (isTv && sourceLoaded && player.playbackState == Player.STATE_IDLE && player.playerError == null) {
+            player.prepare()
+        }
         if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
         player.play()
     }
@@ -275,7 +289,10 @@ class ExoEngine(
 
     override fun isPlaying(): Boolean = player.isPlaying
 
-    override fun stop() = player.stop()
+    override fun stop() {
+        sourceLoaded = false
+        player.stop()
+    }
 
     override fun release() {
         player.removeListener(playerListener)

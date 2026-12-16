@@ -122,8 +122,7 @@ fun PlayerLoadingScreen(
         contentAlignment = Alignment.Center,
     ) {
         if (backdropUrl != null) {
-            // Decoded tiny and stretched, which reads as a blur on every Android version without blurring live. A TV's
-            // screen shows that as a stretched, blocky picture: there the image as it is, and only a wide one.
+            // Stretching a tiny image produces visible blocks on TV.
             val request = remember(backdropUrl, tv) {
                 ImageRequest.Builder(context).data(backdropUrl)
                     .apply {
