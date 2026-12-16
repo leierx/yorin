@@ -650,6 +650,13 @@ extension ReleaseNotes {
                         + "You see what will be added first."
                 ),
                 Highlight(
+                    systemImage: "square.grid.2x2.fill",
+                    color: .orange,
+                    title: "Your library, your way",
+                    detail: "Anime and Movies & TV get the Display options Manga has: grids, list, items per row "
+                        + "and badges. Start in full screen in Settings \u{203A} Watching opens episodes sideways."
+                ),
+                Highlight(
                     systemImage: "person.2.fill",
                     color: .pink,
                     title: "Contributors",

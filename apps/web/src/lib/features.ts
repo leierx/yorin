@@ -74,6 +74,12 @@ export const areas: Area[] = [
         on: all,
       },
       {
+        id: 'library-display',
+        name: 'Library layouts',
+        text: 'Grids, list, items per row and badges, set apart for manga, anime and movies.',
+        on: all,
+      },
+      {
         id: 'smart-shelves',
         name: 'Smart shelves',
         text: 'Shelves that fill themselves from rules, like “unread and ongoing”.',
@@ -434,6 +440,12 @@ export const areas: Area[] = [
         id: 'auto-next',
         name: 'Next episode and resume',
         text: 'Plays the next episode and remembers where you stopped.',
+        on: all,
+      },
+      {
+        id: 'start-fullscreen',
+        name: 'Start in full screen',
+        text: 'Episodes open straight into the full-screen player.',
         on: all,
       },
       {

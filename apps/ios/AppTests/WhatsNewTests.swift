@@ -117,7 +117,7 @@ struct WhatsNewTests {
         #expect(yorinServer.id == "2026-12-yorin-server")
         #expect(yorinServer.version == "0.22.23")
         #expect(yorinServer.highlights.map(\.title) == [
-            "Connect to a Yorin Server", "Import from Stremio", "Contributors", "Fixes",
+            "Connect to a Yorin Server", "Import from Stremio", "Your library, your way", "Contributors", "Fixes",
         ])
         let servers = try #require(ReleaseNotes.all.dropFirst().first)
         #expect(servers.id == "2026-12-remove-servers")
