@@ -201,14 +201,22 @@ class TvItems(
         onClick = { navigator.push(MediaDetailScreen(sourceId, item.url, item.title, item.cover)) },
     )
 
-    fun manga(manga: Manga, fromSource: Boolean = false) = TvItem(
-        key = "manga:${manga.source}:${manga.url}",
-        title = manga.title,
-        image = manga.asMangaCover(),
-        accent = TvAccents.Manga,
-        badge = context.stringResource(MR.strings.in_library).takeIf { fromSource && manga.favorite },
-        onClick = { navigator.push(MangaScreen(manga.id, fromSource = fromSource)) },
-    )
+    fun manga(
+        manga: Manga,
+        fromSource: Boolean = false,
+        onSelect: ((Manga) -> Unit)? = null,
+    ): TvItem {
+        val open = { navigator.push(MangaScreen(manga.id, fromSource = fromSource)) }
+        return TvItem(
+            key = "manga:${manga.source}:${manga.url}",
+            title = manga.title,
+            image = manga.asMangaCover(),
+            accent = TvAccents.Manga,
+            badge = if (fromSource && manga.favorite) context.stringResource(MR.strings.in_library) else null,
+            onClick = { if (onSelect == null) open() else onSelect(manga) },
+            onLongClick = open.takeIf { onSelect != null },
+        )
+    }
 
     private fun accent(kind: MediaKind) = when (kind) {
         MediaKind.ANIME -> TvAccents.Anime

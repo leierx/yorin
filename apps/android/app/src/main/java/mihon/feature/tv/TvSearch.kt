@@ -67,8 +67,10 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.util.formattedMessage
+import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchViewModel
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchItemResult
+import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchViewModel
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SourceFilter
 import kotlinx.coroutines.delay
 import mihon.app.di.appGraph
@@ -87,6 +89,7 @@ import mihon.icons.materialsymbols.rounded.Explore
 import mihon.icons.materialsymbols.rounded.History
 import mihon.icons.materialsymbols.rounded.Mic
 import mihon.icons.materialsymbols.rounded.Search
+import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
@@ -253,37 +256,11 @@ fun TvSearchPage(initialScope: SearchScope = SearchScope.ALL, initialQuery: Stri
             }
         }
         if (mangaState != null) {
-            val duplicateNames = mangaState.filteredItems.keys
-                .groupingBy { it.name }
-                .eachCount()
-                .filterValues { it > 1 }
-                .keys
-            val seeAll = stringResource(MR.strings.media_see_all)
-            // Empty sources become rows with nothing to show, which TvBrowse leaves out; failed ones say why.
-            mangaState.filteredItems.forEach { (source, result) ->
-                val found = (result as? SearchItemResult.Success)?.result.orEmpty()
-                    .map { items.manga(it, fromSource = true) }
-                val browse = {
+            addAll(
+                tvMangaSearchRows(mangaState, items) { source ->
                     navigator.push(TvMangaBrowseScreen(initialSourceId = source.id, initialQuery = query.trim()))
-                }
-                val more = TvItem(key = "more", title = seeAll, image = null, onClick = browse)
-                add(
-                    TvRowData(
-                        key = "manga-source:${source.id}",
-                        title = if (source.name in duplicateNames) {
-                            "${source.name} (${source.lang.uppercase()})"
-                        } else {
-                            source.name
-                        },
-                        items = if (found.isEmpty()) found else found + more,
-                        loading = result is SearchItemResult.Loading,
-                        // Retried in the source's own search, which also offers WebView for a Cloudflare check.
-                        error = (result as? SearchItemResult.Error)?.let {
-                            TvRowError(with(context) { it.throwable.formattedMessage }, onRetry = browse)
-                        },
-                    ),
-                )
-            }
+                },
+            )
         }
     }
     TvBrowse(
@@ -310,16 +287,7 @@ fun TvSearchPage(initialScope: SearchScope = SearchScope.ALL, initialQuery: Stri
                 )
                 if (scopes.size > 2) TvScopeChips(scopes, scope) { chosen = it }
                 if (searching && manga != null && mangaState != null && hasPinned) {
-                    Box(Modifier.padding(bottom = 12.dp)) {
-                        TvChips(
-                            options = listOf(
-                                SourceFilter.PinnedOnly to stringResource(MR.strings.browse_pinned_sources),
-                                SourceFilter.All to stringResource(MR.strings.browse_all_sources),
-                            ),
-                            selected = mangaState.sourceFilter,
-                            onSelect = manga::setSourceFilter,
-                        )
-                    }
+                    TvMangaSourceFilter(mangaState.sourceFilter, manga::setSourceFilter)
                 }
                 if (!searching && history.isNotEmpty()) {
                     TvRecentSearches(
@@ -344,6 +312,57 @@ fun TvSearchPage(initialScope: SearchScope = SearchScope.ALL, initialQuery: Stri
             }
         },
     )
+}
+
+@Composable
+internal fun tvMangaSearchRows(
+    state: SearchViewModel.State,
+    items: TvItems,
+    onSelect: ((Manga) -> Unit)? = null,
+    onBrowse: (Source) -> Unit,
+): List<TvRowData> {
+    val context = LocalContext.current
+    val duplicateNames = state.filteredItems.keys
+        .groupingBy { it.name }
+        .eachCount()
+        .filterValues { it > 1 }
+        .keys
+    val seeAll = stringResource(MR.strings.media_see_all)
+    // Empty sources become rows with nothing to show, which TvBrowse leaves out; failed ones say why.
+    return state.filteredItems.map { (source, result) ->
+        val found = (result as? SearchItemResult.Success)?.result.orEmpty()
+            .map { items.manga(it, fromSource = true, onSelect = onSelect) }
+        val browse = { onBrowse(source) }
+        val more = TvItem(key = "more", title = seeAll, image = null, onClick = browse)
+        TvRowData(
+            key = "manga-source:${source.id}",
+            title = if (source.name in duplicateNames) {
+                "${source.name} (${source.lang.uppercase()})"
+            } else {
+                source.name
+            },
+            items = if (found.isEmpty()) found else found + more,
+            loading = result is SearchItemResult.Loading,
+            // Retried in the source's own search, which also offers WebView for a Cloudflare check.
+            error = (result as? SearchItemResult.Error)?.let {
+                TvRowError(with(context) { it.throwable.formattedMessage }, onRetry = browse)
+            },
+        )
+    }
+}
+
+@Composable
+internal fun TvMangaSourceFilter(selected: SourceFilter, onSelect: (SourceFilter) -> Unit) {
+    Box(Modifier.padding(bottom = 12.dp)) {
+        TvChips(
+            options = listOf(
+                SourceFilter.PinnedOnly to stringResource(MR.strings.browse_pinned_sources),
+                SourceFilter.All to stringResource(MR.strings.browse_all_sources),
+            ),
+            selected = selected,
+            onSelect = onSelect,
+        )
+    }
 }
 
 /** Everything first, then the sections; Down from the field lands on the chosen one, Left reaches Everything. */

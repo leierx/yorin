@@ -94,8 +94,13 @@ object ContinueOnOpener {
 
     /** "Find on another source": the title is made here from the record and the migrate search takes it from there. */
     suspend fun findElsewhere(context: Context, navigator: Navigator, missing: MissingSource) {
+        val id = migrationId(context, missing)
+        navigator.push(if (id != null) MigrateSearchScreen(id) else GlobalSearchScreen(missing.title))
+    }
+
+    internal suspend fun migrationId(context: Context, missing: MissingSource): Long? {
         val manga = context.appGraph.yorinAccount.mangaSource
-        val id = try {
+        return try {
             manga.title(missing.sourceId, missing.url)?.id
                 ?: manga.insert(missing.sourceId, missing.url, missing.title, missing.cover, null)
         } catch (e: CancellationException) {
@@ -103,7 +108,6 @@ object ContinueOnOpener {
         } catch (_: Exception) {
             null
         }
-        navigator.push(if (id != null) MigrateSearchScreen(id) else GlobalSearchScreen(missing.title))
     }
 
     /** "Install <Source>": Browse's extensions with the name searched. */

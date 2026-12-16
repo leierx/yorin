@@ -62,6 +62,7 @@ import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.Public
 import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.data.source.NoResultsException
+import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.interactor.GetRemoteManga
 import tachiyomi.domain.source.model.Pin
 import tachiyomi.domain.source.model.Source
@@ -121,13 +122,14 @@ class TvMangaBrowseScreen(
 }
 
 @Composable
-private fun TvMangaSourceContent(
+internal fun TvMangaSourceContent(
     models: List<SourceUiModel>,
     sources: List<Source>,
     active: Source,
     onSelectSource: (Source) -> Unit,
     initialQuery: String?,
     initialGenre: String?,
+    onSelectManga: ((Manga) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val navigator = LocalNavigator.currentOrThrow
@@ -378,7 +380,9 @@ private fun TvMangaSourceContent(
                             if (mangaFlow != null) {
                                 key(index) {
                                     val manga by mangaFlow.collectAsState()
-                                    val tvItem = remember(manga) { items.manga(manga, fromSource = true) }
+                                    val tvItem = remember(manga, onSelectManga) {
+                                        items.manga(manga, fromSource = true, onSelect = onSelectManga)
+                                    }
                                     TvCard(
                                         item = tvItem,
                                         width = TvDimens.PosterWidth,

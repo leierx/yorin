@@ -16,6 +16,7 @@ import mihon.app.di.appGraph
 import mihon.feature.sources.SourceKind
 import mihon.feature.sources.SourcesScreen
 import mihon.feature.tv.TvChoicePanel
+import mihon.feature.tv.TvFindElsewhereScreen
 import mihon.feature.tv.TvItem
 import mihon.feature.tv.TvPhoneScreen
 import mihon.feature.tv.TvRowData
@@ -112,7 +113,8 @@ fun TvMissingSourcePanel(source: MissingSource, onDismiss: () -> Unit) {
                     navigator.push(TvPhoneScreen(SourcesScreen(SourceKind.MANGA, query = source.sourceName.trim())))
                 }
                 FIND -> scope.launch {
-                    ContinueOnOpener.findElsewhere(context, navigator, source)
+                    val id = ContinueOnOpener.migrationId(context, source)
+                    navigator.push(TvFindElsewhereScreen(source.title, id))
                     onDismiss()
                 }
             }

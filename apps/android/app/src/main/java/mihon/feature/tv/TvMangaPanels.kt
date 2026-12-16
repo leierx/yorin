@@ -158,7 +158,7 @@ internal fun TvMangaDialogs(
         is MangaViewModel.Dialog.Migrate -> TvMigratePanel(
             current = dialog.current,
             target = dialog.target,
-            onShowCurrent = {
+            onShowTitle = {
                 viewModel.dismissDialog()
                 navigator.push(MangaScreen(dialog.current.id))
             },
@@ -251,11 +251,12 @@ private fun TvDuplicatesPanel(
 
 /** The phone's migrate dialog as a panel: what to bring over, then show the entry, copy or migrate. */
 @Composable
-private fun TvMigratePanel(
+internal fun TvMigratePanel(
     current: Manga,
     target: Manga,
-    onShowCurrent: () -> Unit,
+    onShowTitle: () -> Unit,
     onDismissRequest: () -> Unit,
+    onComplete: () -> Unit = onDismissRequest,
 ) {
     val viewModel = metroViewModel<MigrateDialogViewModel>()
     LaunchedEffect(current, target) {
@@ -268,7 +269,7 @@ private fun TvMigratePanel(
         if (!state.isMigrating) {
             scope.launch(Dispatchers.IO) {
                 viewModel.migrateManga(replace)
-                withContext(Dispatchers.Main) { onDismissRequest() }
+                withContext(Dispatchers.Main) { onComplete() }
             }
         }
     }
@@ -286,7 +287,7 @@ private fun TvMigratePanel(
         },
         onDismissRequest = onDismissRequest,
         actions = listOf(
-            stringResource(MR.strings.action_show_manga) to onShowCurrent,
+            stringResource(MR.strings.action_show_manga) to onShowTitle,
             stringResource(MR.strings.copy) to { migrate(false) },
             stringResource(MR.strings.migrate) to { migrate(true) },
         ),
