@@ -229,6 +229,26 @@ class NowPlayingHooksTest {
     }
 
     @Test
+    fun `on phones a video supersedes a queued page without publishing a launcher tile`() = runTest {
+        val cloud = mutableListOf<NowPlayingRecord>()
+        val preferences = mockk<AccountPreferences> { every { shareNowPlaying.get() } returns true }
+        val account = mockk<YorinAccount> {
+            every { canUseNowPlaying } returns true
+            coEvery { nowPlayingSet(any()) } answers { cloud += firstArg<NowPlayingRecord>() }
+        }
+        val launcher = mockk<TvWatchNextPublisher> { every { active } returns false }
+        val publisher = NowPlayingPublisher(account, preferences, launcher, this)
+        val video = page.copy(kind = NowPlayingRecord.Kind.MEDIA, itemKey = "media:7:tt1", unitKey = "ep:1:1")
+
+        publisher.publishReadingLater(page)
+        advanceTimeBy(NowPlayingPublisher.READING_DEBOUNCE_MS - 1)
+        publisher.publish(video)
+        advanceTimeBy(NowPlayingPublisher.READING_DEBOUNCE_MS + 1)
+
+        cloud shouldBe listOf(video)
+    }
+
+    @Test
     fun `positions read as clocks and fractions`() {
         ContinueOnFormat.clock(1_421_000) shouldBe "23:41"
         ContinueOnFormat.clock(4_325_000) shouldBe "1:12:05"

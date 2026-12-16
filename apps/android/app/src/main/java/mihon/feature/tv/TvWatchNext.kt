@@ -6,8 +6,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.media.tv.TvContract
-import android.net.Uri
-import androidx.core.net.toUri
+import android.media.tv.TvContract.WatchNextPrograms
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
@@ -19,10 +18,6 @@ import tachiyomi.presentation.core.util.isTelevision
 import yorin.account.NowPlayingRecord
 import java.util.concurrent.Executors
 
-/**
- * Publishes active TV playback and reading progress to the Android TV launcher's "Play Next" row using platform
- * [TvContract.WatchNextPrograms] (API 26+, no extra dependency).
- */
 @Inject
 @SingleIn(AppScope::class)
 class TvWatchNextPublisher(
@@ -55,10 +50,10 @@ class TvWatchNextPublisher(
     internal fun onProgramDismissed(programId: Long, onComplete: () -> Unit) {
         writes.execute {
             try {
-                val uri = ContentUris.withAppendedId(TvContract.WatchNextPrograms.CONTENT_URI, programId)
+                val uri = ContentUris.withAppendedId(WatchNextPrograms.CONTENT_URI, programId)
                 val cursor = context.contentResolver.query(
                     uri,
-                    arrayOf(TvContract.WatchNextPrograms.COLUMN_INTERNAL_PROVIDER_ID),
+                    arrayOf(WatchNextPrograms.COLUMN_INTERNAL_PROVIDER_ID),
                     null,
                     null,
                     null,
@@ -85,7 +80,7 @@ class TvWatchNextPublisher(
         val values = toContentValues(context, record)
         if (existing.isNotEmpty()) {
             val updated = resolver.update(
-                ContentUris.withAppendedId(TvContract.WatchNextPrograms.CONTENT_URI, existing.first()),
+                ContentUris.withAppendedId(WatchNextPrograms.CONTENT_URI, existing.first()),
                 values,
                 null,
                 null,
@@ -93,14 +88,14 @@ class TvWatchNextPublisher(
             check(updated == 1) { "Watch Next update failed for program ${existing.first()}" }
             deletePrograms(existing.drop(1))
         } else {
-            resolver.insert(TvContract.WatchNextPrograms.CONTENT_URI, values)
+            checkNotNull(resolver.insert(WatchNextPrograms.CONTENT_URI, values)) { "Watch Next insert failed" }
         }
     }
 
     private fun deletePrograms(ids: List<Long>) {
         for (id in ids) {
             context.contentResolver.delete(
-                ContentUris.withAppendedId(TvContract.WatchNextPrograms.CONTENT_URI, id),
+                ContentUris.withAppendedId(WatchNextPrograms.CONTENT_URI, id),
                 null,
                 null,
             )
@@ -109,11 +104,11 @@ class TvWatchNextPublisher(
 
     private fun findIds(itemKey: String): List<Long> = buildList {
         val projection = arrayOf(
-            TvContract.WatchNextPrograms._ID,
-            TvContract.WatchNextPrograms.COLUMN_INTERNAL_PROVIDER_ID,
+            WatchNextPrograms._ID,
+            WatchNextPrograms.COLUMN_INTERNAL_PROVIDER_ID,
         )
         val rows = context.contentResolver.query(
-            TvContract.WatchNextPrograms.CONTENT_URI,
+            WatchNextPrograms.CONTENT_URI,
             projection,
             null,
             null,
@@ -127,7 +122,7 @@ class TvWatchNextPublisher(
     }
 
     companion object {
-        internal fun launchUri(context: Context, record: NowPlayingRecord): Uri =
+        private fun launchUri(context: Context, record: NowPlayingRecord, cover: String?): String =
             Intent(context, MainActivity::class.java).apply {
                 action = MainActivity.INTENT_WATCH_NEXT
                 putExtra(MainActivity.INTENT_WN_KIND, record.kind.name)
@@ -136,44 +131,46 @@ class TvWatchNextPublisher(
                 putExtra(MainActivity.INTENT_WN_POSITION, record.position)
                 putExtra(MainActivity.INTENT_WN_LENGTH, record.length)
                 putExtra(MainActivity.INTENT_WN_TITLE, record.title)
-                putExtra(MainActivity.INTENT_WN_COVER, record.cover)
+                putExtra(MainActivity.INTENT_WN_COVER, cover)
                 putExtra(MainActivity.INTENT_WN_UNIT_LABEL, record.unitLabel)
                 putExtra(MainActivity.INTENT_WN_SOURCE_NAME, record.source?.name)
                 addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            }.toUri(Intent.URI_INTENT_SCHEME).toUri()
+            }.toUri(Intent.URI_INTENT_SCHEME)
 
-        internal fun toContentValues(context: Context, record: NowPlayingRecord): ContentValues {
+        private fun toContentValues(context: Context, record: NowPlayingRecord): ContentValues {
             val isMedia = record.kind == NowPlayingRecord.Kind.MEDIA
             val type = if (isMedia) {
-                TvContract.WatchNextPrograms.TYPE_TV_EPISODE
+                WatchNextPrograms.TYPE_TV_EPISODE
             } else {
-                TvContract.WatchNextPrograms.TYPE_TV_SERIES
+                WatchNextPrograms.TYPE_TV_SERIES
             }
+            val cover = record.cover?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+            val duration = record.length.takeIf { isMedia && it > 0 }?.coerceAtMost(Int.MAX_VALUE.toLong())
             return ContentValues().apply {
-                put(TvContract.WatchNextPrograms.COLUMN_TYPE, type)
+                put(WatchNextPrograms.COLUMN_TYPE, type)
                 put(
-                    TvContract.WatchNextPrograms.COLUMN_WATCH_NEXT_TYPE,
-                    TvContract.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE,
+                    WatchNextPrograms.COLUMN_WATCH_NEXT_TYPE,
+                    WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE,
                 )
-                put(TvContract.WatchNextPrograms.COLUMN_LAST_ENGAGEMENT_TIME_UTC_MILLIS, System.currentTimeMillis())
-                put(TvContract.WatchNextPrograms.COLUMN_TITLE, record.title ?: "")
-                record.unitLabel?.let { put(TvContract.WatchNextPrograms.COLUMN_SHORT_DESCRIPTION, it) }
-                record.cover?.takeIf { it.startsWith("http") }?.let {
-                    put(TvContract.WatchNextPrograms.COLUMN_POSTER_ART_URI, it)
-                    put(
-                        TvContract.WatchNextPrograms.COLUMN_POSTER_ART_ASPECT_RATIO,
-                        TvContract.WatchNextPrograms.ASPECT_RATIO_2_3,
-                    )
-                }
-                put(TvContract.WatchNextPrograms.COLUMN_INTERNAL_PROVIDER_ID, record.itemKey)
-                put(TvContract.WatchNextPrograms.COLUMN_INTENT_URI, launchUri(context, record).toString())
-                if (isMedia && record.length > 0L) {
-                    put(TvContract.WatchNextPrograms.COLUMN_DURATION_MILLIS, record.length.toInt())
-                    put(
-                        TvContract.WatchNextPrograms.COLUMN_LAST_PLAYBACK_POSITION_MILLIS,
-                        record.position.coerceIn(0L, record.length).toInt(),
-                    )
-                }
+                put(WatchNextPrograms.COLUMN_LAST_ENGAGEMENT_TIME_UTC_MILLIS, System.currentTimeMillis())
+                put(WatchNextPrograms.COLUMN_TITLE, record.title ?: "")
+                put(WatchNextPrograms.COLUMN_SHORT_DESCRIPTION, record.unitLabel)
+                // The launcher cannot open private covers and renders a blank tile without artwork.
+                put(
+                    WatchNextPrograms.COLUMN_POSTER_ART_URI,
+                    cover ?: "android.resource://${context.packageName}/mipmap/ic_local_source",
+                )
+                put(
+                    WatchNextPrograms.COLUMN_POSTER_ART_ASPECT_RATIO,
+                    if (cover == null) WatchNextPrograms.ASPECT_RATIO_1_1 else WatchNextPrograms.ASPECT_RATIO_2_3,
+                )
+                put(WatchNextPrograms.COLUMN_INTERNAL_PROVIDER_ID, record.itemKey)
+                put(WatchNextPrograms.COLUMN_INTENT_URI, launchUri(context, record, cover))
+                put(WatchNextPrograms.COLUMN_DURATION_MILLIS, duration?.toInt())
+                put(
+                    WatchNextPrograms.COLUMN_LAST_PLAYBACK_POSITION_MILLIS,
+                    duration?.let { record.position.coerceIn(0L, it).toInt() },
+                )
             }
         }
     }
