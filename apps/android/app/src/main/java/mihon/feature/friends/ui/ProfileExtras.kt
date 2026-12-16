@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -336,7 +337,7 @@ fun ActivitySection(userId: String) {
 private fun dayLabel(date: LocalDate, today: LocalDate): String = when (date) {
     today -> stringResource(MR.strings.friends_activity_today)
     today.minusDays(1) -> stringResource(MR.strings.friends_activity_yesterday)
-    else -> date.format(DateTimeFormatter.ofPattern("EEEE, d MMM", Locale.getDefault()))
+    else -> date.format(DateTimeFormatter.ofPattern("EEEE, d MMM", LocalLocale.current.platformLocale))
 }
 
 @Composable

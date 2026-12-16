@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.extension.model.InstallStep
 import tachiyomi.i18n.MR
@@ -194,6 +195,9 @@ private fun subtitle(version: String, lang: String): String =
 @Composable
 private fun languageName(code: String): String = when (code) {
     "all" -> stringResource(MR.strings.all)
-    else -> Locale.forLanguageTag(code).getDisplayName(Locale.getDefault()).ifBlank { code }
-        .replaceFirstChar { it.titlecase(Locale.getDefault()) }
+    else -> {
+        val locale = LocalLocale.current.platformLocale
+        Locale.forLanguageTag(code).getDisplayName(locale).ifBlank { code }
+            .replaceFirstChar { it.titlecase(locale) }
+    }
 }

@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -131,7 +132,7 @@ fun SeasonHero(model: ArenaUiModel, modifier: Modifier = Modifier) {
             Text(
                 text = model.season.month.getDisplayName(
                     java.time.format.TextStyle.FULL_STANDALONE,
-                    Locale.getDefault(),
+                    LocalLocale.current.platformLocale,
                 ),
                 color = ArenaColors.OnHero.copy(alpha = 0.7f),
                 style = MaterialTheme.typography.labelMedium,

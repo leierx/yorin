@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -322,6 +323,9 @@ private fun EntryRow(entry: MediaRepoEntry, busy: Boolean, action: String?, onCl
 private fun languageName(code: String): String = when (code) {
     "all" -> stringResource(MR.strings.all)
     "multi" -> stringResource(MR.strings.media_multi_language)
-    else -> Locale.forLanguageTag(code).getDisplayName(Locale.getDefault()).ifBlank { code }
-        .replaceFirstChar { it.titlecase(Locale.getDefault()) }
+    else -> {
+        val locale = LocalLocale.current.platformLocale
+        Locale.forLanguageTag(code).getDisplayName(locale).ifBlank { code }
+            .replaceFirstChar { it.titlecase(locale) }
+    }
 }

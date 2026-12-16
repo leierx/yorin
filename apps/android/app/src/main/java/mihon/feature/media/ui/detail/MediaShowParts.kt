@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -167,7 +168,7 @@ private fun HeroArt(url: String?, modifier: Modifier = Modifier) {
 @Composable
 fun KindLabel(kind: ShowKind, modifier: Modifier = Modifier) {
     Text(
-        text = stringResource(kind.label).uppercase(Locale.getDefault()),
+        text = stringResource(kind.label).uppercase(LocalLocale.current.platformLocale),
         style = MaterialTheme.typography.labelSmall,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = 1.2.sp,

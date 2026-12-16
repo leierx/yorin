@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -78,7 +79,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.format.TextStyle
-import java.util.Locale
 import mihon.icons.materialsymbols.roundedfilled.Notifications as NotificationsFilled
 
 /** The airing schedule: a week strip over a timeline of the day's episodes, from AniList. */
@@ -213,7 +213,7 @@ private fun WeekStrip(days: List<LocalDate>, selected: LocalDate, onSelect: (Loc
     ) {
         days.forEach { day ->
             val isSelected = day == selected
-            val weekday = day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+            val weekday = day.dayOfWeek.getDisplayName(TextStyle.SHORT, LocalLocale.current.platformLocale)
             Column(
                 modifier = Modifier
                     .weight(1f)

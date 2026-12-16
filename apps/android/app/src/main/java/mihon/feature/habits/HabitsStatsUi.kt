@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -60,7 +61,6 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.time.temporal.TemporalAdjusters
-import java.util.Locale
 import kotlin.time.Duration.Companion.seconds
 
 @Immutable
@@ -168,7 +168,7 @@ private fun Heatmap(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = weekday.getDisplayName(TextStyle.NARROW, Locale.getDefault()),
+                    text = weekday.getDisplayName(TextStyle.NARROW, LocalLocale.current.platformLocale),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.width(12.dp),
@@ -236,7 +236,7 @@ private fun ReadingTimeBars(today: LocalDate, secondsByDay: Map<LocalDate, Long>
                             ),
                     )
                     Text(
-                        text = day.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()),
+                        text = day.dayOfWeek.getDisplayName(TextStyle.NARROW, LocalLocale.current.platformLocale),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
                         color = if (isToday) {

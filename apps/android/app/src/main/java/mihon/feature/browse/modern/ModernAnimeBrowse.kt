@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -342,11 +343,16 @@ private fun LazyListScope.animeSection(
             val links by remember(viewModel) { viewModel.state.map { it.links }.distinctUntilChanged() }
                 .collectAsStateWithLifecycle(LibraryLinks())
             val title = rowTitle(row)
-            val season by remember(viewModel) { viewModel.state.map { it.season }.distinctUntilChanged() }
-                .collectAsStateWithLifecycle(viewModel.state.value.season)
+            val caption = if (row == DiscoverRow.SEASON) {
+                val browse = viewModel.state.collectAsStateWithLifecycle()
+                val season by remember(browse) { derivedStateOf { browse.value.season } }
+                seasonLabel(season.first, season.second)
+            } else {
+                null
+            }
             CatalogShelf(
                 title = title,
-                caption = if (row == DiscoverRow.SEASON) seasonLabel(season.first, season.second) else null,
+                caption = caption,
                 state = state,
                 links = links,
                 look = look,

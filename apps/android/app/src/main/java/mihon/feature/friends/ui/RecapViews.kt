@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -272,7 +273,7 @@ private fun RecapHeading(text: String) {
 
 @Composable
 private fun highlightLines(recap: WeeklyRecap, model: ArenaUiModel): List<String> {
-    val dayFormat = DateTimeFormatter.ofPattern("EEE", Locale.getDefault())
+    val dayFormat = DateTimeFormatter.ofPattern("EEE", LocalLocale.current.platformLocale)
     val bestDay = stringResource(MR.strings.friends_recap_best_day)
     val topSeries = stringResource(MR.strings.friends_recap_top_series)
     val lines = mutableListOf<String>()

@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -502,7 +503,7 @@ private fun Details(card: ShioriCard, repository: CardRepository) {
 /** A v3 card's rank score: its rank, "68.4 / 100", progress through the rank's band and what's next. */
 @Composable
 private fun RankProgressSection(rank: CardRankProgress, color: Color) {
-    val locale = Locale.getDefault()
+    val locale = LocalLocale.current.platformLocale
     val score = CardRankProgress.format(rank.score, locale)
     val status = when (val status = rank.status) {
         is CardRankStatus.Next -> stringResource(
@@ -596,7 +597,7 @@ private fun ScoreBar(title: String, value: Double?) {
             drawStopIndicator = {},
         )
         Text(
-            text = String.format(Locale.getDefault(), "%.1f", value),
+            text = String.format(LocalLocale.current.platformLocale, "%.1f", value),
             style = MaterialTheme.typography.labelMedium,
             textAlign = TextAlign.End,
             modifier = Modifier.width(32.dp),

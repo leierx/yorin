@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -226,8 +227,6 @@ private fun CatalogRowShelf(row: TvCatalogRow, title: String, viewModel: TvDisco
     val state by remember(viewModel, row.id) {
         viewModel.state.map { it.items[row.id] ?: Loadable.Loading }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(Loadable.Loading)
-    val year by remember(viewModel) { viewModel.state.map { it.year }.distinctUntilChanged() }
-        .collectAsStateWithLifecycle(viewModel.state.value.year)
     if (state is Loadable.Ready && (state as Loadable.Ready).value.isEmpty()) return
     val items = remember(state) {
         when (val current = state) {
@@ -238,7 +237,11 @@ private fun CatalogRowShelf(row: TvCatalogRow, title: String, viewModel: TvDisco
     }
     val byId = remember(state) { (state as? Loadable.Ready)?.value.orEmpty().associateBy { it.type + it.id } }
     val caption = when {
-        row.fixed?.thisYear == true -> year.toString()
+        row.fixed?.thisYear == true -> {
+            val browse = viewModel.state.collectAsStateWithLifecycle()
+            val year by remember(browse) { derivedStateOf { browse.value.year } }
+            year.toString()
+        }
         row.fixed != null -> null
         else -> listOf(typeLabel(row.catalog.type), row.addon.name).joinToString(" · ")
     }

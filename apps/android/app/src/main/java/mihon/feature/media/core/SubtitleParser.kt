@@ -42,7 +42,7 @@ object SubtitleParser {
     }
 
     fun detectFormat(text: String): SubtitleFormat {
-        val head = text.trimStart { it == '﻿' || it.isWhitespace() }
+        val head = text.trimStart { it == '\uFEFF' || it.isWhitespace() }
         if (head.startsWith("WEBVTT")) return SubtitleFormat.VTT
         val lower = text.lowercase()
         if ("[script info]" in lower || "[events]" in lower) return SubtitleFormat.ASS
@@ -212,7 +212,7 @@ object SubtitleParser {
         text.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
 
     internal fun normalizeNewlines(text: String): String =
-        text.replace("\r\n", "\n").replace('\r', '\n').removePrefix("﻿")
+        text.replace("\r\n", "\n").replace('\r', '\n').removePrefix("\uFEFF")
 }
 
 /** ASS/SSA `[Events]` reader: `Dialogue:` lines laid out by the section's `Format:` line. */

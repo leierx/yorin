@@ -10,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -18,7 +19,6 @@ import mihon.feature.friends.domain.TodayEntry
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import java.time.format.TextStyle
-import java.util.Locale
 
 /** "Today" (README v9): each player's chapters on their own local day, as a small leaderboard. */
 @Composable
@@ -68,7 +68,7 @@ private fun TodayRow(model: ArenaUiModel, entry: TodayEntry) {
             )
             if (entry.zone.id != model.zone.id) {
                 Text(
-                    text = entry.zone.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
+                    text = entry.zone.getDisplayName(TextStyle.SHORT, LocalLocale.current.platformLocale),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

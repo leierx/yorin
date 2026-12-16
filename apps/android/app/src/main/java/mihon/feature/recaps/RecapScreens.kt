@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -237,9 +238,10 @@ class RecapDetailScreen(private val periodKey: String) : Screen() {
                 recap.busiestDay?.let { (day, chapters) ->
                     item {
                         GroupedSection {
+                            val locale = LocalLocale.current.platformLocale
                             GroupedRow(
                                 title = stringResource(MR.strings.recap_busiest_day),
-                                value = day.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())) +
+                                value = day.format(DateTimeFormatter.ofPattern("EEE d MMM", locale)) +
                                     " · $chapters",
                                 chevron = false,
                             )
@@ -384,7 +386,7 @@ private fun DayBars(recap: Recap) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 recap.days.forEach { (day, _) ->
                     Text(
-                        text = day.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()),
+                        text = day.dayOfWeek.getDisplayName(TextStyle.NARROW, LocalLocale.current.platformLocale),
                         style = MaterialTheme.typography.labelSmall,
                         color = CardMuted,
                         textAlign = TextAlign.Center,

@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.components.AppBar
@@ -196,7 +197,7 @@ class ApproveLoginScreen(private val code: String) : Screen() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
         val account = remember { context.appGraph.yorinAccount }
-        val signedIn = account.state.value.signedIn
+        val accountState by account.state.collectAsStateWithLifecycle()
         var busy by remember { mutableStateOf(false) }
         var result by remember { mutableStateOf<Result<yorin.account.Approved>?>(null) }
         var approve by remember { mutableIntStateOf(0) }
@@ -219,7 +220,7 @@ class ApproveLoginScreen(private val code: String) : Screen() {
                 val done = result?.getOrNull()
                 val failed = result?.exceptionOrNull()
                 when {
-                    !signedIn -> Text(stringResource(MR.strings.account_needs_sign_in))
+                    !accountState.signedIn -> Text(stringResource(MR.strings.account_needs_sign_in))
                     done != null -> {
                         Text(
                             stringResource(

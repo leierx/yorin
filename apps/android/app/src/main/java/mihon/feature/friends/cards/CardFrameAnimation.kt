@@ -25,7 +25,7 @@ class CardFrameAnimation(val drawable: Drawable, val firstFrame: Bitmap) {
 
         /** The GIF as a looping drawable; null when it can't play here or doesn't decode (the static edit shows). */
         fun decode(bytes: ByteArray?): CardFrameAnimation? {
-            if (!canPlay(Build.VERSION.SDK_INT) || !looksLikeGif(bytes)) return null
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || !looksLikeGif(bytes)) return null
             return try {
                 decodeP(bytes!!)
             } catch (e: Exception) {
