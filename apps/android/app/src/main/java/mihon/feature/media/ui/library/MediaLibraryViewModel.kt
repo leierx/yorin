@@ -30,6 +30,10 @@ import shiori.domain.media.repository.MediaEpisodeRepository
 import shiori.domain.media.repository.MediaRepository
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.util.isTelevision
+
+internal suspend fun MediaRepository.resumeCandidates(favorites: List<Media>, isTv: Boolean): List<Media> =
+    if (isTv) (favorites + getWatchedNotInLibrary()).distinctBy { it.id } else favorites
 
 @Inject
 @ViewModelKey
@@ -48,7 +52,7 @@ class MediaLibraryViewModel(
         val loading: Boolean = true,
         /** The library's cards: one per anime franchise while "Group anime seasons" is on. */
         val entries: List<MediaLibraryEntry> = emptyList(),
-        /** Every entry on its own, for Continue watching. */
+        /** TV also resumes titles watched without adding them to the library. */
         val ungrouped: List<MediaLibraryEntry> = emptyList(),
         val categories: List<MediaCategory> = emptyList(),
         val statusCategories: Map<WatchStatus, Long> = emptyMap(),
@@ -77,13 +81,14 @@ class MediaLibraryViewModel(
     fun refresh() = refreshes.update { it + 1 }
 
     private suspend fun load(favorites: List<Media>, groupSeasons: Boolean) {
-        val ids = favorites.map { it.id }
+        val candidates = mediaRepository.resumeCandidates(favorites, context.isTelevision())
+        val ids = candidates.map { it.id }
         val episodes = episodeRepository.getByMediaIds(ids)
         val history = episodeRepository.getHistoryByMediaIds(ids)
         val categories = categoryRepository.getAll()
-        val assigned = categoryRepository.getByMediaIds(ids)
+        val assigned = categoryRepository.getByMediaIds(favorites.map { it.id })
         val badges = tracking.badges(favorites)
-        val entries = favorites.map { media ->
+        val entries = candidates.map { media ->
             MediaLibraryGrouping.entry(
                 media = media,
                 episodes = episodes[media.id].orEmpty(),
@@ -91,9 +96,10 @@ class MediaLibraryViewModel(
                 categoryIds = assigned[media.id].orEmpty().map { it.id },
             ).copy(trackBadge = badges[media.id])
         }
+        val library = entries.filter { it.media.favorite }
         _state.value = State(
             loading = false,
-            entries = if (groupSeasons) groupSeasons(entries) else entries,
+            entries = if (groupSeasons) groupSeasons(library) else library,
             ungrouped = entries,
             categories = categories,
             statusCategories = MediaLibraryGrouping.parseStatusCategories(preferences.statusCategories.get()),

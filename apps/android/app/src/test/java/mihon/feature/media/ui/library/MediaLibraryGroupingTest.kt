@@ -1,6 +1,10 @@
 package mihon.feature.media.ui.library
 
 import io.kotest.matchers.shouldBe
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.mockk
+import kotlinx.coroutines.test.runTest
 import mihon.feature.media.ui.MediaLibrarySort
 import mihon.feature.media.ui.MediaMode
 import mihon.feature.media.ui.TvFilter
@@ -10,6 +14,7 @@ import shiori.domain.media.model.MediaCategory
 import shiori.domain.media.model.MediaEpisode
 import shiori.domain.media.model.MediaHistory
 import shiori.domain.media.model.MediaKind
+import shiori.domain.media.repository.MediaRepository
 
 class MediaLibraryGroupingTest {
 
@@ -92,6 +97,19 @@ class MediaLibraryGroupingTest {
         val tabs = MediaLibraryGrouping.tabs(listOf(entry), emptyList(), emptyMap(), "All")
         tabs.single().category.name shouldBe "All"
         tabs.single().entries shouldBe listOf(entry)
+    }
+
+    @Test
+    fun `only TV extends the resume list and a concurrent library removal cannot duplicate a title`() = runTest {
+        val library = listOf(media(1))
+        val watched = media(2).copy(favorite = false)
+        val repository = mockk<MediaRepository>()
+        repository.resumeCandidates(library, isTv = false) shouldBe library
+        coVerify(exactly = 0) { repository.getWatchedNotInLibrary() }
+
+        coEvery { repository.getWatchedNotInLibrary() } returns listOf(media(1).copy(favorite = false), watched)
+        repository.resumeCandidates(library, isTv = true) shouldBe library + watched
+        repository.resumeCandidates(emptyList(), isTv = true).map { it.id } shouldBe listOf(1L, 2L)
     }
 
     @Test

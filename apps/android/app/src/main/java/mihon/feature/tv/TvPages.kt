@@ -107,7 +107,7 @@ class TvItems(
         accent = accent(entry.media.kind),
         eyebrow = eyebrow,
         onPlay = { resume(entry) }.takeIf { entry.total > 0 },
-        onLongClick = { libraryMenuFor = entry },
+        onLongClick = { if (entry.media.favorite) libraryMenuFor = entry else menuFor = entry },
         onClick = { details(entry.media) },
     )
 
