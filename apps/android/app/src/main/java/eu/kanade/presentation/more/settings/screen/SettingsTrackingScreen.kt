@@ -330,7 +330,6 @@ object SettingsTrackingScreen : SearchableSettings {
                             .semantics { contentType = ContentType.Username + ContentType.EmailAddress },
                         state = username,
                         label = { Text(text = stringResource(uNameStringRes)) },
-                        // The TV's keyboard covers the screen: it opens on OK, not as the dialog opens.
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next, showKeyboardOnFocus = !isTv),
                         lineLimits = TextFieldLineLimits.SingleLine,
                         isError = inputError && !processing,

@@ -105,10 +105,7 @@ fun ReaderBottomBar(
     }
 }
 
-/**
- * On TV the focused button names itself: a remote has no tooltips, and an icon alone doesn't say what OK does. It
- * turns into a solid pill rather than taking the app's focus ring, which a long label would switch to a row's fill.
- */
+/** Show the label on focus because remotes have no hover tooltips. */
 @Composable
 internal fun ReaderBarButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     if (!LocalIsTv.current) {

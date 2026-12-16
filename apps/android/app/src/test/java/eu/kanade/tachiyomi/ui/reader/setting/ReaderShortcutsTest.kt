@@ -28,6 +28,16 @@ class ReaderShortcutsTest {
     }
 
     @Test
+    fun `TV shortcut picker excludes only touch-only capture and preserves assignment order`() {
+        val tv = ReaderShortcuts.choices(isTv = true)
+        assertFalse(ReaderShortcut.LONG_SCREENSHOT in tv)
+        assertEquals(ReaderShortcut.NONE, tv.first())
+        assertTrue(ReaderShortcut.NEXT_CHAPTER in tv)
+        assertEquals(ReaderShortcut.entries - ReaderShortcut.LONG_SCREENSHOT, tv)
+        assertEquals(ReaderShortcut.entries, ReaderShortcuts.choices(isTv = false))
+    }
+
+    @Test
     fun `menu leaves out what this reader cannot do`() {
         val strip = ReaderShortcuts.menu(isLongStrip = true, canAutoScroll = true)
         assertTrue(ReaderShortcut.LONG_SCREENSHOT in strip)

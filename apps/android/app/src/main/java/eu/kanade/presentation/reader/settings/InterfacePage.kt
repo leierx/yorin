@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.more.settings.widget.ListPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.reader.appbars.label
 import eu.kanade.tachiyomi.ui.reader.setting.MinimalAction
@@ -43,6 +44,7 @@ import eu.kanade.tachiyomi.ui.reader.setting.MinimalSliderSide
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderShortcut
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderShortcuts
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderStyle
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
@@ -115,10 +117,11 @@ private fun MinimalLayoutSettings(prefs: ReaderPreferences) {
     val buttons = MinimalActions.parse(buttonIds, isTv)
     var picking by remember { mutableStateOf(false) }
 
-    val sides = MinimalSliderSide.entries
-    SelectItem(
+    InterfaceChoice(
         label = stringResource(MR.strings.reader_minimal_slider_side),
-        options = sides.map {
+        value = side,
+        options = MinimalSliderSide.entries,
+        optionLabel = {
             stringResource(
                 when (it) {
                     MinimalSliderSide.LEFT -> MR.strings.reader_minimal_slider_left
@@ -126,14 +129,14 @@ private fun MinimalLayoutSettings(prefs: ReaderPreferences) {
                     MinimalSliderSide.BOTTOM -> MR.strings.reader_minimal_slider_bottom
                 },
             )
-        }.toTypedArray(),
-        selectedIndex = sides.indexOf(side),
-        onSelect = { prefs.minimalSliderSide.set(sides[it].key) },
+        },
+        onSelect = { prefs.minimalSliderSide.set(it.key) },
     )
-    val buttonsSides = MinimalButtonsSide.entries
-    SelectItem(
+    InterfaceChoice(
         label = stringResource(MR.strings.reader_minimal_buttons_side),
-        options = buttonsSides.map {
+        value = MinimalButtonsSide.resolve(buttonsSideKey, side),
+        options = MinimalButtonsSide.entries,
+        optionLabel = {
             stringResource(
                 if (it == MinimalButtonsSide.LEFT) {
                     MR.strings.reader_minimal_slider_left
@@ -141,15 +144,15 @@ private fun MinimalLayoutSettings(prefs: ReaderPreferences) {
                     MR.strings.reader_minimal_slider_right
                 },
             )
-        }.toTypedArray(),
-        selectedIndex = buttonsSides.indexOf(MinimalButtonsSide.resolve(buttonsSideKey, side)),
-        onSelect = { prefs.minimalButtonsSide.set(buttonsSides[it].key) },
+        },
+        onSelect = { prefs.minimalButtonsSide.set(it.key) },
     )
     if (side != MinimalSliderSide.BOTTOM) {
-        val placements = MinimalSliderPlacement.entries
-        SelectItem(
+        InterfaceChoice(
             label = stringResource(MR.strings.reader_minimal_slider_height),
-            options = placements.map {
+            value = placement,
+            options = MinimalSliderPlacement.entries,
+            optionLabel = {
                 stringResource(
                     when (it) {
                         MinimalSliderPlacement.LOW -> MR.strings.reader_minimal_slider_low
@@ -158,9 +161,8 @@ private fun MinimalLayoutSettings(prefs: ReaderPreferences) {
                         MinimalSliderPlacement.HIGH -> MR.strings.reader_minimal_slider_high
                     },
                 )
-            }.toTypedArray(),
-            selectedIndex = placements.indexOf(placement),
-            onSelect = { prefs.minimalSliderPlacement.set(placements[it].key) },
+            },
+            onSelect = { prefs.minimalSliderPlacement.set(it.key) },
         )
     }
     TextPreferenceWidget(
@@ -271,14 +273,42 @@ private fun <T> List<T>.swap(a: Int, b: Int): List<T> = toMutableList().also {
 @Composable
 private fun ShortcutPicker(label: String, pref: Preference<ReaderShortcut>) {
     val value by pref.collectAsState()
-    val options = ReaderShortcut.entries
-    val names = options.map { it.label() }
-    SelectItem(
+    val options = ReaderShortcuts.choices(LocalIsTv.current)
+    InterfaceChoice(
         label = label,
-        options = names.toTypedArray(),
-        selectedIndex = options.indexOf(value),
-        onSelect = { pref.set(options[it]) },
+        value = if (value in options) value else ReaderShortcut.NONE,
+        options = options,
+        optionLabel = { it.label() },
+        onSelect = pref::set,
     )
+}
+
+@Composable
+private fun <T> InterfaceChoice(
+    label: String,
+    value: T,
+    options: List<T>,
+    optionLabel: @Composable (T) -> String,
+    onSelect: (T) -> Unit,
+) {
+    if (LocalIsTv.current) {
+        val entries = options.associateWith { optionLabel(it) }
+        ListPreferenceWidget(
+            value = value,
+            title = label,
+            subtitle = entries.getValue(value),
+            icon = null,
+            entries = entries,
+            onValueChange = onSelect,
+        )
+    } else {
+        SelectItem(
+            label = label,
+            options = options.map { optionLabel(it) }.toTypedArray(),
+            selectedIndex = options.indexOf(value),
+            onSelect = { onSelect(options[it]) },
+        )
+    }
 }
 
 @Composable

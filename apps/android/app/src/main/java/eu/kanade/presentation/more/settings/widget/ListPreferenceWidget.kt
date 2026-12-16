@@ -76,7 +76,6 @@ fun <T> ListPreferenceDialog(
     val focusSelected = rememberOpening()
     AlertDialog(
         onDismissRequest = onDismissRequest,
-        // With a selection, that row takes focus instead of the first one
         modifier = Modifier.tvFocusOnEnter(enabled = value !in entries),
         title = title?.let { { Text(text = it) } },
         text = {

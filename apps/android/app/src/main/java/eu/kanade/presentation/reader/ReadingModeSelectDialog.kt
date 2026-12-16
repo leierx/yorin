@@ -23,6 +23,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.SettingsIconGrid
 import tachiyomi.presentation.core.components.material.IconToggleButton
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.tvInitialFocus
 
 private val ReadingModesWithoutDefault = ReadingMode.entries - ReadingMode.DEFAULT
@@ -35,10 +36,12 @@ fun ReadingModeSelectDialog(
 ) {
     val manga by viewModel.mangaFlow.collectAsState()
     val readingMode = remember(manga) { ReadingMode.fromPreference(manga?.readingMode?.toInt()) }
+    val resolvedMode by viewModel.readingMode.collectAsState()
 
     AdaptiveSheet(onDismissRequest = onDismissRequest) {
         DialogContent(
             readingMode = readingMode,
+            resolvedMode = resolvedMode,
             onChangeReadingMode = {
                 viewModel.setReadingMode(it)
                 onChange(it.stringRes)
@@ -48,25 +51,40 @@ fun ReadingModeSelectDialog(
     }
 }
 
+internal class ReadingModeSelection(
+    stored: ReadingMode,
+    resolved: ReadingMode,
+    isTv: Boolean,
+    picked: ReadingMode?,
+) {
+    // Highlight the inherited mode without pinning it to the series on an untouched Apply.
+    val initial = if (isTv && stored == ReadingMode.DEFAULT) resolved else stored
+    val checked = picked ?: initial
+    val toApply = picked ?: stored
+    val canRevert = stored != ReadingMode.DEFAULT
+}
+
 @Composable
 private fun DialogContent(
     readingMode: ReadingMode,
+    resolvedMode: ReadingMode,
     onChangeReadingMode: (ReadingMode) -> Unit,
 ) {
-    var selected by remember { mutableStateOf(readingMode) }
+    var picked by remember(readingMode) { mutableStateOf<ReadingMode?>(null) }
+    val selection = ReadingModeSelection(readingMode, resolvedMode, LocalIsTv.current, picked)
 
     ModeSelectionDialog(
-        onUseDefault = { onChangeReadingMode(ReadingMode.DEFAULT) }.takeIf { readingMode != ReadingMode.DEFAULT },
-        onApply = { onChangeReadingMode(selected) },
+        onUseDefault = { onChangeReadingMode(ReadingMode.DEFAULT) }.takeIf { selection.canRevert },
+        onApply = { onChangeReadingMode(selection.toApply) },
     ) {
         SettingsIconGrid(MR.strings.pref_category_reading_mode) {
             items(ReadingModesWithoutDefault) { mode ->
                 IconToggleButton(
-                    checked = mode == selected,
+                    checked = mode == selection.checked,
                     onCheckedChange = {
-                        selected = mode
+                        picked = mode
                     },
-                    modifier = Modifier.then(tvInitialFocus(mode == readingMode)).fillMaxWidth(),
+                    modifier = Modifier.then(tvInitialFocus(mode == selection.initial)).fillMaxWidth(),
                     imageVector = mode.icon,
                     title = stringResource(mode.stringRes),
                 )
@@ -83,11 +101,13 @@ private fun DialogContentPreview() {
             Column {
                 DialogContent(
                     readingMode = ReadingMode.DEFAULT,
+                    resolvedMode = ReadingMode.RIGHT_TO_LEFT,
                     onChangeReadingMode = {},
                 )
 
                 DialogContent(
                     readingMode = ReadingMode.LEFT_TO_RIGHT,
+                    resolvedMode = ReadingMode.LEFT_TO_RIGHT,
                     onChangeReadingMode = {},
                 )
             }

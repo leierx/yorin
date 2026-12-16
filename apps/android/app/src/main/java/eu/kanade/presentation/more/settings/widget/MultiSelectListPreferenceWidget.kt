@@ -73,7 +73,6 @@ fun <T> MultiSelectListPreferenceDialog(
     val focusSelected = rememberOpening()
     AlertDialog(
         onDismissRequest = onDismissRequest,
-        // With a selection, that row takes focus instead of the first one
         modifier = Modifier.tvFocusOnEnter(enabled = firstSelected == null),
         title = title?.let { { Text(text = it) } },
         text = {

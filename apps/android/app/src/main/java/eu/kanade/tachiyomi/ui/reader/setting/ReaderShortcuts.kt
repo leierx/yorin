@@ -58,6 +58,9 @@ object ReaderShortcuts {
         swipeLeft = ReaderShortcut.AUTO_SCROLL,
     )
 
+    fun choices(isTv: Boolean): List<ReaderShortcut> =
+        if (isTv) ReaderShortcut.entries - ReaderShortcut.LONG_SCREENSHOT else ReaderShortcut.entries
+
     /** The rows of the shortcuts menu, in order. */
     private val MENU = listOf(
         ReaderShortcut.STYLED_SCREENSHOT,

@@ -725,12 +725,7 @@ class ReaderActivity : BaseActivity() {
         val isUp = event.type == KeyEventType.KeyUp
         if (isTv) {
             if (viewModel.state.value.menuVisible) {
-                // Compose turns BACK into a focus exit to the page before BackHandler sees it, keeping the menu open
-                if (event.key == Key.Back) {
-                    if (isUp) hideMenu()
-                    return true
-                }
-                // The D-pad and OK move through the menu's controls
+                // Leave Back to TvLocals and the D-pad and OK to the menu's controls.
                 if (event.key != Key.Menu) return false
             } else {
                 onTvKeyEvent(event, viewer)?.let { return it }

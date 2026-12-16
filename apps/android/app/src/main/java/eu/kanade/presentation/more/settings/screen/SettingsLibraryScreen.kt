@@ -301,7 +301,6 @@ object SettingsLibraryScreen : SearchableSettings {
     private fun getBehaviorGroup(
         libraryPreferences: LibraryPreferences,
     ): Preference.PreferenceGroup {
-        // A remote can't swipe chapters.
         val isTv = LocalIsTv.current
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.pref_behavior),
