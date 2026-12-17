@@ -11,12 +11,13 @@ import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.Box
-import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.LocalRippleThemeConfiguration
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RippleConfiguration
+import androidx.compose.material3.RippleDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionContext
 import androidx.compose.runtime.CompositionLocalProvider
@@ -101,15 +102,11 @@ fun TvLocals(isTv: Boolean, content: @Composable () -> Unit) {
         LocalIsTv provides true,
         LocalUriHandler provides uriHandler,
         LocalIndication provides TvFocusIndication(),
-        // Focus shows in white, as on the TV pages; the accent is for what is selected.
+        // Focus shows in white, as on the TV pages: a ring round buttons and chips. The accent is for what is selected.
+        LocalRippleThemeConfiguration provides RippleDefaults.InsetFocusRingThemeConfiguration,
         LocalRippleConfiguration provides RippleConfiguration(
+            focus = RippleConfiguration.Focus.InsetRing(outerStrokeColor = Color.White, innerStrokeColor = Color.Black),
             color = Color.White,
-            rippleAlpha = RippleAlpha(
-                draggedAlpha = 0.16f,
-                focusedAlpha = 0.3f,
-                hoveredAlpha = 0.08f,
-                pressedAlpha = 0.2f,
-            ),
         ),
         LocalPreferenceMinHeight provides 64.dp,
     ) {

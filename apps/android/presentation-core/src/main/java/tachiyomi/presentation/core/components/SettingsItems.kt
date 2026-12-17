@@ -12,9 +12,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenu
@@ -31,6 +34,7 @@ import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.RippleDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -42,16 +46,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.PreviewLightDark
@@ -66,14 +63,19 @@ import mihon.icons.materialsymbols.roundedfilled.DisabledByDefault
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.preference.toggle
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.material.AlertDialog
 import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
 import tachiyomi.presentation.core.components.material.Slider
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.header
 import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.TvFocusedRowColors
+import tachiyomi.presentation.core.util.TvRowFocus
 import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.secondaryItemAlpha
+import tachiyomi.presentation.core.util.tvInitialFocus
 
 object SettingsItemsPaddings {
     val Horizontal = 24.dp
@@ -284,28 +286,17 @@ fun SelectItem(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    val navigation = if (LocalIsTv.current && !expanded) {
-        val focus = LocalFocusManager.current
-        // The read-only text field otherwise keeps vertical D-pad presses for cursor movement.
-        Modifier.onPreviewKeyEvent { event ->
-            val direction = when (event.key) {
-                Key.DirectionUp -> FocusDirection.Up
-                Key.DirectionDown -> FocusDirection.Down
-                else -> return@onPreviewKeyEvent false
-            }
-            event.type == KeyEventType.KeyDown && focus.moveFocus(direction)
-        }
-    } else {
-        Modifier
+    if (LocalIsTv.current) {
+        TvSelectItem(label, options, selectedIndex, onSelect)
+        return
     }
-
+    var expanded by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(
         expanded = expanded,
         onExpandedChange = { expanded = !expanded },
     ) {
         OutlinedTextField(
-            modifier = navigation
+            modifier = Modifier
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                 .fillMaxWidth()
                 .padding(
@@ -342,6 +333,41 @@ fun SelectItem(
             }
         }
     }
+}
+
+/** On TV a row with the current choice, opening the choices in a side panel as the TV pages' pickers do. */
+@Composable
+private fun TvSelectItem(label: String, options: Array<out Any?>, selectedIndex: Int, onSelect: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    BaseSettingsItem(
+        label = label,
+        subtitle = options.getOrNull(selectedIndex)?.toString(),
+        widget = {},
+        onClick = { open = true },
+    )
+    if (!open) return
+    AlertDialog(
+        onDismissRequest = { open = false },
+        title = { Text(label) },
+        text = {
+            LazyColumn(state = rememberLazyListState(selectedIndex.coerceAtLeast(0))) {
+                itemsIndexed(options) { index, option ->
+                    BaseSettingsItem(
+                        label = option.toString(),
+                        widget = { RadioButton(selected = index == selectedIndex, onClick = null) },
+                        onClick = {
+                            onSelect(index)
+                            open = false
+                        },
+                        modifier = tvInitialFocus(index == selectedIndex),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { open = false }) { Text(stringResource(MR.strings.action_cancel)) }
+        },
+    )
 }
 
 @Composable
@@ -476,30 +502,36 @@ private fun BaseSettingsItem(
     widget: @Composable RowScope.() -> Unit,
     onClick: () -> Unit,
     subtitle: String? = null,
+    modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = Modifier
-            .clickable(onClick = onClick)
-            .fillMaxWidth()
-            .padding(
-                horizontal = SettingsItemsPaddings.Horizontal,
-                vertical = SettingsItemsPaddings.Vertical,
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(24.dp),
-    ) {
-        widget(this)
-        Column {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            if (subtitle != null) {
+    val rowFocus = remember { TvRowFocus() }
+    TvFocusedRowColors(rowFocus.focused) {
+        Row(
+            modifier = rowFocus.observe(LocalIsTv.current)
+                .then(modifier)
+                .then(rowFocus.fill())
+                .clickable(onClick = onClick)
+                .fillMaxWidth()
+                .padding(
+                    horizontal = SettingsItemsPaddings.Horizontal,
+                    vertical = SettingsItemsPaddings.Vertical,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
+            widget(this)
+            Column {
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium,
                 )
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

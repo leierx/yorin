@@ -1,8 +1,11 @@
 package tachiyomi.presentation.core.components.material
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -15,6 +18,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import tachiyomi.presentation.core.components.TvPanelDialog
+import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.TvFocusedRow
 
 @Composable
 fun AlertDialogContent(
@@ -128,6 +135,73 @@ fun AlertDialogContent(
             }
         }
         content?.invoke(this)
+    }
+}
+
+/** Material's AlertDialog, except on TV: there it opens as the TV pages' side panel, with white buttons. */
+@Composable
+fun AlertDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: @Composable (() -> Unit)? = null,
+    icon: @Composable (() -> Unit)? = null,
+    title: @Composable (() -> Unit)? = null,
+    text: @Composable (() -> Unit)? = null,
+    properties: DialogProperties = DialogProperties(),
+) {
+    if (!LocalIsTv.current) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = onDismissRequest,
+            confirmButton = confirmButton,
+            modifier = modifier,
+            dismissButton = dismissButton,
+            icon = icon,
+            title = title,
+            text = text,
+            properties = properties,
+        )
+        return
+    }
+    TvPanelDialog(onDismissRequest = onDismissRequest, modifier = modifier, properties = properties) {
+        val colors = MaterialTheme.colorScheme
+        icon?.let {
+            CompositionLocalProvider(LocalContentColor provides colors.secondary) {
+                Box(Modifier.padding(IconPadding)) { it() }
+            }
+        }
+        title?.let {
+            CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
+                ProvideTextStyle(MaterialTheme.typography.headlineSmall, it)
+            }
+        }
+        text?.let {
+            CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant) {
+                ProvideTextStyle(MaterialTheme.typography.bodyLarge) {
+                    Box(Modifier.weight(1f, fill = false).padding(top = 16.dp)) { it() }
+                }
+            }
+        }
+        TvDialogButtons(confirmButton, dismissButton)
+    }
+}
+
+@Composable
+private fun TvDialogButtons(confirmButton: @Composable () -> Unit, dismissButton: @Composable (() -> Unit)?) {
+    val colors = MaterialTheme.colorScheme
+    val indication = LocalIndication.current
+    // White, not the accent, which on TV marks what is selected; MaterialTheme brings back its ripple indication.
+    MaterialTheme(colorScheme = colors.copy(primary = colors.onSurface, onPrimary = TvFocusedRow.Content)) {
+        CompositionLocalProvider(LocalIndication provides indication) {
+            FlowRow(
+                Modifier.padding(top = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                confirmButton()
+                dismissButton?.invoke()
+            }
+        }
     }
 }
 

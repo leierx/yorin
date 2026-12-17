@@ -1,5 +1,6 @@
 package mihon.feature.habits
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.TvFocusedRow
 
 object HabitsColors {
     val Amber = Color(0xFFFFC27A)
@@ -158,20 +160,41 @@ private fun PinKey(
     focusRequester: FocusRequester? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
+    // On TV a focused key turns white, as the TV pages' buttons; the accent ring is for a keyboard's focus.
+    val tv = LocalIsTv.current
+    val white = focused && tv
     Box(
         modifier = modifier
             .size(72.dp)
             .clip(CircleShape)
-            .background(if (filled) contentColor.copy(alpha = 0.08f) else Color.Transparent)
-            .then(if (focused) Modifier.border(3.dp, accent, CircleShape) else Modifier)
+            .background(
+                when {
+                    white -> TvFocusedRow.Fill
+                    filled -> contentColor.copy(alpha = 0.08f)
+                    else -> Color.Transparent
+                },
+            )
+            .then(if (focused && !white) Modifier.border(3.dp, accent, CircleShape) else Modifier)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged { focused = it.isFocused }
-            .clickable(enabled = enabled, onClickLabel = description, role = Role.Button, onClick = onClick),
+            .clickable(
+                interactionSource = null,
+                // The white key is the focus; the TV ring indication would draw clipped inside it
+                indication = if (tv) null else LocalIndication.current,
+                enabled = enabled,
+                onClickLabel = description,
+                role = Role.Button,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
-            color = if (enabled) contentColor else contentColor.copy(alpha = 0.3f),
+            color = when {
+                white -> TvFocusedRow.Content
+                enabled -> contentColor
+                else -> contentColor.copy(alpha = 0.3f)
+            },
             fontSize = if (filled) 28.sp else 24.sp,
             fontWeight = FontWeight.Medium,
         )

@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -79,6 +80,8 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.TvFocusedRow
+import tachiyomi.presentation.core.util.TvRowFocus
 import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.tvSliderKeys
 import kotlin.math.roundToInt
@@ -134,9 +137,11 @@ fun PlayerSheetContent(
         Box(Modifier.fillMaxWidth().height(if (tv) 38.dp else 48.dp), contentAlignment = Alignment.Center) {
             Text(
                 sheetTitle(sheet),
-                fontSize = if (tv) 15.sp else 17.sp,
+                // On TV a heading at the start, as the TV pages' side panels have it.
+                fontSize = if (tv) 21.sp else 17.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White,
+                modifier = if (tv) Modifier.align(Alignment.CenterStart).padding(start = 10.dp) else Modifier,
             )
             Text(
                 text = stringResource(MR.strings.player_done),
@@ -227,11 +232,14 @@ private fun CheckRow(
 ) {
     val tv = LocalIsTv.current
     val shape = RoundedCornerShape(if (tv) 9.dp else 12.dp)
+    val rowFocus = remember { TvRowFocus() }
+    val content = if (rowFocus.focused) TvFocusedRow.Content else Color.White
     Row(
-        modifier = Modifier
+        modifier = rowFocus.observe(tv)
             .fillMaxWidth()
             .clip(shape)
             .background(Color.White.copy(alpha = if (selected) 0.14f else 0.06f))
+            .then(rowFocus.fill())
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = if (tv) 10.dp else 14.dp, vertical = if (tv) 7.dp else 11.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -241,15 +249,15 @@ private fun CheckRow(
                 title,
                 fontSize = if (tv) 14.sp else 17.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (enabled) Color.White else Color.White.copy(alpha = 0.45f),
+                color = if (enabled) content else content.copy(alpha = 0.45f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (subtitle != null) {
-                Text(subtitle, fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f), maxLines = 1)
+                Text(subtitle, fontSize = 12.sp, color = content.copy(alpha = 0.6f), maxLines = 1)
             }
         }
-        if (selected) Icon(MaterialSymbols.Rounded.Check, contentDescription = null, tint = Color.White)
+        if (selected) Icon(MaterialSymbols.Rounded.Check, contentDescription = null, tint = content)
     }
 }
 
@@ -258,16 +266,19 @@ private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Un
     val tv = LocalIsTv.current
     // On TV as the choice rows around it: their type size, and inset in a row the focus fill can frame.
     val shape = RoundedCornerShape(9.dp)
+    val rowFocus = remember { TvRowFocus() }
     Row(
-        modifier = Modifier
+        modifier = rowFocus.observe(tv)
             .fillMaxWidth()
             .then(if (tv) Modifier.clip(shape).background(Color.White.copy(alpha = 0.06f)) else Modifier)
+            .then(rowFocus.fill())
             .clickable { onChange(!checked) }
             .padding(horizontal = if (tv) 10.dp else 0.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             title,
+            color = if (rowFocus.focused) TvFocusedRow.Content else Color.Unspecified,
             fontSize = if (tv) 14.sp else TextUnit.Unspecified,
             modifier = Modifier.weight(1f).padding(end = if (tv) 12.dp else 0.dp),
         )

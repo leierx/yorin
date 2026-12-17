@@ -36,6 +36,8 @@ import mihon.feature.media.jellyfin.ui.SERVER_KIND_SUWAYOMI
 import mihon.feature.novels.ui.AddOpdsServerSheet
 import mihon.feature.novels.ui.OpdsServersViewModel
 import mihon.feature.transfer.ReceiveFromPhoneScreen
+import mihon.feature.tv.TvPanelRow
+import mihon.feature.tv.TvTheme
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.GroupedRow
 import tachiyomi.presentation.core.components.IosSearchField
@@ -176,20 +178,25 @@ private fun StartBody(vm: SourcesViewModel) {
         // No clipboard on a TV: the account and the phone are the ways in
         val navigator = LocalNavigator.currentOrThrow
         val account = LocalContext.current.appGraph.yorinAccount
-        OutlinedButton(
-            onClick = {
-                vm.dismissAdd()
-                account.openSetupSheet()
-            },
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text(stringResource(MR.strings.src_tv_copy)) }
-        OutlinedButton(
-            onClick = {
-                vm.dismissAdd()
-                navigator.push(ReceiveFromPhoneScreen)
-            },
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text(stringResource(MR.strings.src_tv_phone)) }
+        // The TV pages' side panel actions
+        TvTheme {
+            TvPanelRow(
+                label = stringResource(MR.strings.src_tv_copy),
+                selected = false,
+                onClick = {
+                    vm.dismissAdd()
+                    account.openSetupSheet()
+                },
+            )
+            TvPanelRow(
+                label = stringResource(MR.strings.src_tv_phone),
+                selected = false,
+                onClick = {
+                    vm.dismissAdd()
+                    navigator.push(ReceiveFromPhoneScreen)
+                },
+            )
+        }
         Text(stringResource(MR.strings.src_tv_phone_detail), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     BigButton(stringResource(MR.strings.src_add_link), busy = false, enabled = SourceLinks.looksLikeLink(text)) {

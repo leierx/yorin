@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -29,8 +28,11 @@ import mihon.icons.materialsymbols.rounded.CheckBoxOutlineBlank
 import mihon.icons.materialsymbols.roundedfilled.CheckBox
 import mihon.icons.materialsymbols.roundedfilled.DisabledByDefault
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.material.AlertDialog
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.TvFocusedRowColors
+import tachiyomi.presentation.core.util.TvRowFocus
 import tachiyomi.presentation.core.util.rememberOpening
 import tachiyomi.presentation.core.util.tvFocusOnEnter
 import tachiyomi.presentation.core.util.tvInitialFocus
@@ -85,42 +87,46 @@ fun <T> TriStateListDialog(
                     LazyColumn(state = listState) {
                         itemsIndexed(items = items) { index, item ->
                             val state = selected[index]
-                            Row(
-                                modifier = Modifier
-                                    .clip(MaterialTheme.shapes.small)
-                                    .then(tvInitialFocus(index == firstSelected && focusSelected))
-                                    .clickable {
-                                        selected[index] = when (state) {
-                                            State.UNCHECKED -> State.CHECKED
-                                            State.CHECKED -> State.INVERSED
-                                            State.INVERSED -> State.UNCHECKED
+                            val rowFocus = remember { TvRowFocus() }
+                            TvFocusedRowColors(rowFocus.focused) {
+                                Row(
+                                    modifier = rowFocus.observe(isTv)
+                                        .clip(MaterialTheme.shapes.small)
+                                        .then(rowFocus.fill())
+                                        .then(tvInitialFocus(index == firstSelected && focusSelected))
+                                        .clickable {
+                                            selected[index] = when (state) {
+                                                State.UNCHECKED -> State.CHECKED
+                                                State.CHECKED -> State.INVERSED
+                                                State.INVERSED -> State.UNCHECKED
+                                            }
                                         }
-                                    }
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    modifier = Modifier.padding(end = 20.dp),
-                                    imageVector = when (state) {
-                                        State.UNCHECKED -> MaterialSymbols.Rounded.CheckBoxOutlineBlank
-                                        State.CHECKED -> MaterialSymbols.RoundedFilled.CheckBox
-                                        State.INVERSED -> MaterialSymbols.RoundedFilled.DisabledByDefault
-                                    },
-                                    tint = if (state == State.UNCHECKED) {
-                                        LocalContentColor.current
-                                    } else {
-                                        MaterialTheme.colorScheme.primary
-                                    },
-                                    contentDescription = stringResource(
-                                        when (state) {
-                                            State.UNCHECKED -> MR.strings.not_selected
-                                            State.CHECKED -> MR.strings.selected
-                                            State.INVERSED -> MR.strings.disabled
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        modifier = Modifier.padding(end = 20.dp),
+                                        imageVector = when (state) {
+                                            State.UNCHECKED -> MaterialSymbols.Rounded.CheckBoxOutlineBlank
+                                            State.CHECKED -> MaterialSymbols.RoundedFilled.CheckBox
+                                            State.INVERSED -> MaterialSymbols.RoundedFilled.DisabledByDefault
                                         },
-                                    ),
-                                )
-                                Text(text = itemLabel(item))
+                                        tint = if (state == State.UNCHECKED) {
+                                            LocalContentColor.current
+                                        } else {
+                                            MaterialTheme.colorScheme.primary
+                                        },
+                                        contentDescription = stringResource(
+                                            when (state) {
+                                                State.UNCHECKED -> MR.strings.not_selected
+                                                State.CHECKED -> MR.strings.selected
+                                                State.INVERSED -> MR.strings.disabled
+                                            },
+                                        ),
+                                    )
+                                    Text(text = itemLabel(item))
+                                }
                             }
                         }
                     }

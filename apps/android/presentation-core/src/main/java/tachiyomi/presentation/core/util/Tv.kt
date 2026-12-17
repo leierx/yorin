@@ -38,6 +38,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -62,6 +63,11 @@ val LocalIsTv = staticCompositionLocalOf { false }
 /** The overscan-safe margins of a TV screen. */
 val TvSafeHorizontal = 48.dp
 val TvSafeVertical = 27.dp
+
+/** The TV side panel that pickers, sheets and dialogs open in, over a scrim that darkens towards it. */
+val TvSidePanelWidth = 640.dp
+val TvSidePanelColor = Color(0xFF17171D).copy(alpha = 0.97f)
+val TvSidePanelScrim = Brush.horizontalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))
 
 fun Context.isTelevision(): Boolean {
     // Asked through the application: an activity's own UiModeManager reads the activity's display id, which on

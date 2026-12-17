@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
@@ -32,6 +31,7 @@ import mihon.app.di.appGraph
 import mihon.feature.media.tracking.tv.ui.TvTrackerRow
 import mihon.feature.media.tracking.tv.ui.loginFailed
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.material.AlertDialog
 import tachiyomi.presentation.core.i18n.stringResource
 
 private val HardcoverBrand = Color(0xFF1C1C1E)

@@ -31,6 +31,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.TvSidePanelColor
+import tachiyomi.presentation.core.util.TvSidePanelScrim
 
 /** The Sources and Episodes panel's share of a TV screen's width. */
 private const val TV_PANEL_FRACTION = 0.33f
@@ -45,12 +47,11 @@ internal fun PlayerSidePanel(sheet: PlayerSheet?, onDismiss: () -> Unit, content
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.25f))
                 .then(
                     if (isTv) {
-                        Modifier
+                        Modifier.background(TvSidePanelScrim)
                     } else {
-                        Modifier.clickable(
+                        Modifier.background(Color.Black.copy(alpha = 0.25f)).clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             onClick = onDismiss,
@@ -72,7 +73,7 @@ internal fun PlayerSidePanel(sheet: PlayerSheet?, onDismiss: () -> Unit, content
                     .width(if (isTv) tvWidth else 360.dp)
                     .fillMaxHeight()
                     // No backdrop blur over video here, so the panel is near-opaque where iOS frosts.
-                    .background(Color(0xFF1C1C1E).copy(alpha = 0.96f))
+                    .background(if (isTv) TvSidePanelColor else Color(0xFF1C1C1E).copy(alpha = 0.96f))
                     .windowInsetsPadding(WindowInsets.displayCutout)
                     .then(
                         if (isTv) {

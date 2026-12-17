@@ -39,8 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -58,6 +56,9 @@ import kotlinx.coroutines.launch
 import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.TvSafeHorizontal
 import tachiyomi.presentation.core.util.TvSafeVertical
+import tachiyomi.presentation.core.util.TvSidePanelColor
+import tachiyomi.presentation.core.util.TvSidePanelScrim
+import tachiyomi.presentation.core.util.TvSidePanelWidth
 import kotlin.math.roundToInt
 
 @Composable
@@ -99,7 +100,7 @@ fun AdaptiveSheet(
                 )
                 .fillMaxSize()
                 .alpha(alpha)
-                .then(if (isTv) Modifier.background(TvSheetScrim) else Modifier),
+                .then(if (isTv) Modifier.background(TvSidePanelScrim) else Modifier),
             // On TV the side panel of the TV pages' pickers, not a phone dialog in the middle of the screen
             contentAlignment = if (isTv) Alignment.CenterEnd else Alignment.Center,
         ) {
@@ -107,7 +108,7 @@ fun AdaptiveSheet(
                 modifier = Modifier
                     .then(
                         if (isTv) {
-                            Modifier.fillMaxHeight().width(maxOf(tabletMaxWidth, TvSheetWidth))
+                            Modifier.fillMaxHeight().width(maxOf(tabletMaxWidth, TvSidePanelWidth))
                         } else {
                             Modifier.requiredWidthIn(max = tabletMaxWidth)
                         },
@@ -121,7 +122,7 @@ fun AdaptiveSheet(
                     .then(if (isTv) Modifier else Modifier.systemBarsPadding().padding(vertical = 16.dp))
                     .then(modifier),
                 shape = if (isTv) RectangleShape else MaterialTheme.shapes.extraLarge,
-                color = if (isTv) TvSheetColor else MaterialTheme.colorScheme.surfaceContainerHigh,
+                color = if (isTv) TvSidePanelColor else MaterialTheme.colorScheme.surfaceContainerHigh,
                 content = {
                     BackHandler(
                         enabled = enableImplicitDismiss && remember { derivedStateOf { alpha > 0f } }.value,
@@ -291,7 +292,3 @@ private fun <T> AnchoredDraggableState<T>.preUpPostDownNestedScrollConnection(
 }
 
 private val sheetAnimationSpec = tween<Float>(durationMillis = 350)
-
-private val TvSheetWidth = 560.dp
-private val TvSheetColor = Color(0xFF17171D).copy(alpha = 0.96f)
-private val TvSheetScrim = Brush.horizontalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))

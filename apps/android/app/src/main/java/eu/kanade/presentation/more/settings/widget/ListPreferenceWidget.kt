@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -26,8 +25,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.ScrollbarLazyColumn
+import tachiyomi.presentation.core.components.material.AlertDialog
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.TvFocusedRowColors
+import tachiyomi.presentation.core.util.TvRowFocus
 import tachiyomi.presentation.core.util.rememberOpening
 import tachiyomi.presentation.core.util.tvFocusOnEnter
 import tachiyomi.presentation.core.util.tvInitialFocus
@@ -126,25 +128,30 @@ private fun DialogRow(
     onSelected: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier
-            .clip(MaterialTheme.shapes.small)
-            .selectable(
+    val rowFocus = remember { TvRowFocus() }
+    TvFocusedRowColors(rowFocus.focused) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = rowFocus.observe(LocalIsTv.current)
+                .then(modifier)
+                .clip(MaterialTheme.shapes.small)
+                .then(rowFocus.fill())
+                .selectable(
+                    selected = isSelected,
+                    onClick = { if (!isSelected) onSelected() },
+                )
+                .fillMaxWidth()
+                .minimumInteractiveComponentSize(),
+        ) {
+            RadioButton(
                 selected = isSelected,
-                onClick = { if (!isSelected) onSelected() },
+                onClick = null,
             )
-            .fillMaxWidth()
-            .minimumInteractiveComponentSize(),
-    ) {
-        RadioButton(
-            selected = isSelected,
-            onClick = null,
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge.merge(),
-            modifier = Modifier.padding(start = 24.dp),
-        )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge.merge(),
+                modifier = Modifier.padding(start = 24.dp),
+            )
+        }
     }
 }

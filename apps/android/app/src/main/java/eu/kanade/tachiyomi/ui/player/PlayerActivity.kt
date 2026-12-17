@@ -31,7 +31,6 @@ import android.widget.Toast
 import androidx.activity.viewModels
 import androidx.annotation.OptIn
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.CompositionLocalProvider
@@ -80,6 +79,7 @@ import mihon.feature.media.core.AniSkipClient
 import mihon.feature.media.core.SubtitleCat
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.material.AlertDialog
 import tachiyomi.presentation.core.util.GamepadMaps
 import tachiyomi.presentation.core.util.GamepadTriggerMapper
 import tachiyomi.presentation.core.util.LocalIsTv

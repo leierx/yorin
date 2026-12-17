@@ -191,7 +191,9 @@ fun AppBar(
     val containerColor = backgroundColor ?: MaterialTheme.colorScheme.surfaceColorAtElevation(
         elevation = if (isActionMode) 3.dp else 0.dp,
     )
-    // iOS tints bar buttons with the accent colour.
+    // iOS tints bar buttons with the accent colour; on TV they are white, as the TV pages' icons, and the accent
+    // marks what is selected.
+    val barButtons = if (isTv) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
     val colors = TopAppBarDefaults.topAppBarColors(
         containerColor = containerColor,
         // On TV a bar that tints under scrolled content reads as a box on the plain TV background.
@@ -200,8 +202,8 @@ fun AppBar(
         } else {
             MaterialTheme.colorScheme.surfaceContainer
         },
-        navigationIconContentColor = MaterialTheme.colorScheme.primary,
-        actionIconContentColor = MaterialTheme.colorScheme.primary,
+        navigationIconContentColor = barButtons,
+        actionIconContentColor = barButtons,
     )
     val windowInsets = appBarWindowInsets()
     Column(

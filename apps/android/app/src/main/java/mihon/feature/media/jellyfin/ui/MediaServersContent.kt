@@ -23,7 +23,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -71,11 +71,13 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.GroupedDivider
 import tachiyomi.presentation.core.components.GroupedRow
 import tachiyomi.presentation.core.components.SegmentedPicker
+import tachiyomi.presentation.core.components.material.AlertDialog
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.GroupedSection
 import tachiyomi.presentation.core.theme.GroupedSectionFooter
 import tachiyomi.presentation.core.theme.IosColors
 import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.TvFocusedRow
 
 /** Extensions & Add-ons › Servers: "Add server" on top, then the servers and shared folders; a tap browses one. */
 @Composable
@@ -324,26 +326,32 @@ fun AddServerSheet(
 /** The add sheet's full-width primary button. */
 @Composable
 internal fun SheetButton(text: String, enabled: Boolean, busy: Boolean, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    // On TV white while focused, as the TV pages' buttons: the light focus fill hardly shows on the accent.
+    val white = focused && LocalIsTv.current
+    val rest = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else 0.4f)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else 0.4f))
+            .background(if (white) TvFocusedRow.Fill else rest)
+            .onFocusChanged { focused = it.isFocused }
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
+        val content = if (white) TvFocusedRow.Content else MaterialTheme.colorScheme.onPrimary
         if (busy) {
             CircularProgressIndicator(
                 Modifier.size(22.dp),
                 strokeWidth = 2.dp,
-                color = MaterialTheme.colorScheme.onPrimary,
+                color = content,
             )
         } else {
             Text(
                 text,
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onPrimary,
+                color = content,
             )
         }
     }

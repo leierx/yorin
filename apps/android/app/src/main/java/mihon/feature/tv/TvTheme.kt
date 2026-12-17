@@ -19,6 +19,7 @@ import mihon.feature.media.ui.detail.ShowKind
 import mihon.feature.media.ui.tint
 import tachiyomi.presentation.core.util.TvSafeHorizontal
 import tachiyomi.presentation.core.util.TvSafeVertical
+import tachiyomi.presentation.core.util.TvSidePanelWidth
 import androidx.compose.material3.MaterialTheme as M3Theme
 
 /**
@@ -47,7 +48,7 @@ object TvDimens {
     val TitleLogoHeight = 130.dp
 
     /** A side panel of choices (sources, servers). */
-    val SidePanelWidth = 640.dp
+    val SidePanelWidth = TvSidePanelWidth
 
     /** Space above an empty page's hint. */
     val EmptyTop = 160.dp
