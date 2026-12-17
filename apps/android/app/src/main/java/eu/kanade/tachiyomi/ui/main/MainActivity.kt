@@ -1,17 +1,10 @@
 package eu.kanade.tachiyomi.ui.main
 
-import android.animation.ValueAnimator
 import android.app.SearchManager
 import android.app.assist.AssistContent
-import android.content.Context
 import android.content.Intent
 import android.graphics.Color
-import android.os.Build
 import android.os.Bundle
-import android.view.KeyEvent
-import android.view.View
-import android.view.animation.PathInterpolator
-import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
@@ -39,20 +32,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalContext
-import androidx.core.animation.doOnEnd
 import androidx.core.net.toUri
-import androidx.core.splashscreen.SplashScreen
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.core.util.Consumer
-import androidx.interpolator.view.animation.LinearOutSlowInInterpolator
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.Navigator
-import cafe.adriel.voyager.navigator.NavigatorDisposeBehavior
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metro.Inject
 import eu.kanade.domain.base.BasePreferences
@@ -61,36 +45,24 @@ import eu.kanade.presentation.components.AppStateBanners
 import eu.kanade.presentation.components.DownloadedOnlyBannerBackgroundColor
 import eu.kanade.presentation.components.IncognitoModeBannerBackgroundColor
 import eu.kanade.presentation.components.IndexingBannerBackgroundColor
-import eu.kanade.presentation.more.AppMigratingScreen
-import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresScreen
-import eu.kanade.presentation.more.settings.screen.data.RestoreBackupScreen
 import eu.kanade.presentation.util.AssistContentScreen
 import eu.kanade.presentation.util.DefaultNavigatorScreenTransition
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.download.DownloadCache
-import eu.kanade.tachiyomi.data.notification.NotificationReceiver
-import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.ui.deeplink.DeepLinkScreen
 import eu.kanade.tachiyomi.ui.home.HomeScreen
+import eu.kanade.tachiyomi.ui.home.HomeTabBus
+import eu.kanade.tachiyomi.ui.home.HomeTabRequest
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
-import eu.kanade.tachiyomi.ui.more.NewUpdateScreen
 import eu.kanade.tachiyomi.ui.more.OnboardingScreen
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.setting.SettingsScreen
-import eu.kanade.tachiyomi.util.system.dpToPx
 import eu.kanade.tachiyomi.util.system.isBenchmarkBuildType
 import eu.kanade.tachiyomi.util.system.isNavigationBarNeedsScrim
 import eu.kanade.tachiyomi.util.system.toast
-import eu.kanade.tachiyomi.util.system.updaterEnabled
-import eu.kanade.tachiyomi.util.view.setComposeContent
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
@@ -101,13 +73,7 @@ import logcat.LogPriority
 import mihon.app.di.AppGraph
 import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
-import mihon.core.migration.Migrator
-import mihon.data.cache.ChapterCache
 import mihon.domain.database.repository.DatabaseRepository
-import mihon.feature.account.AccountLinks
-import mihon.feature.account.continueon.ContinueOnOpener
-import mihon.feature.account.continueon.MissingSource
-import mihon.feature.account.continueon.TvMissingSourcePanel
 import mihon.feature.account.setup.SetupSheetHost
 import mihon.feature.account.setup.SetupSnackbarHost
 import mihon.feature.friends.cards.CardsHubScreen
@@ -115,76 +81,48 @@ import mihon.feature.friends.ui.ArenaAlerts
 import mihon.feature.friends.ui.ArenaScreen
 import mihon.feature.habits.HabitsShortcuts
 import mihon.feature.habits.TodayScreen
+import mihon.feature.media.ui.MediaMode
 import mihon.feature.media.ui.detail.MediaDetailScreen
-import mihon.feature.media.ui.search.SearchScope
 import mihon.feature.sourcehealth.SourceHealthMonitor
 import mihon.feature.sourcehealth.SourceHealthScreen
 import mihon.feature.sources.BigRepoScreen
 import mihon.feature.sources.SourceKind
 import mihon.feature.sources.SourcesScreen
-import mihon.feature.tv.TvDownloadQueueScreen
-import mihon.feature.tv.TvMangaHistoryScreen
-import mihon.feature.tv.TvRootScreen
-import mihon.feature.tv.TvSection
 import mihon.feature.whatsnew.WhatsNewSheet
 import mihon.feature.whatsnew.shouldShowWhatsNew
 import tachiyomi.core.common.Constants
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.history.interactor.GetNextChapters
-import tachiyomi.domain.library.service.LibraryPreferences
-import tachiyomi.domain.release.interactor.GetApplicationRelease
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
-import tachiyomi.presentation.core.util.GamepadMaps
-import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.collectAsState
-import tachiyomi.presentation.core.util.isTelevision
-import tachiyomi.presentation.core.util.remapGamepad
-import yorin.account.Keys
-import yorin.account.NowPlayingRecord
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
-import kotlin.time.times
+import yorin.navigation.AppSection
+import yorin.shell.mobile.MobileNavigationRoot
 
-class MainActivity : BaseActivity() {
-
-    private val graph: AppGraph by lazy { metroGraph() }
-
-    @Inject private lateinit var libraryPreferences: LibraryPreferences
+class MainActivity : BaseActivity(), LaunchReadyHost {
 
     @Inject private lateinit var preferences: BasePreferences
 
     @Inject private lateinit var downloadCache: DownloadCache
 
-    @Inject private lateinit var chapterCache: ChapterCache
-
     @Inject private lateinit var databaseRepository: DatabaseRepository
-
-    private val isAppMigrating = MutableStateFlow(Migrator.isRunning)
 
     @Inject private lateinit var getIncognitoState: GetIncognitoState
 
-    @Inject private lateinit var extensionManager: ExtensionManager
-
     @Inject private lateinit var getNextChapters: GetNextChapters
 
-    // To be checked by splash screen. If true then splash screen will be removed.
-    var ready = false
-        set(value) {
-            field = value
-            if (value) mihon.app.LaunchGate.firstScreenShown()
-        }
+    private val launchState = LaunchState()
+    override var ready by launchState::ready
 
     private var navigator: Navigator? = null
-    private var watchNextMissingSource by mutableStateOf<MissingSource?>(null)
 
     init {
         registerSecureActivity(this)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        graph.inject(this)
+        metroGraph<AppGraph>().inject(this)
         val isLaunch = savedInstanceState == null
 
         // Prevent splash screen showing up on configuration changes
@@ -192,44 +130,7 @@ class MainActivity : BaseActivity() {
 
         super.onCreate(savedInstanceState)
 
-        lifecycleScope.launch {
-            Migrator.awaitAndRelease()
-            isAppMigrating.value = false
-        }
-        // Uncaught on purpose: a failed database migration otherwise leaves the migrating screen up for good,
-        // while the crash screen tells what went wrong and lets the logs be shared
-        lifecycleScope.launch { databaseRepository.awaitOpen() }
-
-        // Do not let the launcher create a new activity http://stackoverflow.com/questions/16283079
-        if (!isTaskRoot) {
-            finish()
-            return
-        }
-
-        setComposeContent {
-            val appMigrating by isAppMigrating.collectAsState()
-            val databaseMigrating by databaseRepository.isMigrating.collectAsState()
-            val migrating = appMigrating || databaseMigrating
-            var migratingSince by remember { mutableStateOf(if (migrating) TimeSource.Monotonic.markNow() else null) }
-            LaunchedEffect(migrating) {
-                val since = migratingSince
-                if (migrating) {
-                    if (since == null) migratingSince = TimeSource.Monotonic.markNow()
-                } else if (since != null) {
-                    // A migration that finishes right away would otherwise only flash the screen
-                    delay(MIGRATING_SCREEN_MIN_DURATION - since.elapsedNow())
-                    migratingSince = null
-                }
-            }
-            if (migrating || migratingSince != null) {
-                AppMigratingScreen()
-                // Release the splash screen so the reason for the wait shows
-                LaunchedEffect(Unit) { ready = true }
-                return@setComposeContent
-            }
-
-            val context = LocalContext.current
-
+        setLaunchContent(launchState, splashScreen, databaseRepository) {
             var incognito by remember { mutableStateOf(false) }
             val downloadOnly by preferences.downloadedOnly.collectAsState()
             val indexing by downloadCache.isInitializing.collectAsState()
@@ -242,7 +143,6 @@ class MainActivity : BaseActivity() {
                 else -> MaterialTheme.colorScheme.surface
             }
             LaunchedEffect(isSystemInDarkTheme, statusBarBackgroundColor) {
-                // Draw edge-to-edge and set system bars color to transparent
                 val lightStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.BLACK)
                 val darkStyle = SystemBarStyle.dark(Color.TRANSPARENT)
                 enableEdgeToEdge(
@@ -251,21 +151,17 @@ class MainActivity : BaseActivity() {
                 )
             }
 
-            Navigator(
-                screen = if (LocalIsTv.current) TvRootScreen else HomeScreen,
-                disposeBehavior = NavigatorDisposeBehavior(disposeNestedNavigators = false, disposeSteps = true),
-            ) { navigator ->
-                LaunchedEffect(navigator) {
-                    this@MainActivity.navigator = navigator
-
-                    if (isLaunch) {
-                        // Set start screen
-                        handleIntentAction(intent, navigator)
-
-                        // Reset Incognito Mode on relaunch
-                        preferences.incognitoMode.set(false)
+            MobileNavigationRoot(
+                rootScreen = HomeScreen,
+                registry = mobileRouteRegistry,
+                onOpenSection = ::openSection,
+                onNavigatorReady = { navigator, _ ->
+                    LaunchedEffect(navigator) {
+                        this@MainActivity.navigator = navigator
+                        launchState.collectIntents(navigator, ::handleIntentAction)
                     }
-                }
+                },
+            ) { navigator ->
                 LaunchedEffect(navigator.lastItem) {
                     (navigator.lastItem as? BrowseSourceScreen)?.sourceId
                         .let(getIncognitoState::subscribe)
@@ -289,7 +185,6 @@ class MainActivity : BaseActivity() {
                 ) { contentPadding ->
                     // Consume insets already used by app state banners
                     Box {
-                        // Shows current screen
                         DefaultNavigatorScreenTransition(
                             navigator = navigator,
                             modifier = Modifier
@@ -297,7 +192,6 @@ class MainActivity : BaseActivity() {
                                 .consumeWindowInsets(contentPadding),
                         )
 
-                        // Draw navigation bar scrim when needed
                         if (remember { isNavigationBarNeedsScrim() }) {
                             Spacer(
                                 modifier = Modifier
@@ -315,12 +209,11 @@ class MainActivity : BaseActivity() {
                     SetupSheetHost(
                         onOpen = {
                             appGraph.yorinAccount.closeSetupSheet()
-                            lifecycleScope.launch { openTab(HomeScreen.Tab.Browse(true), navigator) }
+                            lifecycleScope.launch { HomeTabBus.openTab(HomeTabRequest.Browse(true)) }
                         },
                     )
                 }
 
-                // Pop source-related screens when incognito mode is turned off
                 LaunchedEffect(Unit) {
                     preferences.incognitoMode.changes()
                         .drop(1)
@@ -336,14 +229,6 @@ class MainActivity : BaseActivity() {
                         .launchIn(this)
                 }
 
-                if (LocalIsTv.current) {
-                    watchNextMissingSource?.let { source ->
-                        TvMissingSourcePanel(source) { watchNextMissingSource = null }
-                    }
-                }
-
-                HandleOnNewIntent(context = context, navigator = navigator)
-
                 if (!isBenchmarkBuildType) {
                     if (isLaunch) CheckForUpdates()
                     ShowOnboarding()
@@ -351,17 +236,30 @@ class MainActivity : BaseActivity() {
                 }
             }
         }
+    }
 
-        val startTime = System.currentTimeMillis()
-        splashScreen?.setKeepOnScreenCondition {
-            val elapsed = System.currentTimeMillis() - startTime
-            elapsed <= SPLASH_MIN_DURATION || (!ready && elapsed <= SPLASH_MAX_DURATION)
+    private fun openSection(section: AppSection) {
+        navigator?.popUntilRoot()
+        val tab = when (section) {
+            AppSection.HOME, AppSection.LIBRARY -> HomeTabRequest.Library()
+            AppSection.SEARCH -> HomeTabRequest.Search
+            AppSection.SOURCES -> HomeTabRequest.Browse()
+            AppSection.SETTINGS -> {
+                navigator?.push(SettingsScreen())
+                return
+            }
+            AppSection.ANIME, AppSection.MOVIES, AppSection.MANGA -> {
+                appGraph.mediaPreferences.mode.set(
+                    when (section) {
+                        AppSection.ANIME -> MediaMode.ANIME
+                        AppSection.MOVIES -> MediaMode.MOVIES_TV
+                        else -> MediaMode.MANGA
+                    },
+                )
+                HomeTabRequest.Browse()
+            }
         }
-        setSplashScreenExitAnimation(splashScreen)
-
-        if (isLaunch && libraryPreferences.autoClearChapterCache.get()) {
-            lifecycleScope.launch { chapterCache.clear() }
-        }
+        lifecycleScope.launch { HomeTabBus.openTab(tab) }
     }
 
     override fun onProvideAssistContent(outContent: AssistContent) {
@@ -384,74 +282,10 @@ class MainActivity : BaseActivity() {
     }
 
     @Composable
-    private fun HandleOnNewIntent(context: Context, navigator: Navigator) {
-        LaunchedEffect(Unit) {
-            callbackFlow {
-                val componentActivity = context as ComponentActivity
-                val consumer = Consumer<Intent> { trySend(it) }
-                componentActivity.addOnNewIntentListener(consumer)
-                awaitClose { componentActivity.removeOnNewIntentListener(consumer) }
-            }
-                .collectLatest { handleIntentAction(it, navigator) }
-        }
-    }
-
-    @Composable
-    private fun CheckForUpdates() {
-        val context = LocalContext.current
-        val navigator = LocalNavigator.currentOrThrow
-
-        // App updates
-        LaunchedEffect(Unit) {
-            if (!updaterEnabled) return@LaunchedEffect
-            // On every app open: each time the app comes to the foreground, not on each return from the reader.
-            ProcessLifecycleOwner.get().lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                if (!preferences.checkAppUpdates.get()) return@repeatOnLifecycle
-                // The release lookup and its JSON compete with the library's first load
-                mihon.app.LaunchGate.awaitIdle()
-                try {
-                    val result = context.appGraph.updateChecker.checkForUpdate()
-                    if (
-                        result is GetApplicationRelease.Result.NewUpdate &&
-                        result.release.version != preferences.skippedAppUpdate.get() &&
-                        navigator.items.none { it is NewUpdateScreen }
-                    ) {
-                        val updateScreen = NewUpdateScreen(
-                            versionName = result.release.version,
-                            changelogInfo = result.release.info,
-                            releaseLink = result.release.releaseLink,
-                            downloadLink = result.release.downloadLink,
-                        )
-                        navigator.push(updateScreen)
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    logcat(LogPriority.ERROR, e)
-                }
-            }
-        }
-
-        // Extensions updates
-        LaunchedEffect(Unit) {
-            mihon.app.LaunchGate.awaitIdle()
-            try {
-                extensionManager.checkForUpdates()
-            } catch (e: Exception) {
-                logcat(LogPriority.ERROR, e)
-            }
-        }
-    }
-
-    @Composable
     private fun ShowOnboarding() {
         val navigator = LocalNavigator.currentOrThrow
 
-        // TVs open straight on their own shell: the onboarding is the phone's setup flow (themes, storage,
-        // permissions) and Back doesn't leave it, so a TV that never finished it showed it on every launch.
-        val isTv = LocalIsTv.current
         LaunchedEffect(Unit) {
-            if (isTv) return@LaunchedEffect
             if (!preferences.shownOnboardingFlow.get() && navigator.lastItem !is OnboardingScreen) {
                 navigator.push(OnboardingScreen())
             }
@@ -481,77 +315,8 @@ class MainActivity : BaseActivity() {
         }
     }
 
-    /**
-     * The launch intro's exit (docs/brand-launch-animation.md in the monorepo): the logo grows 14 % and fades
-     * while the splash fades into the app. Android 12+ has just played the animated icon
-     * (splash_icon_animated); older Android shows the still logo, and its content also slides up a little.
-     *
-     * Before Android 12 the status and navigation bar color is set to transparent while the custom animation
-     * runs and restored after it.
-     */
-    @Suppress("Deprecation")
-    private fun setSplashScreenExitAnimation(splashScreen: SplashScreen?) {
-        if (splashScreen == null) return
-        val root = findViewById<View>(android.R.id.content)
-        val legacy = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
-        if (legacy) {
-            window.statusBarColor = Color.TRANSPARENT
-            window.navigationBarColor = Color.TRANSPARENT
-        }
-
-        splashScreen.setOnExitAnimationListener { splashProvider ->
-            val icon = splashProvider.iconView
-            // For some reason the SplashScreen applies (incorrect) Y translation to the iconView
-            if (legacy) icon.translationY = 0F
-
-            val logoAnim = ValueAnimator.ofFloat(0F, 1F).apply {
-                interpolator = PathInterpolator(0.4F, 0F, 0.7F, 0.2F)
-                duration = SPLASH_EXIT_LOGO_DURATION
-                addUpdateListener { va ->
-                    val value = va.animatedValue as Float
-                    icon.alpha = 1F - value
-                    icon.scaleX = 1F + 0.14F * value
-                    icon.scaleY = 1F + 0.14F * value
-                }
-            }
-
-            val splashAnim = ValueAnimator.ofFloat(1F, 0F).apply {
-                interpolator = PathInterpolator(0.2F, 0F, 0.2F, 1F)
-                duration = SPLASH_EXIT_ANIM_DURATION
-                startDelay = SPLASH_EXIT_FADE_DELAY
-                addUpdateListener { va ->
-                    val value = va.animatedValue as Float
-                    splashProvider.view.alpha = value
-                }
-                doOnEnd {
-                    splashProvider.remove()
-                }
-            }
-
-            if (legacy) {
-                ValueAnimator.ofFloat(1F, 0F).apply {
-                    interpolator = LinearOutSlowInInterpolator()
-                    duration = SPLASH_EXIT_ANIM_DURATION
-                    addUpdateListener { va ->
-                        val value = va.animatedValue as Float
-                        root.translationY = value * 16.dpToPx
-                    }
-                }.start()
-            }
-            logoAnim.start()
-            splashAnim.start()
-        }
-    }
-
-    private fun handleIntentAction(intent: Intent, navigator: Navigator): Boolean {
-        val notificationId = intent.getIntExtra("notificationId", -1)
-        if (notificationId > -1) {
-            NotificationReceiver.dismissNotification(
-                applicationContext,
-                notificationId,
-                intent.getIntExtra("groupId", 0),
-            )
-        }
+    private fun handleIntentAction(intent: Intent, navigator: Navigator) {
+        dismissNotification(intent)
 
         // Debug builds only: opens the Sources page for screenshots and tests (`--es kind MOVIES_TV --es link <url>`)
         if (BuildConfig.DEBUG && intent.action == "app.yorin.debug.SOURCES") {
@@ -568,30 +333,25 @@ class MainActivity : BaseActivity() {
                     )
                 },
             )
-            return true
+            return
         }
 
-        val tv = isTelevision()
         val tabToOpen = when (intent.action) {
-            Constants.SHORTCUT_LIBRARY -> HomeScreen.Tab.Library()
+            Constants.SHORTCUT_LIBRARY -> HomeTabRequest.Library()
             Constants.SHORTCUT_MANGA -> {
-                val idToOpen = intent.extras?.getLong(Constants.MANGA_EXTRA) ?: return false
-                // The TV shell has no Library tab: the title page opens over the screen the user is on.
-                if (!tv) navigator.popUntilRoot()
-                HomeScreen.Tab.Library(idToOpen)
+                val idToOpen = intent.extras?.getLong(Constants.MANGA_EXTRA) ?: return
+                navigator.popUntilRoot()
+                HomeTabRequest.Library(idToOpen)
             }
-            Constants.SHORTCUT_UPDATES -> HomeScreen.Tab.Updates
-            Constants.SHORTCUT_HISTORY -> HomeScreen.Tab.History
-            Constants.SHORTCUT_SOURCES -> HomeScreen.Tab.Browse(false)
-            Constants.SHORTCUT_EXTENSIONS -> HomeScreen.Tab.Browse(true)
+            Constants.SHORTCUT_UPDATES -> HomeTabRequest.Updates
+            Constants.SHORTCUT_HISTORY -> HomeTabRequest.History
+            Constants.SHORTCUT_SOURCES -> HomeTabRequest.Browse(false)
+            Constants.SHORTCUT_EXTENSIONS -> HomeTabRequest.Browse(true)
             Constants.SHORTCUT_DOWNLOADS -> {
                 navigator.popUntilRoot()
-                HomeScreen.Tab.More(toDownloads = true)
+                HomeTabRequest.More(toDownloads = true)
             }
-            Intent.ACTION_APPLICATION_PREFERENCES -> if (tv) {
-                // The TV menu's Settings page, which keeps the menu beside it
-                HomeScreen.Tab.More(toDownloads = false)
-            } else {
+            Intent.ACTION_APPLICATION_PREFERENCES -> {
                 navigator.popUntilRoot()
                 navigator.push(SettingsScreen())
                 null
@@ -605,7 +365,7 @@ class MainActivity : BaseActivity() {
                         toast(MR.strings.no_next_chapter)
                     }
                 }
-                HomeScreen.Tab.History
+                HomeTabRequest.History
             }
             HabitsShortcuts.ACTION_TODAY -> {
                 navigator.popUntilRoot()
@@ -628,18 +388,10 @@ class MainActivity : BaseActivity() {
                 null
             }
             Intent.ACTION_SEARCH, Intent.ACTION_SEND, "com.google.android.gms.actions.SEARCH_ACTION" -> {
-                // If the intent match the "standard" Android search intent
-                // or the Google-specific search intent (triggered by saying or typing "search *query* on *Tachiyomi*" in Google Search/Google Assistant)
-
-                // Get the search query provided in extras, and if not null, perform a global search with it.
                 val query = intent.getStringExtra(SearchManager.QUERY) ?: intent.getStringExtra(Intent.EXTRA_TEXT)
                 if (!query.isNullOrEmpty()) {
                     navigator.popUntilRoot()
-                    if (tv) {
-                        lifecycleScope.launch { TvRootScreen.search(query, null) }
-                    } else {
-                        navigator.push(DeepLinkScreen(query))
-                    }
+                    navigator.push(DeepLinkScreen(query))
                 }
                 null
             }
@@ -660,153 +412,51 @@ class MainActivity : BaseActivity() {
                 }
                 null
             }
-            INTENT_WATCH_NEXT -> {
-                val itemKey = intent.getStringExtra(INTENT_WN_ITEM_KEY)
-                val unitKey = intent.getStringExtra(INTENT_WN_UNIT_KEY)
-                val kind = intent.getStringExtra(INTENT_WN_KIND)
-                    ?.let { runCatching { NowPlayingRecord.Kind.valueOf(it) }.getOrNull() }
-                if (itemKey != null && unitKey != null && kind != null) {
-                    val item = Keys.parseItem(itemKey) ?: return false
-                    val record = NowPlayingRecord(
-                        deviceId = "",
-                        deviceName = "",
-                        kind = kind,
-                        itemKey = itemKey,
-                        unitKey = unitKey,
-                        position = intent.getLongExtra(INTENT_WN_POSITION, 0L),
-                        length = intent.getLongExtra(INTENT_WN_LENGTH, 0L),
-                        state = NowPlayingRecord.State.PAUSED,
-                        at = System.currentTimeMillis(),
-                        title = intent.getStringExtra(INTENT_WN_TITLE),
-                        cover = intent.getStringExtra(INTENT_WN_COVER),
-                        unitLabel = intent.getStringExtra(INTENT_WN_UNIT_LABEL),
-                        source = intent.getStringExtra(INTENT_WN_SOURCE_NAME)?.let {
-                            NowPlayingRecord.Origin(item.sourceId.toString(), it)
-                        },
-                    )
-                    lifecycleScope.launch {
-                        watchNextMissingSource = ContinueOnOpener.openRecord(this@MainActivity, navigator, record)
-                    }
-                }
-                null
-            }
             INTENT_SEARCH -> {
                 val query = intent.getStringExtra(INTENT_SEARCH_QUERY)
                 if (!query.isNullOrEmpty()) {
                     val filter = intent.getStringExtra(INTENT_SEARCH_FILTER)
                     navigator.popUntilRoot()
-                    if (tv) {
-                        lifecycleScope.launch { TvRootScreen.search(query, SearchScope.MANGA) }
-                    } else {
-                        navigator.push(GlobalSearchScreen(query, filter))
-                    }
+                    navigator.push(GlobalSearchScreen(query, filter))
                 }
                 null
             }
             Intent.ACTION_VIEW -> {
-                // Handling opening of backup files
-                if (intent.data.toString().endsWith(".tachibk")) {
-                    navigator.popUntilRoot()
-                    navigator.push(RestoreBackupScreen(intent.data.toString()))
-                }
-                // Yorin account: a device asking to be signed in (AccountLinkActivity passes it on)
-                else if (intent.data?.scheme == yorin.account.AccountConfig.SCHEME) {
-                    AccountLinks.handle(this, intent.data!!, navigator)
-                }
-                // Deep link to add extension store
-                else if (intent.isAddExtensionStoreIntent()) {
-                    intent.data?.getQueryParameter("url")?.let { repoUrl ->
-                        navigator.popUntilRoot()
-                        navigator.push(ExtensionStoresScreen(repoUrl))
-                    }
-                }
+                handleViewIntent(intent, navigator) { navigator.push(it) }
                 null
             }
-            else -> return false
+            else -> return
         }
 
         if (tabToOpen != null) {
-            lifecycleScope.launch { openTab(tabToOpen, navigator) }
+            lifecycleScope.launch { HomeTabBus.openTab(tabToOpen) }
         }
 
         ready = true
-        return true
-    }
-
-    /** Opens [tab], or on a TV, whose shell has no tabs, the section or screen that stands for it. */
-    private suspend fun openTab(tab: HomeScreen.Tab, navigator: Navigator) {
-        if (!isTelevision()) return HomeScreen.openTab(tab)
-        if (tab is HomeScreen.Tab.Library && tab.mangaIdToOpen != null) {
-            // Back from the reader (its title bar, the chapters key) its title page is already open.
-            if ((navigator.lastItem as? MangaScreen)?.mangaId != tab.mangaIdToOpen) {
-                navigator.push(MangaScreen(tab.mangaIdToOpen))
-            }
-            return
-        }
-        val (section, screen) = when (tab) {
-            is HomeScreen.Tab.Library, HomeScreen.Tab.Updates -> TvSection.MANGA to null
-            HomeScreen.Tab.History -> TvSection.MANGA to TvMangaHistoryScreen()
-            is HomeScreen.Tab.Browse -> TvSection.SOURCES to null
-            HomeScreen.Tab.Search -> TvSection.SEARCH to null
-            is HomeScreen.Tab.More -> if (tab.toDownloads) {
-                TvSection.MANGA to TvDownloadQueueScreen()
-            } else {
-                TvSection.SETTINGS to null
-            }
-        }
-        navigator.popUntilRoot()
-        TvRootScreen.open(section)
-        screen?.let(navigator::push)
-    }
-
-    private fun Intent.isAddExtensionStoreIntent(): Boolean {
-        return (scheme == "tachiyomi" && data?.host == "add-repo") ||
-            (scheme == "mihon" && data?.host == "extension-store")
-    }
-
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (isTelevision()) {
-            val mapped = event.remapGamepad(GamepadMaps.BROWSE)
-            if (mapped != null) {
-                super.dispatchKeyEvent(mapped)
-                return true
-            }
-        }
-        return super.dispatchKeyEvent(event)
     }
 
     companion object {
-        const val INTENT_SEARCH = "eu.kanade.tachiyomi.SEARCH"
-        const val INTENT_SEARCH_QUERY = "query"
-        const val INTENT_SEARCH_FILTER = "filter"
+        const val INTENT_SEARCH = AppIntents.INTENT_SEARCH
+        const val INTENT_SEARCH_QUERY = AppIntents.INTENT_SEARCH_QUERY
+        const val INTENT_SEARCH_FILTER = AppIntents.INTENT_SEARCH_FILTER
 
-        /** Opens a media title's page (the TV player's "Title page"). */
-        const val INTENT_OPEN_MEDIA = "app.yorin.OPEN_MEDIA"
-        const val INTENT_MEDIA_SOURCE = "sourceId"
-        const val INTENT_MEDIA_URL = "url"
-        const val INTENT_MEDIA_TITLE = "title"
-        const val INTENT_MEDIA_COVER = "cover"
+        /** Opens a media title's page. */
+        const val INTENT_OPEN_MEDIA = AppIntents.INTENT_OPEN_MEDIA
+        const val INTENT_MEDIA_SOURCE = AppIntents.INTENT_MEDIA_SOURCE
+        const val INTENT_MEDIA_URL = AppIntents.INTENT_MEDIA_URL
+        const val INTENT_MEDIA_TITLE = AppIntents.INTENT_MEDIA_TITLE
+        const val INTENT_MEDIA_COVER = AppIntents.INTENT_MEDIA_COVER
 
-        /** Resumes an episode or chapter launched from Android TV's Play Next row. */
-        const val INTENT_WATCH_NEXT = "app.yorin.WATCH_NEXT"
-        const val INTENT_WN_KIND = "wn_kind"
-        const val INTENT_WN_ITEM_KEY = "wn_item_key"
-        const val INTENT_WN_UNIT_KEY = "wn_unit_key"
-        const val INTENT_WN_POSITION = "wn_position"
-        const val INTENT_WN_LENGTH = "wn_length"
-        const val INTENT_WN_TITLE = "wn_title"
-        const val INTENT_WN_COVER = "wn_cover"
-        const val INTENT_WN_UNIT_LABEL = "wn_unit_label"
-        const val INTENT_WN_SOURCE_NAME = "wn_source_name"
+        /** Resumes an episode or chapter launched from the Play Next row. */
+        const val INTENT_WATCH_NEXT = AppIntents.INTENT_WATCH_NEXT
+        const val INTENT_WN_KIND = AppIntents.INTENT_WN_KIND
+        const val INTENT_WN_ITEM_KEY = AppIntents.INTENT_WN_ITEM_KEY
+        const val INTENT_WN_UNIT_KEY = AppIntents.INTENT_WN_UNIT_KEY
+        const val INTENT_WN_POSITION = AppIntents.INTENT_WN_POSITION
+        const val INTENT_WN_LENGTH = AppIntents.INTENT_WN_LENGTH
+        const val INTENT_WN_TITLE = AppIntents.INTENT_WN_TITLE
+        const val INTENT_WN_COVER = AppIntents.INTENT_WN_COVER
+        const val INTENT_WN_UNIT_LABEL = AppIntents.INTENT_WN_UNIT_LABEL
+        const val INTENT_WN_SOURCE_NAME = AppIntents.INTENT_WN_SOURCE_NAME
     }
 }
-
-// Splash screen
-// The animated icon (Android 12+) closes its ring and lights the star by 640 ms; the still one needs less.
-private val SPLASH_MIN_DURATION = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 640 else 500 // ms
-private const val SPLASH_MAX_DURATION = 5000 // ms
-private const val SPLASH_EXIT_ANIM_DURATION = 300L // ms
-private const val SPLASH_EXIT_FADE_DELAY = 40L // ms
-private const val SPLASH_EXIT_LOGO_DURATION = 260L // ms
-
-private val MIGRATING_SCREEN_MIN_DURATION = 1.seconds

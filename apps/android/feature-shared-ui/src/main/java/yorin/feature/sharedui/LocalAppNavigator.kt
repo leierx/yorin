@@ -1,0 +1,6 @@
+package yorin.feature.sharedui
+
+import androidx.compose.runtime.staticCompositionLocalOf
+import yorin.navigation.AppNavigator
+
+val LocalAppNavigator = staticCompositionLocalOf<AppNavigator?> { null }

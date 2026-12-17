@@ -20,7 +20,6 @@ plugins {
     alias(libs.plugins.aboutLibraries)
     alias(libs.plugins.androidx.baselineProfile)
     alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.apollo)
 }
 
 val keystorePropertiesFile = layout.settingsDirectory.file("keystore.properties").asFile
@@ -459,6 +458,7 @@ dependencies {
     implementation(projects.core.archive)
     implementation(projects.core.common)
     implementation(projects.core.metro)
+    implementation(projects.coreCapabilities)
     implementation(projects.coreMetadata)
     implementation(projects.sourceApi)
     implementation(projects.sourceLocal)
@@ -467,9 +467,15 @@ dependencies {
     implementation(projects.dataNovel)
     implementation(projects.domain)
     implementation(projects.featureAccount)
+    implementation(projects.featureRuntime)
+    implementation(projects.featureSharedUi)
     implementation(projects.featureSync)
-    implementation(projects.presentationCore)
+    implementation(projects.featureVm)
+    implementation(projects.designSystem)
+    implementation(projects.navigation)
     implementation(projects.presentationWidget)
+    implementation(projects.shellMobile)
+    implementation(projects.shellTv)
 
     // Compose
     implementation(libs.androidx.activity.compose)
@@ -480,7 +486,6 @@ dependencies {
     debugImplementation(libs.androidx.compose.uiTooling)
     implementation(libs.androidx.compose.uiToolingPreview)
     implementation(libs.androidx.compose.uiUtil)
-    implementation(libs.androidx.tvMaterial)
     implementation(libs.androidx.navigationEvent)
 
     implementation(libs.androidx.interpolator)
@@ -604,76 +609,6 @@ dependencies {
     implementation(libs.leakCanary.plumber)
 
     testImplementation(libs.kotlinx.coroutines.test)
-}
-
-apollo {
-    val schemaBasePath = "src/main/graphql/mihon/graphql"
-    service("anilist") {
-        packageName.set("mihon.graphql.anilist")
-        val srcDir = "$schemaBasePath/anilist"
-        srcDir(file(srcDir))
-
-        introspection {
-            endpointUrl.set("https://graphql.anilist.co")
-            schemaFile.set(file("$srcDir/anilist.graphqls"))
-        }
-
-        // ISO 3166-1 alpha-2 country code
-        mapScalarToKotlinString("CountryCode")
-    }
-
-    service("kitsu") {
-        packageName.set("mihon.graphql.kitsu")
-        val srcDir = "$schemaBasePath/kitsu"
-        srcDir(file(srcDir))
-        android.defaultConfig.versionCode
-
-        introspection {
-            // Kitsu doesn't like requests without a UA
-            headers.put(
-                "User-Agent",
-                "Mihon v${android.defaultConfig.versionName} (${android.defaultConfig.applicationId})",
-            )
-            endpointUrl.set("https://kitsu.app/api/graphql")
-            schemaFile.set(file("$srcDir/kitsu.graphqls"))
-        }
-
-        // A date, expressed as an ISO8601 string
-        mapScalarToKotlinString("Date")
-        // An ISO 8601-encoded datetime
-        mapScalar("ISO8601DateTime", "kotlin.time.Instant", "com.apollographql.adapter.core.KotlinInstantAdapter")
-        // A loose key-value map in GraphQL
-        mapScalar(
-            "Map",
-            "kotlin.collections.Map<String, Any?>",
-            "mihon.graphql.kitsu.adapter.KitsuMapAdapter",
-        )
-    }
-
-    service("shikimori") {
-        packageName.set("mihon.graphql.shikimori")
-        val srcDir = "$schemaBasePath/shikimori"
-        srcDir(file(srcDir))
-
-        introspection {
-            endpointUrl.set("https://shikimori.io/api/graphql")
-            schemaFile.set(file("$srcDir/shikimori.graphqls"))
-        }
-
-        // An ISO 8601-encoded date
-        mapScalarToKotlinString("ISO8601Date")
-    }
-
-    service("suwayomi") {
-        packageName.set("mihon.graphql.suwayomi")
-        val srcDir = "$schemaBasePath/suwayomi"
-        srcDir(file(srcDir))
-
-        introspection {
-            endpointUrl.set("http://localhost:4567/api/graphql")
-            schemaFile.set(file("$srcDir/suwayomi.graphqls"))
-        }
-    }
 }
 
 val latestCommitCount = getLatestCommitCount()
