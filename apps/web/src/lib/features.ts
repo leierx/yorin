@@ -255,11 +255,18 @@ export const areas: Area[] = [
         note: 'The desktop app has the server built in.',
       },
       {
+        id: 'on-device-extensions',
+        name: 'Mihon extensions on the device',
+        text: 'Run Mihon manga extensions on the phone itself, with no server.',
+        on: { ios: Y, android: Y, desktop: N },
+        note: 'On iPhone it is a beta: turn it on in Settings, under Sources, Manga. On the desktop, extensions run through the built-in Yorin Server.',
+      },
+      {
         id: 'cloudstream',
         name: 'CloudStream extensions',
         text: 'Add CloudStream repositories and install their extensions.',
-        on: { ios: N, android: Y, desktop: Y },
-        note: 'On Android it comes with the Yorin CloudStream add-on; on the desktop it runs through the built-in Yorin Server.',
+        on: { ios: Y, android: Y, desktop: Y },
+        note: 'On iPhone it is a beta that runs on the phone itself (turn on extensions on this iPhone). On Android it comes with the Yorin CloudStream add-on; on the desktop it runs through the built-in Yorin Server.',
       },
       {
         id: 'local-files',

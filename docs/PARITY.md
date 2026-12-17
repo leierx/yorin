@@ -49,7 +49,7 @@ are planned only in Friends-build work.
 
 | Feature | Contract | iOS | Android | Desktop | Web | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| Extension repos, install | `manga-host` | ✅ `App/Browse/ExtensionsView.swift` | ✅ `…/ui/browse/extension`, `mihon/feature/jssources` | ✅ `repos_list`, `extension_install` | ➖ | |
+| Extension repos, install | `manga-host` | ✅ `App/Browse/ExtensionsView.swift` | ✅ `…/ui/browse/extension`, `mihon/feature/jssources` | ✅ `repos_list`, `extension_install` | ➖ | iOS also runs Mihon extensions on the iPhone (beta, 0.22.24): `App/LocalExtensions`, Settings › Sources › Manga › On this iPhone; CloudStream extensions too, through Yorin Server's engine in the same runtime (paired as "This iPhone"). Desktop runs them through its built-in Yorin Server. |
 | Popular / latest / search / filters | – | ✅ `App/Browse/BrowseSourceView.swift` | ✅ `…/ui/browse/source` | ✅ `src/routes/(app)/sources/[id]` | ➖ | |
 | Global search, search history | – | ✅ `App/Browse/GlobalSearchView.swift` | ✅ `…/ui/search` | ✅ `src/routes/(app)/search` | ➖ | |
 | Suwayomi server sources | `suwayomi` | ✅ `App/Browse/Suwayomi` | ✅ `mihon/feature/suwayomi` | ✅ `crates/yorin-suwayomi` | ➖ | |
