@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -52,6 +53,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.reader.appbars.ReaderBarButton
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import eu.kanade.presentation.util.isTabletUi
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -199,18 +201,15 @@ fun HorizontalChapterNavigator(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (showChapterButtons) {
-                FilledIconButton(
+                ChapterButton(
                     enabled = if (isRtl) enabledNext else enabledPrevious,
                     onClick = if (isRtl) onNextChapter else onPreviousChapter,
+                    icon = MaterialSymbols.Rounded.SkipPrevious,
+                    description = stringResource(
+                        if (isRtl) MR.strings.action_next_chapter else MR.strings.action_previous_chapter,
+                    ),
                     colors = buttonColor,
-                ) {
-                    Icon(
-                        imageVector = MaterialSymbols.Rounded.SkipPrevious,
-                        contentDescription = stringResource(
-                            if (isRtl) MR.strings.action_next_chapter else MR.strings.action_previous_chapter,
-                        ),
-                    )
-                }
+                )
             }
 
             if (state != null) {
@@ -257,18 +256,15 @@ fun HorizontalChapterNavigator(
             }
 
             if (showChapterButtons) {
-                FilledIconButton(
+                ChapterButton(
                     enabled = if (isRtl) enabledPrevious else enabledNext,
                     onClick = if (isRtl) onPreviousChapter else onNextChapter,
+                    icon = MaterialSymbols.Rounded.SkipNext,
+                    description = stringResource(
+                        if (isRtl) MR.strings.action_previous_chapter else MR.strings.action_next_chapter,
+                    ),
                     colors = buttonColor,
-                ) {
-                    Icon(
-                        imageVector = MaterialSymbols.Rounded.SkipNext,
-                        contentDescription = stringResource(
-                            if (isRtl) MR.strings.action_previous_chapter else MR.strings.action_next_chapter,
-                        ),
-                    )
-                }
+                )
             }
         }
     }
@@ -299,17 +295,14 @@ fun VerticalChapterNavigator(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (showChapterButtons) {
-            FilledIconButton(
+            ChapterButton(
                 enabled = enabledPrevious,
                 onClick = onPreviousChapter,
+                icon = MaterialSymbols.Rounded.SkipPrevious,
+                description = stringResource(MR.strings.action_previous_chapter),
                 colors = buttonColor,
-            ) {
-                Icon(
-                    imageVector = MaterialSymbols.Rounded.SkipPrevious,
-                    contentDescription = stringResource(MR.strings.action_previous_chapter),
-                    modifier = Modifier.rotate(90f),
-                )
-            }
+                iconModifier = Modifier.rotate(90f),
+            )
         }
 
         if (state != null) {
@@ -350,18 +343,42 @@ fun VerticalChapterNavigator(
         }
 
         if (showChapterButtons) {
-            FilledIconButton(
+            ChapterButton(
                 enabled = enabledNext,
                 onClick = onNextChapter,
+                icon = MaterialSymbols.Rounded.SkipNext,
+                description = stringResource(MR.strings.action_next_chapter),
                 colors = buttonColor,
-            ) {
-                Icon(
-                    imageVector = MaterialSymbols.Rounded.SkipNext,
-                    contentDescription = stringResource(MR.strings.action_next_chapter),
-                    modifier = Modifier.rotate(90f),
-                )
-            }
+                iconModifier = Modifier.rotate(90f),
+            )
         }
+    }
+}
+
+/** On TV the reader bar's round button, so the whole reader menu focuses alike. */
+@Composable
+private fun ChapterButton(
+    enabled: Boolean,
+    onClick: () -> Unit,
+    icon: ImageVector,
+    description: String,
+    colors: IconButtonColors,
+    iconModifier: Modifier = Modifier,
+) {
+    if (LocalIsTv.current) {
+        ReaderBarButton(
+            icon = icon,
+            label = description,
+            onClick = onClick,
+            enabled = enabled,
+            showLabel = false,
+            restColor = colors.containerColor,
+            iconModifier = iconModifier,
+        )
+        return
+    }
+    FilledIconButton(enabled = enabled, onClick = onClick, colors = colors) {
+        Icon(imageVector = icon, contentDescription = description, modifier = iconModifier)
     }
 }
 

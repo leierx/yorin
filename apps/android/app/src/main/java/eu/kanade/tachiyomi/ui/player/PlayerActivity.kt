@@ -35,7 +35,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -333,7 +332,7 @@ class PlayerActivity : BaseActivity() {
                 },
                 // Over video a ring reads as a glitch: focused controls fill white instead.
                 LocalIndication provides
-                    if (isTv) TvFocusIndication(Color.White, fillOnly = true) else LocalIndication.current,
+                    if (isTv) TvFocusIndication(fillOnly = true) else LocalIndication.current,
             ) {
                 PlayerScreen(
                     viewModel = viewModel,

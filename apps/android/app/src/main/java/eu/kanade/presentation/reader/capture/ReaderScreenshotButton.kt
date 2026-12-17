@@ -37,9 +37,11 @@ fun ReaderScreenshotButton(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        ReaderBarButton(CustomMaterialSymbols.Rounded.ScreenshotFrame, stringResource(MR.strings.screenshot)) {
-            expanded = true
-        }
+        ReaderBarButton(
+            CustomMaterialSymbols.Rounded.ScreenshotFrame,
+            stringResource(MR.strings.screenshot),
+            onClick = { expanded = true },
+        )
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },

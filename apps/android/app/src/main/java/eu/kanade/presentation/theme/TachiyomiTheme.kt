@@ -27,7 +27,9 @@ import eu.kanade.presentation.theme.colorscheme.TokyoNightColorScheme
 import eu.kanade.presentation.theme.colorscheme.YinYangColorScheme
 import eu.kanade.presentation.theme.colorscheme.YotsubaColorScheme
 import mihon.app.di.appGraph
+import mihon.feature.tv.TvBackgroundColor
 import tachiyomi.presentation.core.theme.IosShapes
+import tachiyomi.presentation.core.theme.iosGrouped
 import tachiyomi.presentation.core.theme.iosTypography
 import tachiyomi.presentation.core.util.isTelevision
 import kotlin.math.roundToInt
@@ -65,13 +67,20 @@ private fun BaseTachiyomiTheme(
     val isTv = remember(context) { context.isTelevision() }
     val isDark = isSystemInDarkTheme() || isTv
     MaterialExpressiveTheme(
-        colorScheme = remember(appTheme, isDark, isAmoled) {
+        colorScheme = remember(appTheme, isDark, isAmoled, isTv) {
             getThemeColorScheme(
                 context = context,
                 appTheme = appTheme,
                 isDark = isDark,
                 isAmoled = isAmoled,
-            )
+            ).let { scheme ->
+                // The TV pages' background behind every screen, so settings and sources don't look like another app
+                if (isTv && !isAmoled) {
+                    scheme.copy(background = TvBackgroundColor, surface = TvBackgroundColor).iosGrouped(isDark = true)
+                } else {
+                    scheme
+                }
+            }
         },
         typography = if (isTv) TvIosTypography else IosTypography,
         shapes = IosShapes,

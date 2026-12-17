@@ -17,6 +17,7 @@ import androidx.compose.material3.SwitchColors
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -29,6 +30,10 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.ChevronRight
 import tachiyomi.presentation.core.theme.IosDefaults
 import tachiyomi.presentation.core.theme.SettingsIcon
+import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.TvFocusedRow
+import tachiyomi.presentation.core.util.TvFocusedRowColors
+import tachiyomi.presentation.core.util.TvRowFocus
 import tachiyomi.presentation.core.util.tvFocusKey
 
 /**
@@ -50,58 +55,72 @@ fun GroupedRow(
     subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     onClick: (() -> Unit)? = null,
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(if (onClick != null) Modifier.tvFocusKey(title).clickable(onClick = onClick) else Modifier)
-            .defaultMinSize(minHeight = 48.dp)
-            .padding(horizontal = 16.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (leading != null) {
-            leading()
-            Spacer(Modifier.width(14.dp))
-        } else if (icon != null) {
-            SettingsIcon(icon = icon, color = iconColor)
-            Spacer(Modifier.width(14.dp))
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(1.dp),
+    val rowFocus = remember { TvRowFocus() }
+    val focused = rowFocus.focused
+    val colors = MaterialTheme.colorScheme
+    // Custom colours (a red Remove) stay; the theme's own turn dark on the focused row's light fill.
+    val titleTint = if (focused && titleColor == colors.onSurface) TvFocusedRow.Content else titleColor
+    val subtitleTint = if (focused && subtitleColor == colors.onSurfaceVariant) {
+        TvFocusedRow.ContentVariant
+    } else {
+        subtitleColor
+    }
+    TvFocusedRowColors(focused) {
+        Row(
+            modifier = rowFocus.observe(LocalIsTv.current)
+                .then(modifier)
+                .fillMaxWidth()
+                .then(rowFocus.fill())
+                .then(if (onClick != null) Modifier.tvFocusKey(title).clickable(onClick = onClick) else Modifier)
+                .defaultMinSize(minHeight = 48.dp)
+                .padding(horizontal = 16.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = titleColor,
-            )
-            if (subtitle != null) {
+            if (leading != null) {
+                leading()
+                Spacer(Modifier.width(14.dp))
+            } else if (icon != null) {
+                SettingsIcon(icon = icon, color = iconColor)
+                Spacer(Modifier.width(14.dp))
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = subtitleColor,
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = titleTint,
+                )
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = subtitleTint,
+                    )
+                }
+            }
+            if (value != null) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 8.dp),
                 )
             }
-        }
-        if (value != null) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 8.dp),
-            )
-        }
-        trailing?.invoke()
-        if (chevron && onClick != null) {
-            Icon(
-                imageVector = MaterialSymbols.Rounded.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                modifier = Modifier
-                    .padding(start = 4.dp)
-                    .size(22.dp),
-            )
+            trailing?.invoke()
+            if (chevron && onClick != null) {
+                Icon(
+                    imageVector = MaterialSymbols.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier
+                        .padding(start = 4.dp)
+                        .size(22.dp),
+                )
+            }
         }
     }
 }

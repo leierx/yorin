@@ -89,7 +89,10 @@ fun TvTheme(content: @Composable () -> Unit) {
 }
 
 val TvBackground: Color
-    @Composable get() = if (M3Theme.colorScheme.background == Color.Black) Color.Black else Color(0xFF0C0C10)
+    @Composable get() = if (M3Theme.colorScheme.background == Color.Black) Color.Black else TvBackgroundColor
+
+/** The TV background unless pure black is on; the app's theme takes it on TV too, so phone pages match. */
+val TvBackgroundColor = Color(0xFF0C0C10)
 
 /**
  * The phone app's iOS-style type (weights, tight tracking) at 10-foot sizes: nothing under 14 sp, body at 16 sp.

@@ -1,11 +1,15 @@
 package eu.kanade.presentation.reader.appbars
 
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -13,7 +17,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,9 +26,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.reader.capture.ReaderScreenshotButton
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
@@ -105,32 +113,77 @@ fun ReaderBottomBar(
     }
 }
 
-/** Show the label on focus because remotes have no hover tooltips. */
+/**
+ * On TV a fixed-size circle that fills on focus, as the TV pages' buttons do, with its label faded in underneath:
+ * remotes have no hover tooltips, and a button that widened for its label pushed the whole bar around.
+ */
 @Composable
-internal fun ReaderBarButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+internal fun ReaderBarButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    showLabel: Boolean = true,
+    restColor: Color = Color.Transparent,
+    iconModifier: Modifier = Modifier,
+) {
     if (!LocalIsTv.current) {
-        IconButton(onClick = onClick) {
-            Icon(imageVector = icon, contentDescription = label)
+        IconButton(onClick = onClick, enabled = enabled) {
+            Icon(imageVector = icon, contentDescription = label, modifier = iconModifier)
         }
         return
     }
     var focused by remember { mutableStateOf(false) }
-    Row(
-        modifier = Modifier
-            .onFocusChanged { focused = it.isFocused }
-            .clip(CircleShape)
-            .background(if (focused) MaterialTheme.colorScheme.onSurface else Color.Transparent)
-            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
-            .animateContentSize()
-            .padding(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CompositionLocalProvider(
-            LocalContentColor provides if (focused) MaterialTheme.colorScheme.surface else LocalContentColor.current,
+    val progress by animateFloatAsState(if (focused) 1f else 0f, tween(150), label = "readerBarFocus")
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier = Modifier
+                .graphicsLayer {
+                    scaleX = 1f + 0.1f * progress
+                    scaleY = scaleX
+                }
+                .size(48.dp)
+                .onFocusChanged { focused = it.isFocused }
+                .clip(CircleShape)
+                .background(lerp(restColor, onSurface, progress))
+                .clickable(
+                    enabled = enabled,
+                    interactionSource = null,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onClick,
+                ),
+            contentAlignment = Alignment.Center,
         ) {
-            Icon(imageVector = icon, contentDescription = label.takeIf { !focused })
-            if (focused) Text(text = label, style = MaterialTheme.typography.labelLarge)
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = lerp(LocalContentColor.current, MaterialTheme.colorScheme.surface, progress)
+                    .copy(alpha = if (enabled) 1f else DISABLED_ALPHA),
+                modifier = iconModifier,
+            )
+        }
+        if (showLabel) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    // Takes no width, so a long label never resizes or moves its neighbours.
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(
+                            constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity),
+                        )
+                        layout(0, placeable.height) { placeable.place(-placeable.width / 2, 0) }
+                    }
+                    .graphicsLayer { alpha = progress }
+                    .clearAndSetSemantics {},
+            )
         }
     }
 }
+
+private const val DISABLED_ALPHA = 0.38f

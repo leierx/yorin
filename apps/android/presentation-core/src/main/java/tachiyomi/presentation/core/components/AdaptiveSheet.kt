@@ -3,6 +3,7 @@ package tachiyomi.presentation.core.components
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.AnchoredDraggableDefaults
 import androidx.compose.foundation.gestures.AnchoredDraggableState
@@ -11,6 +12,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.anchoredDraggable
 import androidx.compose.foundation.gestures.animateTo
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidthIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -36,6 +39,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -50,6 +56,8 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.TvSafeHorizontal
+import tachiyomi.presentation.core.util.TvSafeVertical
 import kotlin.math.roundToInt
 
 @Composable
@@ -90,29 +98,42 @@ fun AdaptiveSheet(
                     onClick = internalOnDismissRequest,
                 )
                 .fillMaxSize()
-                .alpha(alpha),
-            contentAlignment = Alignment.Center,
+                .alpha(alpha)
+                .then(if (isTv) Modifier.background(TvSheetScrim) else Modifier),
+            // On TV the side panel of the TV pages' pickers, not a phone dialog in the middle of the screen
+            contentAlignment = if (isTv) Alignment.CenterEnd else Alignment.Center,
         ) {
             Surface(
                 modifier = Modifier
-                    .requiredWidthIn(max = tabletMaxWidth)
+                    .then(
+                        if (isTv) {
+                            Modifier.fillMaxHeight().width(maxOf(tabletMaxWidth, TvSheetWidth))
+                        } else {
+                            Modifier.requiredWidthIn(max = tabletMaxWidth)
+                        },
+                    )
                     .focusProperties { canFocus = !isTv }
                     .clickable(
                         interactionSource = null,
                         indication = null,
                         onClick = {},
                     )
-                    .systemBarsPadding()
-                    .padding(vertical = 16.dp)
+                    .then(if (isTv) Modifier else Modifier.systemBarsPadding().padding(vertical = 16.dp))
                     .then(modifier),
-                shape = MaterialTheme.shapes.extraLarge,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = if (isTv) RectangleShape else MaterialTheme.shapes.extraLarge,
+                color = if (isTv) TvSheetColor else MaterialTheme.colorScheme.surfaceContainerHigh,
                 content = {
                     BackHandler(
                         enabled = enableImplicitDismiss && remember { derivedStateOf { alpha > 0f } }.value,
                         onBack = internalOnDismissRequest,
                     )
-                    content()
+                    if (isTv) {
+                        Box(
+                            Modifier.padding(vertical = TvSafeVertical).padding(end = TvSafeHorizontal - 16.dp),
+                        ) { content() }
+                    } else {
+                        content()
+                    }
                 },
             )
 
@@ -270,3 +291,7 @@ private fun <T> AnchoredDraggableState<T>.preUpPostDownNestedScrollConnection(
 }
 
 private val sheetAnimationSpec = tween<Float>(durationMillis = 350)
+
+private val TvSheetWidth = 560.dp
+private val TvSheetColor = Color(0xFF17171D).copy(alpha = 0.96f)
+private val TvSheetScrim = Brush.horizontalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))

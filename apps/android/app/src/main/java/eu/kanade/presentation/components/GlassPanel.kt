@@ -1,5 +1,6 @@
 package eu.kanade.presentation.components
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -17,6 +18,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.util.view.TvLocals
 import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.TvFocusIndication
 
 /**
  * The iOS chrome look shared by the reader and the player: floating dark glass panels over content, dark in either
@@ -53,6 +55,8 @@ fun Modifier.glassPanel(
 /** Dark glass colours for chrome content, whatever the app theme. */
 @Composable
 fun GlassTheme(content: @Composable () -> Unit) {
+    // MaterialTheme and TvLocals both replace the indication; keep one set up for this screen (the player's fill).
+    val outer = LocalIndication.current
     MaterialTheme(
         colorScheme = MaterialTheme.colorScheme.copy(
             surface = Glass.Surface,
@@ -64,7 +68,13 @@ fun GlassTheme(content: @Composable () -> Unit) {
         ),
     ) {
         CompositionLocalProvider(LocalContentColor provides Color.White) {
-            TvLocals(LocalIsTv.current, content)
+            TvLocals(LocalIsTv.current) {
+                if (outer is TvFocusIndication) {
+                    CompositionLocalProvider(LocalIndication provides outer, content = content)
+                } else {
+                    content()
+                }
+            }
         }
     }
 }

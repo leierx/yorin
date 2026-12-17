@@ -638,7 +638,7 @@ private fun Modifier.tvPageKeys(
     if (!LocalIsTv.current) return this
     var focused by remember { mutableStateOf(false) }
     return this
-        .then(if (focused) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier)
+        .then(if (focused) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
         .then(tvInitialFocus())
         .onFocusChanged { focused = it.isFocused }
         .onKeyEvent { event ->

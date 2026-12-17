@@ -194,9 +194,8 @@ fun AppBar(
     // iOS tints bar buttons with the accent colour.
     val colors = TopAppBarDefaults.topAppBarColors(
         containerColor = containerColor,
-        scrolledContainerColor = if (bottomContent !=
-            null
-        ) {
+        // On TV a bar that tints under scrolled content reads as a box on the plain TV background.
+        scrolledContainerColor = if (bottomContent != null || isTv) {
             containerColor
         } else {
             MaterialTheme.colorScheme.surfaceContainer

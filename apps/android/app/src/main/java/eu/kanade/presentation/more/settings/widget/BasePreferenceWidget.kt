@@ -33,6 +33,9 @@ import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.more.settings.LocalPreferenceHighlighted
 import eu.kanade.presentation.more.settings.LocalPreferenceMinHeight
 import kotlinx.coroutines.delay
+import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.TvFocusedRowColors
+import tachiyomi.presentation.core.util.TvRowFocus
 import tachiyomi.presentation.core.util.tvFocusKey
 import kotlin.time.Duration.Companion.seconds
 
@@ -49,45 +52,51 @@ internal fun BasePreferenceWidget(
     val contentAlpha = if (enabled) 1f else DisabledAlpha
     val highlighted = LocalPreferenceHighlighted.current
     val minHeight = LocalPreferenceMinHeight.current
-    Row(
-        modifier = modifier
-            .highlightBackground(highlighted)
-            .sizeIn(minHeight = minHeight)
-            .then(if (enabled && onClick != null && !title.isNullOrBlank()) Modifier.tvFocusKey(title) else Modifier)
-            .clickable(enabled = enabled && onClick != null, onClick = { onClick?.invoke() })
-            .fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (icon != null) {
-            Box(
-                modifier = Modifier
-                    .padding(start = PrefsHorizontalPadding, end = 0.dp)
-                    .alpha(contentAlpha),
-                content = { icon() },
-            )
-        }
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(vertical = PrefsVerticalPadding)
-                .alpha(contentAlpha),
+    val focusKey = if (enabled && onClick != null && !title.isNullOrBlank()) Modifier.tvFocusKey(title) else Modifier
+    val rowFocus = remember { TvRowFocus() }
+    TvFocusedRowColors(rowFocus.focused) {
+        Row(
+            modifier = rowFocus.observe(LocalIsTv.current)
+                .then(modifier)
+                .highlightBackground(highlighted)
+                .sizeIn(minHeight = minHeight)
+                .then(rowFocus.fill())
+                .then(focusKey)
+                .clickable(enabled = enabled && onClick != null, onClick = { onClick?.invoke() })
+                .fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (!title.isNullOrBlank()) {
-                Text(
-                    modifier = Modifier.padding(horizontal = PrefsHorizontalPadding),
-                    text = title,
-                    overflow = TextOverflow.Ellipsis,
-                    maxLines = 2,
-                    style = MaterialTheme.typography.bodyLarge,
+            if (icon != null) {
+                Box(
+                    modifier = Modifier
+                        .padding(start = PrefsHorizontalPadding, end = 0.dp)
+                        .alpha(contentAlpha),
+                    content = { icon() },
                 )
             }
-            subcomponent?.invoke(this)
-        }
-        if (widget != null) {
-            Box(
-                modifier = Modifier.padding(end = PrefsHorizontalPadding),
-                content = { widget() },
-            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = PrefsVerticalPadding)
+                    .alpha(contentAlpha),
+            ) {
+                if (!title.isNullOrBlank()) {
+                    Text(
+                        modifier = Modifier.padding(horizontal = PrefsHorizontalPadding),
+                        text = title,
+                        overflow = TextOverflow.Ellipsis,
+                        maxLines = 2,
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+                subcomponent?.invoke(this)
+            }
+            if (widget != null) {
+                Box(
+                    modifier = Modifier.padding(end = PrefsHorizontalPadding),
+                    content = { widget() },
+                )
+            }
         }
     }
 }

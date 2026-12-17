@@ -443,10 +443,10 @@ fun TvFocusRing(content: @Composable () -> Unit) {
         LocalRippleThemeConfiguration provides RippleDefaults.InsetFocusRingThemeConfiguration,
         LocalRippleConfiguration provides RippleConfiguration(
             focus = RippleConfiguration.Focus.InsetRing(
-                outerStrokeColor = MaterialTheme.colorScheme.onSurface,
-                innerStrokeColor = MaterialTheme.colorScheme.primary,
+                outerStrokeColor = Color.White,
+                innerStrokeColor = Color.Black,
             ),
-            color = MaterialTheme.colorScheme.primary,
+            color = Color.White,
         ),
         content = content,
     )

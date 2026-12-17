@@ -7,13 +7,17 @@ import android.content.res.Configuration
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -25,6 +29,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -257,22 +262,20 @@ fun Modifier.tvFocusKey(key: String): Modifier {
 }
 
 /**
- * The app-wide indication on TV: while an element that uses `LocalIndication` holds D-pad focus, a list row gets a
- * filled accent highlight and a card or button grows slightly inside an accent ring, so the remote's position shows
- * without per-screen code.
+ * The app-wide indication on TV, in the TV pages' white (accent marks what is selected, never where focus is): while
+ * an element that uses `LocalIndication` holds D-pad focus, a list row gets a light fill and a card or button grows
+ * slightly inside a white ring, so the remote's position shows without per-screen code.
  */
 data class TvFocusIndication(
-    val accent: Color,
     /** Fills every focused element, buttons included, and never draws the ring (the player, over video). */
     val fillOnly: Boolean = false,
 ) : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): DelegatableNode =
-        TvFocusNode(interactionSource, accent, fillOnly)
+        TvFocusNode(interactionSource, fillOnly)
 }
 
 private class TvFocusNode(
     private val interactionSource: InteractionSource,
-    private val accent: Color,
     private val fillOnly: Boolean,
 ) : Modifier.Node(), DrawModifierNode {
 
@@ -301,37 +304,31 @@ private class TvFocusNode(
         val progress = focus.value
         if (progress == 0f) {
             drawContent()
-            if (pressed) drawRect(accent.copy(alpha = 0.12f))
+            if (pressed) drawRect(Color.White.copy(alpha = 0.12f))
             return
         }
         val radius = CornerRadius(12.dp.toPx())
         if (fillOnly || size.width > size.height * ROW_RATIO) {
-            // A list row (settings, sources, tracking): a filled highlight, as Android TV's own settings, with no
-            // ring for the list to clip. Behind the row, plus a light veil over it for rows that paint their own
-            // background.
+            // A list row: a fill behind it, with no ring for the list to clip. Rows that can turn their text dark
+            // paint a solid fill over it ([TvRowFocus]).
             drawRoundRect(
-                Color.White.copy(alpha = 0.10f * progress),
-                cornerRadius = radius,
-            )
-            drawRoundRect(
-                accent.copy(alpha = (if (pressed) 0.42f else 0.30f) * progress),
+                Color.White.copy(alpha = (if (pressed) 0.26f else 0.18f) * progress),
                 cornerRadius = radius,
             )
             drawContent()
-            drawRoundRect(Color.White.copy(alpha = 0.06f * progress), cornerRadius = radius)
             return
         }
         // A fixed few dp of growth: 5 % on a cover, less on a wide card.
         val grow = (12.dp.toPx() / maxOf(size.width, size.height)).coerceAtMost(0.05f)
         scale(1f + grow * progress) {
             this@draw.drawContent()
-            drawRoundRect(accent.copy(alpha = (if (pressed) 0.2f else 0.1f) * progress), cornerRadius = radius)
+            if (pressed) drawRoundRect(Color.White.copy(alpha = 0.2f * progress), cornerRadius = radius)
         }
         // Unscaled, inside the bounds: most cards and buttons clip to their shape before `clickable`, which cut the
-        // grown ring's sides off. The white hairline keeps the ring visible on accent-filled buttons.
+        // grown ring's sides off. The dark hairline keeps the ring visible on light cards.
         val stroke = 3.dp.toPx()
         drawRoundRect(
-            color = accent.copy(alpha = progress),
+            color = Color.White.copy(alpha = progress),
             topLeft = Offset(stroke / 2, stroke / 2),
             size = Size(size.width - stroke, size.height - stroke),
             cornerRadius = radius,
@@ -339,7 +336,7 @@ private class TvFocusNode(
         )
         val hairline = 1.dp.toPx()
         drawRoundRect(
-            color = Color.White.copy(alpha = 0.8f * progress),
+            color = Color.Black.copy(alpha = 0.5f * progress),
             topLeft = Offset(stroke + hairline / 2, stroke + hairline / 2),
             size = Size(size.width - 2 * stroke - hairline, size.height - 2 * stroke - hairline),
             cornerRadius = radius,
@@ -350,5 +347,56 @@ private class TvFocusNode(
     private companion object {
         /** Wider than this many heights is a list row (filled highlight); anything squarer is a card (ring). */
         const val ROW_RATIO = 3.2f
+    }
+}
+
+/** The TV pages' focused list row: a near-white fill under dark text, as their side panels and menu. */
+object TvFocusedRow {
+    val Fill = Color(0xFFF2F2F5)
+    val Content = Color(0xFF121216)
+    val ContentVariant = Color(0xFF4A4A55)
+}
+
+/**
+ * A TV list row that turns [TvFocusedRow] when focused: [observe] goes before the row's clickable (it may come in
+ * the caller's modifier), [fill] after the row's own background; the content goes in [TvFocusedRowColors].
+ */
+class TvRowFocus {
+    var focused by mutableStateOf(false)
+        private set
+
+    fun observe(isTv: Boolean): Modifier = if (isTv) Modifier.onFocusChanged { focused = it.hasFocus } else Modifier
+
+    fun fill(): Modifier = Modifier.drawBehind {
+        if (focused) drawRoundRect(TvFocusedRow.Fill, cornerRadius = CornerRadius(12.dp.toPx()))
+    }
+}
+
+/** Dark text and icons for a focused [TvRowFocus] row; the same composition either way, so row state survives. */
+@Composable
+fun TvFocusedRowColors(focused: Boolean, content: @Composable () -> Unit) {
+    if (!LocalIsTv.current) {
+        content()
+        return
+    }
+    val colors = MaterialTheme.colorScheme
+    // MaterialTheme brings back its ripple; the TV focus indication must stay.
+    val indication = LocalIndication.current
+    MaterialTheme(
+        colorScheme = if (focused) {
+            colors.copy(
+                onSurface = TvFocusedRow.Content,
+                onSurfaceVariant = TvFocusedRow.ContentVariant,
+                onBackground = TvFocusedRow.Content,
+            )
+        } else {
+            colors
+        },
+    ) {
+        CompositionLocalProvider(
+            LocalIndication provides indication,
+            LocalContentColor provides if (focused) TvFocusedRow.Content else LocalContentColor.current,
+            content = content,
+        )
     }
 }

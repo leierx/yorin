@@ -48,18 +48,21 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.IosColors
 import tachiyomi.presentation.core.theme.groupedRow
+import tachiyomi.presentation.core.util.LocalIsTv
 
 /** A visible ring on the focused row, for a D-pad. Applied before the click, which is what takes focus. */
 @Composable
 fun Modifier.focusRing(): Modifier {
     var focused by remember { mutableStateOf(false) }
+    // White on TV, as every focused element there; the accent marks what is selected.
+    val color = if (LocalIsTv.current) Color.White else MaterialTheme.colorScheme.primary
     return this
         .onFocusChanged { focused = it.isFocused }
         .then(
             if (focused) {
                 Modifier.border(
                     2.dp,
-                    MaterialTheme.colorScheme.primary,
+                    color,
                     RoundedCornerShape(10.dp),
                 )
             } else {

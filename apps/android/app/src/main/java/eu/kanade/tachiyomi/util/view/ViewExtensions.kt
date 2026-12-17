@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -78,7 +79,6 @@ fun TvLocals(isTv: Boolean, content: @Composable () -> Unit) {
         content()
         return
     }
-    val accent = MaterialTheme.colorScheme.primary
     var unopened by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val system = LocalUriHandler.current
@@ -100,9 +100,10 @@ fun TvLocals(isTv: Boolean, content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalIsTv provides true,
         LocalUriHandler provides uriHandler,
-        LocalIndication provides TvFocusIndication(accent),
+        LocalIndication provides TvFocusIndication(),
+        // Focus shows in white, as on the TV pages; the accent is for what is selected.
         LocalRippleConfiguration provides RippleConfiguration(
-            color = accent,
+            color = Color.White,
             rippleAlpha = RippleAlpha(
                 draggedAlpha = 0.16f,
                 focusedAlpha = 0.3f,
