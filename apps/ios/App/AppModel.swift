@@ -108,6 +108,9 @@ final class AppModel {
         media.localSources = { [weak self] in self?.localExtensions.animeSources() ?? [] }
         #if DEBUG
             localExtensions.onDemo = { [weak self] arguments in await self?.openLocalExtensionDemo(arguments) }
+            if ProcessInfo.processInfo.arguments.contains("-addons-check") {
+                Task { [weak self] in await self?.runAddonsCheck() }
+            }
             if ProcessInfo.processInfo.arguments.contains("-cloudstream-check") {
                 Task { [weak self] in
                     try? await Task.sleep(for: .seconds(2))

@@ -15,9 +15,10 @@ extension MediaDetailModel {
         let hub = app.media.stremio
         guard let answer = await hub.metaAnswer(type: ref.type, id: ref.id) else {
             if media == nil || episodes.isEmpty {
-                error = hub.addons.contains { $0.ref.isUsable && $0.manifest.serves(resource: "meta") }
-                    ? "None of your add-ons has this title."
-                    : "No add-on gives show info. Add Cinemeta back in Sources."
+                error = hub.lastMetaFailure
+                    ?? (hub.addons.contains { $0.ref.isUsable && $0.manifest.serves(resource: "meta") }
+                        ? "None of your add-ons has this title." : nil)
+                    ?? "No add-on gives show info. Add Cinemeta back in Sources."
             }
             return
         }

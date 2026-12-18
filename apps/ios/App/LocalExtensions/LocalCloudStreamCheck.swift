@@ -1,3 +1,4 @@
+import MediaCore
 #if DEBUG
     import Foundation
     import SourceRuntime
@@ -91,6 +92,19 @@
             let video = videoID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? videoID
             let streams = await get("\(base)/stream/\(metaType)/\(video).json")?["streams"] as? [[String: Any]] ?? []
             note("\(name): \(streams.count) streams")
+            // The show page's own path: which installed add-ons it asks, and what it gets.
+            let hub = media.stremio
+            await hub.reload()
+            for ref in hub.refs {
+                // Only the host: add-on links can hold the user's keys.
+                let host = URL(string: ref.manifestURL)?.host ?? "?"
+                let prefixes = ref.manifest.idPrefixes(for: "meta") ?? []
+                note("  add-on \(ref.name) on \(host) usable \(ref.isUsable) meta \(ref.manifest.serves(resource: "meta")) prefixes \(prefixes)")
+            }
+            let asked = StremioSelection.answering(hub.refs, resource: "meta", type: metaType, id: metaID)
+            note("\(name): the page asks \(asked.map(\.name)) for \(metaType)/\(metaID.prefix(40))")
+            let answer = await hub.metaAnswer(type: metaType, id: metaID)
+            note("\(name): the page gets \(answer?.meta.name ?? "nothing")")
         }
     }
 #endif

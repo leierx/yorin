@@ -277,6 +277,7 @@ final class StremioHub {
     /// `meta`, with the key (`stremio_addon` row) of the add-on that answered.
     func metaAnswer(type: String, id: String) async -> (meta: StremioMeta, addonKey: String?)? {
         await start()
+        lastMetaFailure = nil
         let answering = StremioSelection.answering(refs, resource: "meta", type: type, id: id)
         for addon in answering {
             do {
@@ -287,10 +288,16 @@ final class StremioHub {
                 }
             } catch {
                 record(addon, .details, error: error)
+                let reason = (error as? StremioError)?.description ?? error.localizedDescription
+                lastMetaFailure = "\(addon.name) couldn't open this title (\(reason)). "
+                    + "The add-on or its site may not work right now."
             }
         }
         return nil
     }
+
+    /// Why the last `metaAnswer` found nothing when an add-on that should have it failed, for the show page.
+    private(set) var lastMetaFailure: String?
 
     /// Every enabled stream add-on that answers, merged in add-on order.
     func streams(type: String, videoID: String) async -> StremioStreamResult {
