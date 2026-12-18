@@ -78,9 +78,17 @@ enum YorinServerConnectError: LocalizedError, Equatable {
 final class YorinServerHub {
     private enum Keys {
         static let servers = "yorin.servers"
+        static let repoCache = "yorin.repoCache"
     }
 
     private(set) var servers: [YorinServerRecord] = []
+    /// The CloudStream repositories each server listed last, by server: Browse lists them, the repository page
+    /// reads them before it asks again.
+    private(set) var repoCache: [Int64: [YorinServerRepo]] = [:]
+    /// What each extension row is doing (`progressKey`), kept here so leaving the page doesn't lose an install.
+    private(set) var progress: [String: CloudStreamRepoLogic.Progress] = [:]
+    /// Servers being checked now, for "Starting extensions on this iPhone…".
+    private(set) var checking: Set<Int64> = []
     /// Debug seeds show a state without asking a server.
     @ObservationIgnored var frozen = false
 
@@ -96,6 +104,9 @@ final class YorinServerHub {
         if let data = defaults.data(forKey: Keys.servers),
            let list = try? JSONDecoder().decode([YorinServerRecord].self, from: data) {
             servers = list
+        }
+        if let data = defaults.data(forKey: Keys.repoCache) {
+            repoCache = CloudStreamRepoLogic.decodeCache(data)
         }
     }
 
@@ -230,8 +241,14 @@ final class YorinServerHub {
     /// Checks one server again; a server that doesn't answer keeps its sources and add-ons, shown as Paused.
     func refresh(_ serverID: Int64) async {
         guard !frozen, let record = server(serverID) else { return }
+        checking.insert(serverID)
+        defer { checking.remove(serverID) }
         let token = Self.token(serverID)
-        let check = await client.check(baseUrl: record.url, token: token, savedRemoteId: record.remoteID)
+        var check = await client.check(baseUrl: record.url, token: token, savedRemoteId: record.remoteID)
+        // The engine on this iPhone runs only while the app does: start it (a no-op when it runs) and ask again.
+        if check.state != .connected, record.isOnThisIPhone, let startOnThisIPhone, await startOnThisIPhone() != nil {
+            check = await client.check(baseUrl: record.url, token: token, savedRemoteId: record.remoteID)
+        }
         let newState: YorinServerRules.State = token == nil ? .needsToken : check.state
         update(serverID) {
             $0.state = newState.rawValue
@@ -258,6 +275,9 @@ final class YorinServerHub {
         }
         if ready.contains(YorinServerRules.cloudstream) {
             await syncAddons(serverID, urls: urls)
+            if let record = server(serverID) {
+                _ = try? await repos(record)
+            }
         }
     }
 
@@ -327,6 +347,7 @@ final class YorinServerHub {
         }
         Keychain.set(nil, for: Self.tokenKey(serverID))
         servers.removeAll { $0.serverID == serverID }
+        setRepos(serverID, nil)
         save()
     }
 
@@ -338,7 +359,123 @@ final class YorinServerHub {
 
     func repos(_ record: YorinServerRecord) async throws -> [YorinServerRepo] {
         guard let urls = urls(record) else { throw YorinServerConnectError.state(.needsToken) }
-        return try await client.repos(urls)
+        let list = try await client.repos(urls)
+        setRepos(record.serverID, list)
+        return list
+    }
+
+    private func setRepos(_ serverID: Int64, _ list: [YorinServerRepo]?) {
+        repoCache[serverID] = list
+        if let data = CloudStreamRepoLogic.encodeCache(repoCache) {
+            defaults.set(data, forKey: Keys.repoCache)
+        }
+    }
+
+    /// Removes a repository and, as the engine does, the extensions installed from it; their add-ons go with them.
+    func removeRepo(serverID: Int64, url: String) async throws {
+        guard let record = server(serverID), let urls = urls(record) else {
+            throw YorinServerConnectError.state(.needsToken)
+        }
+        try await client.removeRepo(urls, url: url)
+        await syncAddons(serverID, urls: urls)
+        _ = try? await repos(record)
+    }
+
+    // MARK: Routing and progress
+
+    static func progressKey(_ serverID: Int64, _ internalName: String) -> String {
+        "\(serverID)|\(internalName)"
+    }
+
+    func progress(_ serverID: Int64, _ internalName: String) -> CloudStreamRepoLogic.Progress {
+        progress[Self.progressKey(serverID, internalName)] ?? .idle
+    }
+
+    /// The server that hosts a CloudStream repository link (this iPhone's engine when it has it).
+    func server(hostingRepo url: String) -> YorinServerRecord? {
+        let hosts = servers.map {
+            CloudStreamRepoLogic.Host(
+                serverID: $0.serverID, isOnThisIPhone: $0.isOnThisIPhone, isConnected: $0.parsedState == .connected,
+                repoURLs: (repoCache[$0.serverID] ?? []).map(\.url)
+            )
+        }
+        return CloudStreamRepoLogic.server(hosting: url, in: hosts).flatMap(server)
+    }
+
+    /// Installs, updates or removes one extension with its progress on the row; failures stay on the row.
+    func run(
+        _ action: CloudStreamRepoLogic.Action, serverID: Int64, repoUrl: String, extension ext: YorinServerExtension
+    ) async {
+        guard let record = server(serverID) else { return }
+        let key = Self.progressKey(serverID, ext.internalName)
+        progress[key] = .working(action)
+        do {
+            if action == .remove {
+                try await uninstall(record, extension: ext)
+            } else {
+                try await install(record, repoUrl: repoUrl, extension: ext)
+            }
+            progress[key] = nil
+            let addonKey = action == .remove ? nil : addonKey(serverID: serverID, internalName: ext.internalName)
+            notice = CloudStreamNotice(id: UUID(), name: ext.name, action: action, addonKey: addonKey)
+        } catch {
+            progress[key] = .failed(error.localizedDescription)
+        }
+        _ = try? await repos(record)
+    }
+
+    /// Marks the row busy at once (before any await), so a second tap finds it busy, then runs the action.
+    func start(
+        _ action: CloudStreamRepoLogic.Action, serverID: Int64, repoUrl: String, extension ext: YorinServerExtension
+    ) {
+        let key = Self.progressKey(serverID, ext.internalName)
+        guard progress[key]?.workingText == nil else { return }
+        progress[key] = .working(action)
+        Task { await run(action, serverID: serverID, repoUrl: repoUrl, extension: ext) }
+    }
+
+    /// The repository an installed CloudStream add-on (by its `stremio_addon` row key) comes from.
+    func repoName(forAddon rowKey: String) -> String? {
+        guard let server = owner(ofAddon: rowKey),
+              let managedKey = server.addons.first(where: { $0.value == rowKey })?.key,
+              let internalName = managedKey.split(separator: "/").last.map(String.init) else { return nil }
+        return repoCache[server.serverID]?.first { repo in
+            repo.extensions.contains { $0.internalName == internalName && $0.isInstalled }
+        }?.name
+    }
+
+    /// The icon the repository lists for an installed CloudStream add-on (by its `stremio_addon` row key).
+    func iconURL(forAddon rowKey: String) -> String? {
+        guard let server = owner(ofAddon: rowKey),
+              let managedKey = server.addons.first(where: { $0.value == rowKey })?.key,
+              let internalName = managedKey.split(separator: "/").last.map(String.init) else { return nil }
+        for repo in repoCache[server.serverID] ?? [] {
+            if let icon = repo.extensions.first(where: { $0.internalName == internalName })?.iconURL, !icon.isEmpty {
+                return icon
+            }
+        }
+        return nil
+    }
+
+    /// The add-on's key for a CloudStream extension installed on `serverID`, for "Open" after an install.
+    func addonKey(serverID: Int64, internalName: String) -> String? {
+        guard let record = server(serverID) else { return nil }
+        return record.addons.first { $0.key.hasSuffix("/" + internalName) }?.value
+    }
+
+    /// The short confirmation shown after an install, update or removal finishes.
+    private(set) var notice: CloudStreamNotice?
+
+    func clearNotice() {
+        notice = nil
+    }
+
+    /// Clears a row's failure (Try again or leaving the page).
+    func dismissFailure(_ serverID: Int64, _ internalName: String) {
+        let key = Self.progressKey(serverID, internalName)
+        if case .failed = progress[key] {
+            progress[key] = nil
+        }
     }
 
     func addRepo(_ record: YorinServerRecord, url: String) async throws {
@@ -406,6 +543,29 @@ final class YorinServerHub {
         }
     }
 
+    /// What a pasted CloudStream repository holds, for the add sheet: its name, description and extension names
+    /// (`repo.json`: name, description, pluginLists; each list an array of plugins with a name).
+    struct RepoPreview: Equatable, Sendable {
+        var name: String
+        var description: String?
+        var extensions: [String]
+    }
+
+    nonisolated static func cloudStreamPreview(_ url: String) async -> RepoPreview? {
+        guard let body = await fetch(url), let data = body.data(using: .utf8),
+              let repo = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        var names: [String] = []
+        for list in (repo["pluginLists"] as? [String] ?? []).prefix(8) {
+            guard let text = await fetch(list), let listData = text.data(using: .utf8),
+                  let plugins = try? JSONSerialization.jsonObject(with: listData) as? [[String: Any]] else { continue }
+            names += plugins.compactMap { ($0["name"] as? String) ?? ($0["internalName"] as? String) }
+        }
+        let name = (repo["name"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            ?? URL(string: url)?.host ?? "CloudStream repository"
+        let description = (repo["description"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        return RepoPreview(name: name, description: description, extensions: names)
+    }
+
     /// Where a pasted repository link could be added: a connected server whose engine can take it.
     func offer(for text: String) async -> RepoOffer? {
         let usable = servers.filter { $0.parsedState == .connected }
@@ -435,6 +595,7 @@ final class YorinServerHub {
             _ = try? await client.extensions(refresh: true)
         default:
             try await addRepo(record, url: offer.url)
+            _ = try? await repos(record)
         }
     }
 
@@ -511,6 +672,22 @@ enum YorinServerText {
         case "off": "Off"
         case "failed": engine.error.map { "Failed: \($0)" } ?? "Failed"
         default: "Unknown"
+        }
+    }
+}
+
+/// "AllMovieLand installed": what the repository page tells after an action finishes, with Open when the add-on exists.
+struct CloudStreamNotice: Equatable, Identifiable {
+    let id: UUID
+    let name: String
+    let action: CloudStreamRepoLogic.Action
+    let addonKey: String?
+
+    var text: String {
+        switch action {
+        case .install: "\(name) installed. Find it in Browse."
+        case .update: "\(name) updated."
+        case .remove: "\(name) removed."
         }
     }
 }

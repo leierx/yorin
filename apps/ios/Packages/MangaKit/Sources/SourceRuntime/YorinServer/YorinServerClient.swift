@@ -44,7 +44,7 @@ public struct YorinServerAddon: Sendable, Equatable {
 }
 
 /// A CloudStream repository on the server, as `GET repos` lists it.
-public struct YorinServerRepo: Sendable, Equatable {
+public struct YorinServerRepo: Sendable, Equatable, Codable {
     public let url: String
     public let name: String
     public let extensions: [YorinServerExtension]
@@ -61,12 +61,16 @@ public struct YorinServerRepo: Sendable, Equatable {
 }
 
 /// A CloudStream extension a repository offers; `installedVersion` is nil until it is installed on the server.
-public struct YorinServerExtension: Sendable, Equatable, Identifiable {
+public struct YorinServerExtension: Sendable, Equatable, Identifiable, Codable {
     public let internalName: String
     public let name: String
     public let version: String?
     public let installedVersion: String?
     public let error: String?
+    /// What the repository's index says about the extension, when it does.
+    public let iconURL: String?
+    public let language: String?
+    public let types: [String]
 
     public var id: String {
         internalName
@@ -76,7 +80,13 @@ public struct YorinServerExtension: Sendable, Equatable, Identifiable {
         installedVersion != nil
     }
 
-    public init(internalName: String, name: String, version: String?, installedVersion: String?, error: String?) {
+    public init(
+        internalName: String, name: String, version: String?, installedVersion: String?, error: String?,
+        iconURL: String? = nil, language: String? = nil, types: [String] = []
+    ) {
+        self.iconURL = iconURL
+        self.language = language
+        self.types = types
         self.internalName = internalName
         self.name = name
         self.version = version
@@ -223,6 +233,14 @@ public struct YorinServerClient: Sendable {
         _ = try await json("\(urls.baseUrl)/\(urls.token)/\(path)", post: body)
     }
 
+    /// Removes a CloudStream repository and the extensions installed from it (`DELETE repos?url=`).
+    public func removeRepo(_ urls: YorinServerRules.Urls, url: String) async throws {
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&=+?#/:")
+        let encoded = url.addingPercentEncoding(withAllowedCharacters: allowed) ?? url
+        _ = try await json("\(urls.bridgeRepos)?url=\(encoded)", delete: true)
+    }
+
     /// Removes an installed extension (`DELETE extensions/<internalName>`).
     public func uninstall(_ urls: YorinServerRules.Urls, internalName: String) async throws {
         _ = try await json(urls.extensionUrl(internalName), delete: true)
@@ -234,7 +252,10 @@ public struct YorinServerClient: Sendable {
             guard let e = entry as? [String: Any], let id = e["internalName"] as? String else { return nil }
             return YorinServerExtension(
                 internalName: id, name: (e["name"] as? String) ?? id, version: e["version"] as? String,
-                installedVersion: e["installedVersion"] as? String, error: e["error"] as? String
+                installedVersion: e["installedVersion"] as? String, error: e["error"] as? String,
+                iconURL: (e["iconUrl"] as? String) ?? (e["icon"] as? String),
+                language: e["language"] as? String,
+                types: (e["tvTypes"] as? [String]) ?? (e["types"] as? [String]) ?? []
             )
         }
         return YorinServerRepo(url: url, name: (o["name"] as? String) ?? url, extensions: extensions)

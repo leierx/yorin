@@ -11,6 +11,8 @@ import eu.kanade.tachiyomi.data.track.anime.AnimeTrackerErrors
 import eu.kanade.tachiyomi.data.track.hardcover.HardcoverTracker
 import eu.kanade.tachiyomi.data.track.novel.NovelTrackerApi
 import eu.kanade.tachiyomi.data.track.novel.NovelTrackers
+import eu.kanade.tachiyomi.data.track.novellist.NovelListTracker
+import eu.kanade.tachiyomi.data.track.novelupdates.NovelUpdatesTracker
 import kotlinx.coroutines.CancellationException
 import shiori.domain.novel.model.Novel
 import shiori.domain.novel.model.NovelChapter
@@ -20,15 +22,17 @@ import shiori.domain.novel.repository.NovelRepository
 import shiori.domain.novel.repository.NovelTrackRepository
 
 /**
- * AniList, MyAnimeList and Hardcover for novels: search and bind a novel to an entry, change status, progress and
- * score, and push chapters read (forward only). The track is always saved here first; a push that fails is reported
- * to the caller and the next read or edit sends the current state again.
+ * AniList, MyAnimeList, Hardcover, Novel Updates and NovelList for novels: search and bind a novel to an entry,
+ * change status, progress and score, and push chapters read (forward only). The track is always saved here first;
+ * a push that fails is reported to the caller and the next read or edit sends the current state again.
  */
 @Inject
 @SingleIn(AppScope::class)
 class NovelTrackingManager(
     private val trackerManager: TrackerManager,
     private val hardcover: HardcoverTracker,
+    private val novelUpdates: NovelUpdatesTracker,
+    private val novelList: NovelListTracker,
     private val tracks: NovelTrackRepository,
     private val novels: NovelRepository,
     private val chapters: NovelChapterRepository,
@@ -42,9 +46,14 @@ class NovelTrackingManager(
         val authError: Boolean get() = error != null && AnimeTrackerErrors.isAuth(error)
     }
 
-    /** AniList, MyAnimeList and Hardcover, logged in or not. */
-    fun all(): List<NovelTrackerApi> =
-        listOf(trackerManager.aniList.novelApi, trackerManager.myAnimeList.novelApi, hardcover.api)
+    /** Every novel tracker, logged in or not. Novel Updates and NovelList (websites) come last. */
+    fun all(): List<NovelTrackerApi> = listOf(
+        trackerManager.aniList.novelApi,
+        trackerManager.myAnimeList.novelApi,
+        hardcover.api,
+        novelUpdates.api,
+        novelList.api,
+    )
 
     fun loggedIn(): List<NovelTrackerApi> = all().filter { it.isLoggedIn }
 

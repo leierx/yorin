@@ -987,6 +987,7 @@ class ReaderViewModel(
         val page = (state.value.dialog as? Dialog.PageActions)?.page
         if (page?.status != Page.State.Ready) return
         val manga = manga ?: return
+        val pageStream = page.stream ?: return
 
         val notifier = SaveImageNotifier(context)
         notifier.onClear()
@@ -1008,7 +1009,7 @@ class ReaderViewModel(
                 try {
                     val uri = imageSaver.save(
                         image = Image.Page(
-                            inputStream = page.stream!!,
+                            inputStream = pageStream,
                             name = filename,
                             location = Location.Pictures.create(relativePath),
                         ),
@@ -1035,6 +1036,7 @@ class ReaderViewModel(
         val page = (state.value.dialog as? Dialog.PageActions)?.page
         if (page?.status != Page.State.Ready) return
         val manga = manga ?: return
+        val pageStream = page.stream ?: return
 
         val destDir = context.cacheImageDir
 
@@ -1045,7 +1047,7 @@ class ReaderViewModel(
                 destDir.deleteRecursively()
                 val uri = imageSaver.save(
                     image = Image.Page(
-                        inputStream = page.stream!!,
+                        inputStream = pageStream,
                         name = filename,
                         location = Location.Cache,
                     ),

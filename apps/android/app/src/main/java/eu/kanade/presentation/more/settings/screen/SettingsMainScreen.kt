@@ -180,7 +180,7 @@ object SettingsMainScreen : Screen() {
                         item(key = "gap$groupIndex") { Spacer(Modifier.height(24.dp)) }
                         itemsIndexed(
                             items = group,
-                            key = { _, item -> item.hashCode() },
+                            key = { index, _ -> "settings-$groupIndex-$index" },
                         ) { index, item ->
                             val selected = twoPane && navigator.items.first()::class == item.screen::class
                             // Grey on grey is too faint to read from a couch.

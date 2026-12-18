@@ -190,7 +190,7 @@ private fun SearchResult(
                 ) {
                     items(
                         items = it,
-                        key = { i -> i.hashCode() },
+                        key = { i -> i.listKey() },
                     ) { item ->
                         Column(
                             modifier = Modifier
@@ -220,7 +220,7 @@ private fun SearchResult(
     }
 }
 
-private fun search(index: List<SettingsData>, searchKey: String, isLtr: Boolean): List<SearchResultItem> {
+internal fun search(index: List<SettingsData>, searchKey: String, isLtr: Boolean): List<SearchResultItem> {
     return index.asSequence()
         .flatMap { settingsData ->
             fun result(title: String, categoryTitle: String?) = SearchResultItem(
@@ -272,6 +272,8 @@ private fun search(index: List<SettingsData>, searchKey: String, isLtr: Boolean)
                     }
                 }
         }
+        // The same title twice in one screen gave equal list keys and crashed the list
+        .distinct()
         .take(10) // Just take top 10 result for quicker result
         .toList()
 }
@@ -316,15 +318,18 @@ private val settingScreens = listOf(
     SettingsAdvancedScreen,
 )
 
-private data class SettingsData(
+internal data class SettingsData(
     val title: String,
     val route: VoyagerScreen,
     val contents: List<Preference>,
 )
 
-private data class SearchResultItem(
+internal data class SearchResultItem(
     val route: VoyagerScreen,
     val title: String,
     val breadcrumbs: String,
     val highlightKey: String,
-)
+) {
+    /** Unique among the results of one search: the same title twice in a screen is one row. */
+    fun listKey(): String = "${route.key}/$breadcrumbs/$title"
+}

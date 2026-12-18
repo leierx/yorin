@@ -147,6 +147,8 @@ mapper copies those columns unchanged. Our `position_ms` / `duration_ms` therefo
 | Simkl | 101 | Aniyomi |
 | Trakt | **7701** | ours (Aniyomi has no Trakt; taken from our 77xx range) |
 | Hardcover | **7702** | ours (novels and books only; `novel_track.tracker_id`) |
+| Novel Updates | **7710** | ours, Android only (novels; website without an api, `novel_track.tracker_id`) |
+| NovelList | **7711** | ours, Android only (novels; `novel_track.tracker_id`; the novel's uuid is after `#` in the track url) |
 
 Novel tracks (`BackupNovelTrack.syncId`, `novel_track.tracker_id`) use the same ids: MyAnimeList 1 and AniList 2 for
 light and web novels, Hardcover 7702 for books.

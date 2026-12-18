@@ -68,12 +68,17 @@ enum Route: Hashable {
     /// Movies & TV: an add-on catalog's See-all grid, and one installed Stremio add-on's page.
     case tvCatalog(TVCatalogQuery)
     case stremioAddon(key: String)
+    case stremioAddonBrowse(key: String)
     /// A personal media server (Jellyfin, Emby): its Home, libraries and search.
     case mediaServer(sourceID: Int64)
     /// A shared folder (WebDAV, SMB): one folder of it.
     case mediaShare(sourceID: Int64, path: String)
     /// Settings → Watching.
     case watchingSettings
+    /// Nuvio and SkyStream plugin repositories: their providers, Update, Remove.
+    case mediaPlugins
+    /// A CloudStream repository's extensions (install, update, remove) on the Yorin server that hosts it.
+    case cloudStreamRepo(serverID: Int64, url: String)
     /// Video downloads (`-uitest-video-downloads`).
     case videoDownloads
     /// Settings → Yorin account (What's new's Set up), and its Friends page (the library's From friends row).
@@ -147,9 +152,11 @@ private struct RouteDestination: View {
         case .topLists: TopListsView()
         case let .topList(id): TopListView(listID: id)
         case .mediaDetail, .mediaSource, .mediaSourceRow, .mediaSourceSettings, .mediaAniList, .catalogInfo,
-             .discoverGrid, .schedule, .tvCatalog, .stremioAddon, .mediaServer, .mediaShare:
+             .discoverGrid, .schedule, .tvCatalog, .stremioAddon, .stremioAddonBrowse, .mediaServer, .mediaShare:
             MediaRouteDestination(route: route)
         case .watchingSettings: WatchingSettingsView()
+        case .mediaPlugins: NuvioPluginsView()
+        case let .cloudStreamRepo(serverID, url): CloudStreamRepoPage(serverID: serverID, url: url)
         case .videoDownloads: MediaDownloadsView()
         case .accountSettings: AccountSettingsView()
         case .accountFriends: AccountFriendsView()

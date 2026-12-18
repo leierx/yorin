@@ -753,6 +753,32 @@ internal val notesByVersion: List<Pair<Int, List<Highlight>>> = listOf(
             MR.strings.whats_new_83_fixes,
         ),
     ),
+    84 to listOf(
+        Highlight(
+            MaterialSymbols.Rounded.Book,
+            Color(0xFFFF2D55),
+            MR.strings.whats_new_84_reader_title,
+            MR.strings.whats_new_84_reader,
+        ),
+        Highlight(
+            MaterialSymbols.Rounded.Tune,
+            Color(0xFFFF9500),
+            MR.strings.whats_new_84_selection_title,
+            MR.strings.whats_new_84_selection,
+        ),
+        Highlight(
+            MaterialSymbols.Rounded.Sync,
+            Color(0xFF007AFF),
+            MR.strings.whats_new_84_trackers_title,
+            MR.strings.whats_new_84_trackers,
+        ),
+        Highlight(
+            MaterialSymbols.Rounded.BugReport,
+            Color(0xFF34C759),
+            MR.strings.whats_new_84_fixes_title,
+            MR.strings.whats_new_84_fixes,
+        ),
+    ),
 )
 
 /** The notes to show: every release after [sinceVersion] (so a skipped update isn't missed), else the latest. */

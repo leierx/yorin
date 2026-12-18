@@ -124,6 +124,15 @@ struct YorinServerClientTests {
         #expect(try await client.addRepo(urls, url: "https://example.org/x.json").name == "X")
     }
 
+    @Test func removingARepoSendsDeleteWithItsEncodedUrl() async throws {
+        let urls = YorinServerRules.Urls(baseUrl: Self.base, token: Self.token)
+        let http = Fake(["/\(Self.token)/repos": .init(status: 200, body: #"{"removed":true}"#)])
+        try await YorinServerClient(http: http).removeRepo(urls, url: "https://example.org/a b/repo.json?x=1")
+        let request = try #require(http.sent.first)
+        #expect(request.httpMethod == "DELETE")
+        #expect(request.url?.query == "url=https%3A%2F%2Fexample.org%2Fa%20b%2Frepo.json%3Fx%3D1")
+    }
+
     @Test func noAnswerThrows() async {
         let urls = YorinServerRules.Urls(baseUrl: Self.base, token: Self.token)
         await #expect(throws: YorinServerError.failed(nil)) {
@@ -136,7 +145,10 @@ struct SuwayomiRepoTests {
     @Test func readsBothShapes() {
         #expect(SuwayomiParse.extensionRepos(["settings": ["extensionRepos": ["https://example.org/index.min.json"]]])
             == ["https://example.org/index.min.json"])
-        #expect(SuwayomiParse.extensionRepos(["setSettings": ["settings": ["extensionRepos": ["a", "b"]]]]) == ["a", "b"])
+        #expect(SuwayomiParse.extensionRepos(["setSettings": ["settings": ["extensionRepos": ["a", "b"]]]]) == [
+            "a",
+            "b",
+        ])
         #expect(SuwayomiParse.extensionRepos([:]).isEmpty)
     }
 }

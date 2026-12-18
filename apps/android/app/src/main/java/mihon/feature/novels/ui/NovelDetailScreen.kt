@@ -757,7 +757,7 @@ class NovelDetailScreen(private val novelId: Long) : Screen() {
             val openUrl = LocalUriHandler.current
             TrackingSheet(
                 slots = slots,
-                trackerNames = listOf("AniList", "MyAnimeList", "Hardcover"),
+                trackerNames = listOf("AniList", "MyAnimeList", "Hardcover", "Novel Updates", "NovelList"),
                 onStatus = { row, status -> viewModel.setTrackStatus(row.track.asNovelTrack(), status) },
                 onProgress = { row, chapter -> viewModel.setTrackProgress(row.track.asNovelTrack(), chapter) },
                 onScore = viewModel::setTrackScore,

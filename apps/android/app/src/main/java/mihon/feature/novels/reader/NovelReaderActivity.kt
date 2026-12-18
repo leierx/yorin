@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.BatteryManager
 import android.os.Build
@@ -13,9 +14,6 @@ import android.view.KeyEvent
 import android.view.WindowManager
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -161,7 +159,11 @@ class NovelReaderActivity : BaseActivity() {
         val bridge = NovelHostBridge(reader::onMessage)
 
         setComposeContent {
-            val view = remember { createReaderWebView(this, server, bridge).also { webView = it } }
+            val highlightLabel = stringResource(MR.strings.novels_highlight)
+            val view = remember {
+                createReaderWebView(this, server, bridge, highlightLabel, reader::highlightSelection)
+                    .also { webView = it }
+            }
             DisposableEffect(Unit) {
                 onDispose {
                     webView = null
@@ -255,6 +257,9 @@ private fun NovelReaderScreen(model: NovelReaderModel, webView: WebView, onBack:
     val background = Color(colours.background)
     val text = Color(colours.text)
     var sheet by remember { mutableStateOf(false) }
+    var quickTab by remember { mutableStateOf<Int?>(null) }
+    var rotationLocked by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var contentsTab by remember { mutableStateOf(model.initialSheetTab) }
     var fullScreen by remember { mutableStateOf(false) }
     DisposableEffect(fullScreen) {
@@ -294,7 +299,7 @@ private fun NovelReaderScreen(model: NovelReaderModel, webView: WebView, onBack:
     Box(Modifier.fillMaxSize().background(background)) {
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
             AndroidView(factory = { webView }, modifier = Modifier.weight(1f).fillMaxWidth())
-            if (model.speech != NovelReaderModel.Speech.OFF) MiniPlayer(model, text)
+            if (model.speech != NovelReaderModel.Speech.OFF && !model.chromeVisible) MiniPlayer(model, text)
         }
 
         if (!model.chromeVisible && model.failure == null && settings.string("status") == "none") {
@@ -316,31 +321,39 @@ private fun NovelReaderScreen(model: NovelReaderModel, webView: WebView, onBack:
             }
         }
 
-        AnimatedVisibility(
+        NovelReaderBars(
             visible = model.chromeVisible,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.TopCenter),
-        ) {
-            NovelTopChrome(
-                model,
-                background,
-                text,
+            model = model,
+            rotationLocked = rotationLocked,
+            actions = NovelBarActions(
                 onBack = onBack,
                 onContents = { contentsTab = 0 },
+                onSearch = model::openSearch,
+                onQuick = { quickTab = it },
                 onSettings = { sheet = true },
                 onFullScreen = { fullScreen = !fullScreen },
                 onBookDetails = onBack,
-            )
-        }
-        AnimatedVisibility(
-            visible = model.chromeVisible,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.BottomCenter),
-        ) {
-            NovelBottomChrome(model, background, text)
-        }
+                onOpenInWebView = if (model.canOpenInWebView) {
+                    {
+                        scope.launch {
+                            model.chapterWebUrl()?.let {
+                                context.startActivity(WebViewActivity.newIntent(context, it, null, model.novel?.title))
+                            }
+                        }
+                    }
+                } else {
+                    null
+                },
+                onToggleRotation = {
+                    rotationLocked = !rotationLocked
+                    activity?.requestedOrientation = if (rotationLocked) {
+                        ActivityInfo.SCREEN_ORIENTATION_LOCKED
+                    } else {
+                        ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    }
+                },
+            ),
+        )
         if (model.searchOpen) NovelSearchPanel(model, background, text)
         if (model.finishedBook && !model.searchOpen) {
             NovelEndCard(model, background, text, onBack = onBack, onDismiss = model::dismissEnd)
@@ -348,6 +361,17 @@ private fun NovelReaderScreen(model: NovelReaderModel, webView: WebView, onBack:
     }
 
     if (sheet) NovelReaderSettingsSheet(model = model, onDismiss = { sheet = false })
+    quickTab?.let { tab ->
+        NovelQuickSettings(
+            model = model,
+            initialTab = tab,
+            onAllSettings = {
+                quickTab = null
+                sheet = true
+            },
+            onDismiss = { quickTab = null },
+        )
+    }
     contentsTab?.let { NovelContentsSheet(model, it) { contentsTab = null } }
     if (model.speechFailed) {
         AlertDialog(

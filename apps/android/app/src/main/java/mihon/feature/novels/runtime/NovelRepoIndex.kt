@@ -21,10 +21,50 @@ data class NovelRepoEntry(
     /** `md5("lnreader|" + pluginId)`: library entries are keyed by this, whichever repository the plugin came from. */
     val sourceId: Long get() = NovelIds.lnReaderSourceId(pluginId)
 
+    /** The language as a code (`en`, `pt`), which is what Browse's language filter and grouping compare. */
+    val languageCode: String get() = NovelLanguages.code(lang)
+
     fun isNewerThan(installedVersion: String): Boolean = NovelVersion.compare(version, installedVersion) > 0
 }
 
 data class NovelRepoIndex(val url: String, val name: String, val entries: List<NovelRepoEntry>)
+
+/**
+ * LNReader's `plugins.json` names languages in words ("English", "Português", "中文"), not codes. A name becomes the
+ * ISO code of the language it names; a code stays one, and anything unknown stays as it was.
+ */
+object NovelLanguages {
+
+    private val CODE = Regex("^[a-z]{2,3}(-[A-Za-z]{2,4})?$")
+    private val EXTRA = mapOf(
+        "multi" to "all",
+        "bahasa indonesia" to "id",
+        "bahasa melayu" to "ms",
+        "chinese" to "zh",
+        "中文" to "zh",
+        "简体中文" to "zh",
+        "繁體中文" to "zh",
+        "português (brasil)" to "pt",
+        "brazilian portuguese" to "pt",
+        "filipino" to "fil",
+        "tagalog" to "fil",
+    )
+    private val BY_NAME: Map<String, String> by lazy {
+        val map = HashMap<String, String>()
+        java.util.Locale.getISOLanguages().forEach { code ->
+            val locale = java.util.Locale.forLanguageTag(code)
+            map.putIfAbsent(locale.getDisplayLanguage(java.util.Locale.ENGLISH).lowercase(), code)
+            map.putIfAbsent(locale.getDisplayLanguage(locale).lowercase(), code)
+        }
+        map + EXTRA
+    }
+
+    fun code(name: String): String {
+        val trimmed = name.trim()
+        if (CODE.matches(trimmed)) return trimmed
+        return BY_NAME[trimmed.lowercase()] ?: trimmed
+    }
+}
 
 /** Reads an LNReader `plugins.json` (a JSON array). */
 object NovelRepoParser {

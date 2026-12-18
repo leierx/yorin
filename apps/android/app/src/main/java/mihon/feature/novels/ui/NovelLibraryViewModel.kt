@@ -135,6 +135,23 @@ class NovelLibraryViewModel(
         }
     }
 
+    /** Checks the novels of the shown category (all of them when none is picked) for new chapters. */
+    fun refreshCategory() {
+        val category = _state.value.categoryId ?: return refresh()
+        if (_state.value.refreshing) return
+        viewModelScope.launch {
+            _state.update { it.copy(refreshing = true) }
+            val added = sync.refreshAll(
+                novels.getLibrary().filter { category in it.categoryIds }.map { it.novel },
+            )
+            _state.update { it.copy(refreshing = false) }
+            _events.tryEmit(Event.Updated(added))
+        }
+    }
+
+    /** A random novel of the shown library (its category and filters), or null when it is empty. */
+    fun randomEntry(): Long? = _state.value.items.randomOrNull()?.id
+
     fun remove(novelId: Long) {
         viewModelScope.launch { novels.setFavorite(novelId, false) }
     }

@@ -26,6 +26,8 @@ import eu.kanade.tachiyomi.data.library.MetadataUpdateWorker
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.hardcover.HardcoverTracker
+import eu.kanade.tachiyomi.data.track.novellist.NovelListTracker
+import eu.kanade.tachiyomi.data.track.novelupdates.NovelUpdatesTracker
 import eu.kanade.tachiyomi.data.updater.AppUpdateChecker
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.util.ExtensionInstallActivity
@@ -216,6 +218,8 @@ interface AppGraph : ViewModelGraph {
     val mediaTrackingPreferences: MediaTrackingPreferences
     val tvTrackers: TvTrackers
     val hardcover: HardcoverTracker
+    val novelUpdates: NovelUpdatesTracker
+    val novelList: NovelListTracker
     val tvRecommendations: TvRecommendations
     val titleAliases: TitleAliases
     val discoverPreferences: DiscoverPreferences

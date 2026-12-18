@@ -118,7 +118,7 @@ struct WhatsNewTests {
         #expect(iphone.version == "0.22.24")
         #expect(iphone.highlights.map(\.title) == [
             "Extensions on this iPhone (beta)", "Checked before it runs", "CloudStream on this iPhone (beta)",
-            "Downloads keep the page order",
+            "A redesigned book reader", "Downloads keep the page order",
         ])
         let yorinServer = try #require(ReleaseNotes.all.dropFirst().first)
         #expect(yorinServer.id == "2026-12-yorin-server")

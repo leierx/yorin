@@ -106,7 +106,7 @@ fun LazyListScope.episodePanelItems(
     if (panel.seasons.isNotEmpty()) {
         item(key = "seasons") { SeasonSelector(panel) }
     }
-    items(EpisodePanel.episodes(episodes, panel.season), key = { it.id }) { episode ->
+    items(EpisodePanel.episodes(episodes, panel.season).distinctBy { it.id }, key = { it.id }) { episode ->
         EpisodeRow(
             episode,
             fallbackStill,

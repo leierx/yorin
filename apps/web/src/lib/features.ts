@@ -266,7 +266,7 @@ export const areas: Area[] = [
         name: 'CloudStream extensions',
         text: 'Add CloudStream repositories and install their extensions.',
         on: { ios: Y, android: Y, desktop: Y },
-        note: 'On iPhone it is a beta that runs on the phone itself (turn on extensions on this iPhone). On Android it comes with the Yorin CloudStream add-on; on the desktop it runs through the built-in Yorin Server.',
+        note: 'On iPhone it is a beta that runs on the phone itself: add a repository in Browse, then install and update its extensions there. On Android it comes with the Yorin CloudStream add-on; on the desktop it runs through the built-in Yorin Server.',
       },
       {
         id: 'local-files',
@@ -387,6 +387,20 @@ export const areas: Area[] = [
         on: { ios: Y, android: Y, tv: N, desktop: Y },
       },
       {
+        id: 'novel-reader-continuous',
+        name: 'Continuous reading and auto-scroll',
+        text: 'Chapters run on with a divider and you can scroll up into the previous one. Auto-scroll reads hands-free in Scroll and Continuous.',
+        on: { ios: Y, android: Y, tv: N, desktop: N },
+        since: { ios: '0.22.24', android: '0.22.24' },
+      },
+      {
+        id: 'novel-selection',
+        name: 'Text selection and highlights',
+        text: 'Select text to copy, look up, translate or share it, highlight it, or read aloud from there, with speed, voice and a sleep timer.',
+        on: { ios: Y, android: Y, tv: N, desktop: N },
+        since: { ios: '0.22.24', android: '0.22.24' },
+      },
+      {
         id: 'ebooks',
         name: 'Your own books',
         text: 'Import EPUB and PDF books and read them next to your novels.',
@@ -505,6 +519,13 @@ export const areas: Area[] = [
         name: 'Trakt and Simkl',
         text: 'Track shows and movies.',
         on: all,
+      },
+      {
+        id: 'novel-site-trackers',
+        name: 'Novel Updates and NovelList',
+        text: 'Track your novels on Novel Updates and NovelList. Status and chapters read sync when you finish a chapter (beta).',
+        on: { ios: N, android: Y, desktop: N },
+        since: { android: '0.22.24' },
       },
       {
         id: 'more-trackers',

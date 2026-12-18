@@ -163,7 +163,7 @@ private fun HomeRows(rows: List<MediaHomeRow>, onOpen: (MediaItem) -> Unit, onSe
                     contentPadding = PaddingValues(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    items(row.items, key = { it.url }) { item ->
+                    items(row.items.distinctBy { it.url }, key = { it.url }) { item ->
                         MediaCarouselPoster(
                             title = item.title,
                             cover = item.cover,

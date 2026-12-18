@@ -62,6 +62,17 @@ class NovelSync(
     /** Checks every plugin novel for new chapters; one that fails is skipped. @return the new chapters. */
     suspend fun refreshLibrary(): Int = refreshLibraryByNovel().sumOf { it.second }
 
+    /** Checks [list] (books are skipped) for new chapters; one that fails is skipped. @return the new chapters. */
+    suspend fun refreshAll(list: List<Novel>): Int = list.filter { NovelIds.hasPlugin(it) }.sumOf { novel ->
+        try {
+            refresh(novel)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            0
+        }
+    }
+
     /** [refreshLibrary] per novel: those that got new chapters with how many. Books are skipped. */
     suspend fun refreshLibraryByNovel(): List<Pair<Novel, Int>> {
         val fresh = mutableListOf<Pair<Novel, Int>>()

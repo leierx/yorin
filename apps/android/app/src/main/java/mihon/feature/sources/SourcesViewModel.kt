@@ -219,7 +219,7 @@ class SourcesViewModel(
             AvailableSource(
                 id = "novel:${entry.pluginId}",
                 name = entry.name,
-                lang = entry.lang,
+                lang = entry.languageCode,
                 runnable = true,
                 installed = entry.pluginId in installed,
                 kind = SourceKind.NOVELS,
@@ -787,7 +787,7 @@ class SourcesViewModel(
             AvailableSource(
                 id = "novel:${entry.pluginId}",
                 name = entry.name,
-                lang = entry.lang,
+                lang = entry.languageCode,
                 runnable = true,
                 installed = entry.pluginId in installed,
                 kind = SourceKind.NOVELS,

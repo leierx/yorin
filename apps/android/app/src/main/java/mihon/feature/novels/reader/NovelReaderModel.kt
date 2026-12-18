@@ -28,11 +28,13 @@ import kotlinx.serialization.json.put
 import mihon.app.di.AppGraph
 import mihon.core.archive.EpubBook
 import mihon.core.archive.EpubTocEntry
+import mihon.feature.novels.NovelAutoScroll
 import mihon.feature.novels.NovelBookSearch
 import mihon.feature.novels.NovelChapterContent
 import mihon.feature.novels.NovelChapterOpening
 import mihon.feature.novels.NovelContentException
 import mihon.feature.novels.NovelContents
+import mihon.feature.novels.NovelContinuous
 import mihon.feature.novels.NovelReaderProfile
 import mihon.feature.novels.NovelReaderProfiles
 import mihon.feature.novels.NovelReaderSettings
@@ -72,7 +74,13 @@ class NovelReaderModel(
         private set
     var finishedBook by mutableStateOf(false)
         private set
-    var chromeVisible by mutableStateOf(false)
+    private var chromeShown by mutableStateOf(false)
+    var chromeVisible: Boolean
+        get() = chromeShown
+        set(value) {
+            chromeShown = value
+            sendChrome()
+        }
     var progression by mutableStateOf(0.0)
         private set
     var chapterWords by mutableIntStateOf(NovelReadingMath.FALLBACK_CHAPTER_WORDS)
@@ -108,6 +116,22 @@ class NovelReaderModel(
         private set
 
     enum class Speech { OFF, PLAYING, PAUSED }
+
+    /** What the Mode chips pick: paged, scroll, or scroll that carries on into the next chapter. */
+    enum class ReadingMode { PAGED, SCROLL, CONTINUOUS }
+
+    private var continuous by mutableStateOf(graph.novelPreferences.readerContinuous.get())
+
+    val readingMode: ReadingMode
+        get() = when {
+            settings.string("mode") == "paged" -> ReadingMode.PAGED
+            continuous -> ReadingMode.CONTINUOUS
+            else -> ReadingMode.SCROLL
+        }
+
+    /** Minutes until read aloud stops by itself; 0 = no timer. */
+    var sleepMinutes by mutableIntStateOf(0)
+        private set
 
     var speech by mutableStateOf(Speech.OFF)
         private set
@@ -165,7 +189,7 @@ class NovelReaderModel(
     private var speaker: NovelSpeaker? = null
     private var sentenceIds: List<Int> = emptyList()
     private var sentenceTexts: List<String> = emptyList()
-    private var spokenIndex = 0
+    private var spokenIndex by mutableIntStateOf(0)
     private var awaitingSentences = false
     private var pausedByFocus = false
     private var restartJob: Job? = null
@@ -190,6 +214,13 @@ class NovelReaderModel(
     private var pendingMatch: Int? = null
     private var pendingSpeakId: Int? = null
     private val chapterHtml = HashMap<Long, String>()
+    private val appendedContent = HashMap<Long, NovelChapterContent>()
+    private var heldLast = -1
+    private var heldFirst = -1
+    private var continuingSpeech = false
+    private var appending = false
+    private var openSeq = 0
+    private var sleepJob: Job? = null
 
     val isBook: Boolean get() = novel?.let { NovelIds.isBookEntry(it) } == true
 
@@ -301,7 +332,17 @@ class NovelReaderModel(
         lastProgression = if (chapter.read) 0.0 else chapter.progress
         chapterHtml.clear()
         chapterHtml[chapter.id] = content.html
+        appendedContent.clear()
+        heldLast = index
+        heldFirst = index
+        openSeq++
         bookmarked = false
+        send(
+            buildJsonObject {
+                put("type", "continuous")
+                put("on", continuousOn)
+            },
+        )
         val opening = NovelChapterOpening.of(chapter.name, chapter.number.takeIf { it >= 0 }, isBook)
         val upcoming = nextChapter
         send(
@@ -320,7 +361,7 @@ class NovelReaderModel(
                 if (known.second) put("chaptersEstimated", true)
                 content.css?.let { put("css", it) }
                 locator?.let { put("locator", it) }
-                if (upcoming != null) {
+                if (upcoming != null && !continuousOn) {
                     put(
                         "next",
                         buildJsonObject {
@@ -334,6 +375,7 @@ class NovelReaderModel(
             },
         )
         sendAnnotations()
+        ensureAhead()
         if (searchOpen && NovelBookSearch.valid(searchQuery)) {
             val step = pendingMatch
             pendingMatch = null
@@ -480,12 +522,144 @@ class NovelReaderModel(
             autoRunning = false
             sendSettings()
         } else if (settings.autoScroll == 0) {
-            settingsChanged(settings.with("autoScroll", 3))
+            settingsChanged(settings.with("autoScroll", NovelAutoScroll.DEFAULT))
         } else {
             autoRunning = true
             sendSettings()
         }
     }
+
+    /** Sets the auto-scroll speed without starting it when it is paused. */
+    fun setAutoSpeed(speed: Int) {
+        val running = autoRunning
+        settingsChanged(settings.with("autoScroll", NovelAutoScroll.clamp(speed)))
+        if (!running) {
+            autoRunning = false
+            sendSettings()
+        }
+    }
+
+    fun autoFaster(faster: Boolean) = setAutoSpeed(NovelAutoScroll.step(settings.autoScroll, faster))
+
+    /** Continuous scroll is on: scroll mode with the next chapter appended below the open one. */
+    val continuousOn: Boolean get() = readingMode == ReadingMode.CONTINUOUS
+
+    /** Changes the reading mode; the chapter opens again at the same place, as the layout changes. */
+    fun setReadingMode(mode: ReadingMode) {
+        if (mode == readingMode) return
+        continuous = mode == ReadingMode.CONTINUOUS
+        preferences.readerContinuous.set(continuous)
+        val locator = lastLocator?.let { runCatching { novelJson.parseToJsonElement(it) as? JsonObject }.getOrNull() }
+        settingsChanged(settings.with("mode", if (mode == ReadingMode.PAGED) "paged" else "scroll"))
+        open(index, locator = locator, progression = if (locator == null) progression else null)
+    }
+
+    /** Holds one chapter below the one being read, and one above it, so the reader never runs out of text. */
+    private fun ensureAhead() {
+        if (!continuousOn || appending || !ready || loading) return
+        val below = NovelContinuous.nextToAppend(chapters.size, index, heldLast)
+        val above = if (below == null) NovelContinuous.previousToPrepend(index, heldFirst) else null
+        hold(below ?: above ?: return, before = below == null)
+    }
+
+    private fun hold(target: Int, before: Boolean) {
+        val novel = novel ?: return
+        val next = chapters[target]
+        val seq = openSeq
+        appending = true
+        scope.launch {
+            try {
+                val loaded = prefetched?.takeIf { it.first == next.id }?.second
+                    ?: graph.novelContent.load(novel, next)
+                if (seq != openSeq || !continuousOn) return@launch
+                val opening = NovelChapterOpening.of(next.name, next.number.takeIf { it >= 0 }, isBook)
+                appendedContent[next.id] = loaded
+                chapterHtml[next.id] = loaded.html
+                if (before) heldFirst = target else heldLast = target
+                send(
+                    buildJsonObject {
+                        put("type", "append")
+                        put("html", loaded.html)
+                        put("baseUrl", loaded.baseUrl)
+                        put("chapter", next.id)
+                        put("title", opening.title)
+                        if (opening.kicker.isNotEmpty()) put("kicker", opening.kicker)
+                        put("chapterIndex", target)
+                        if (before) put("before", true)
+                    },
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Tried again when the reading goes on (a position message) or the reader crosses into this chapter.
+            } finally {
+                appending = false
+            }
+            ensureAhead()
+        }
+    }
+
+    private fun sendChrome() {
+        if (!ready) return
+        send(
+            buildJsonObject {
+                put("type", "chrome")
+                put("on", chromeShown)
+            },
+        )
+    }
+
+    /** The reading line crossed into [message]'s chapter: it is the chapter being read now. */
+    private fun chapterActive(message: JsonObject) {
+        val id = message["chapter"].asLong() ?: return
+        val target = chapters.indexOfFirst { it.id == id }
+        if (target < 0 || target == index) return
+        if (NovelContinuous.finishedLeaving(index, target)) {
+            save(null, markRead = true, forceProgress = 1.0)
+        } else {
+            saveNow()
+        }
+        val carryOn = continuingSpeech && speech == Speech.PLAYING
+        continuingSpeech = false
+        if (speech != Speech.OFF && !carryOn) stopSpeech()
+        index = target
+        progression = 0.0
+        appendedContent[id]?.let {
+            content = it
+            chapterWords = it.words
+        }
+        lastSave = System.currentTimeMillis()
+        lastProgression = 0.0
+        lastLocator = null
+        lastChapterId = id
+        bookmarked = false
+        sendAnnotations()
+        if (carryOn) {
+            sentenceIds = emptyList()
+            sentenceTexts = emptyList()
+            awaitingSentences = true
+            requestSentences()
+        }
+        ensureAhead()
+    }
+
+    /** The chapter's address in a web view, when it has one (a local file has none). */
+    suspend fun chapterWebUrl(): String? {
+        val novel = novel?.takeIf { NovelIds.hasPlugin(it) } ?: return null
+        val chapter = chapter ?: return null
+        return runCatching { graph.novelSourceManager.plugin(novel.sourceId).resolveUrl(chapter.url) }
+            .getOrNull()?.takeIf { it.startsWith("http") }
+    }
+
+    val canOpenInWebView: Boolean get() = novel?.let { NovelIds.hasPlugin(it) } == true
+
+    /** The system selection menu's Highlight. */
+    fun highlightSelection() = send(
+        buildJsonObject {
+            put("type", "highlightSelection")
+            put("color", 0)
+        },
+    )
 
     /** Copies the font file the user picked in and switches to it. Returns false when it is no font. */
     suspend fun importFont(uri: Uri): Boolean {
@@ -533,10 +707,18 @@ class NovelReaderModel(
         when (message.string("type")) {
             "ready" -> {
                 ready = true
+                sendChrome()
+                send(
+                    buildJsonObject {
+                        put("type", "hostSelection")
+                        put("on", true)
+                    },
+                )
                 openIfReady()
             }
             "position" -> position(message)
             "chapterEnd" -> finishChapter()
+            "chapterActive" -> chapterActive(message)
             "chapterStart" -> if (previousChapter != null) openPrevious()
             "tapCentre" -> chromeVisible = !chromeVisible
             "linkTapped" -> link(message)
@@ -922,9 +1104,15 @@ class NovelReaderModel(
         val atEnd = (pages > 0 && page >= pages - 1 && progression > 0.9) || progression >= 0.985
         save(locator.toString(), atEnd)
         if (progression > 0.6) prefetchNext()
+        if (progression > 0.4) ensureAhead()
     }
 
     private fun finishChapter() {
+        if (continuousOn && nextChapter != null) {
+            // The next chapter is on its way below this one: the reader just got to the end first.
+            ensureAhead()
+            return
+        }
         save(null, markRead = true, forceProgress = 1.0)
         if (nextChapter != null) {
             openNext()
@@ -1002,7 +1190,16 @@ class NovelReaderModel(
         override fun onFinished() {
             highlight(null)
             if (speech != Speech.PLAYING) return
-            if (nextChapter != null) {
+            val following = nextChapter
+            if (following != null && continuousOn && heldLast > index) {
+                continuingSpeech = true
+                send(
+                    buildJsonObject {
+                        put("type", "activateChapter")
+                        put("chapter", following.id)
+                    },
+                )
+            } else if (following != null) {
                 awaitingSentences = true
                 openNext()
             } else {
@@ -1041,6 +1238,48 @@ class NovelReaderModel(
         }
     }
 
+    val speechSentences: Int get() = sentenceTexts.size
+    val speechAt: Int get() = spokenIndex
+
+    fun nextSentence() = skipSentence(1)
+
+    fun previousSentence() = skipSentence(-1)
+
+    private fun skipSentence(by: Int) {
+        if (sentenceTexts.isEmpty() || speech == Speech.OFF) return
+        val to = (spokenIndex + by).coerceIn(0, sentenceTexts.lastIndex)
+        spokenIndex = to
+        if (speech == Speech.PLAYING) speakFrom(to)
+    }
+
+    /** Jumps to a place in the chapter's sentences, 0..1. */
+    fun seekSpeech(fraction: Double) {
+        if (sentenceTexts.isEmpty() || speech == Speech.OFF) return
+        val to = (fraction.coerceIn(0.0, 1.0) * sentenceTexts.lastIndex).roundToInt()
+        spokenIndex = to
+        if (speech == Speech.PLAYING) speakFrom(to) else spokenText = sentenceTexts.getOrNull(to)
+    }
+
+    /** Minutes of reading aloud left in the chapter at the current rate (about 160 words a minute at 1x). */
+    fun speechMinutesLeft(): Int {
+        val words = sentenceTexts.drop(spokenIndex).sumOf { it.split(' ').size }
+        return (words / (SPEECH_WPM * settings.ttsRate)).roundToInt().coerceAtLeast(if (words > 0) 1 else 0)
+    }
+
+    fun setSpeechRate(rate: Double) = settingsChanged(settings.with("ttsRate", rate.coerceIn(0.5, 2.0)))
+
+    /** Stops reading aloud after [minutes]; 0 clears the timer. */
+    fun setSleepTimer(minutes: Int) {
+        sleepJob?.cancel()
+        sleepMinutes = minutes
+        if (minutes <= 0) return
+        sleepJob = scope.launch {
+            delay(minutes * 60_000L)
+            sleepMinutes = 0
+            stopSpeech()
+        }
+    }
+
     fun dismissSpeechError() {
         speechFailed = false
     }
@@ -1072,6 +1311,8 @@ class NovelReaderModel(
 
     fun stopSpeech() {
         restartJob?.cancel()
+        sleepJob?.cancel()
+        sleepMinutes = 0
         if (speech != Speech.OFF) highlight(null)
         speaker?.stop()
         speech = Speech.OFF
@@ -1145,6 +1386,7 @@ class NovelReaderModel(
 
     private companion object {
         const val MISSING = mihon.feature.novels.NovelContent.MISSING
+        const val SPEECH_WPM = 160.0
         const val VOICE_TRIES = 10
         const val VOICE_WAIT = 300L
         const val RESTART_DELAY = 400L

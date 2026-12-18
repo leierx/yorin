@@ -437,7 +437,7 @@ fun TvTitlePage(
                         ),
                         horizontalArrangement = Arrangement.spacedBy(TvDimens.CardGap),
                     ) {
-                        items(episodes, key = { it.url }) { row ->
+                        items(episodes.distinctBy { it.url }, key = { it.url }) { row ->
                             EpisodeCard(
                                 row = row,
                                 fallback = backdrop ?: cover,

@@ -655,8 +655,15 @@ extension ReleaseNotes {
                     systemImage: "play.rectangle.on.rectangle.fill",
                     color: .orange,
                     title: "CloudStream on this iPhone (beta)",
-                    detail: "With extensions on this iPhone turned on, a CloudStream repository you add runs here too, "
-                        + "as This iPhone under Yorin Server. No computer needed."
+                    detail: "Add a CloudStream repository in Browse and install its extensions right there. "
+                        + "They run on this iPhone, no computer needed."
+                ),
+                Highlight(
+                    systemImage: "book.fill",
+                    color: .pink,
+                    title: "A redesigned book reader",
+                    detail: "The book reader now works like the manga reader, with Continuous mode, auto-scroll, "
+                        + "text selection with Highlight, and a read-aloud panel with a sleep timer."
                 ),
                 Highlight(
                     systemImage: "arrow.down.circle.fill",

@@ -1,0 +1,23 @@
+{
+  "v": 3,
+  "attachments": {},
+  "boards": {
+    "Main.dc.html": {"h": 844, "title": "1 · Menu open (like manga)", "w": 390, "x": 0, "y": 0},
+    "QuickSettings.dc.html": {"h": 844, "title": "3 · Quick settings (swipe up)", "w": 390, "x": 940, "y": 0},
+    "ReadAloud.dc.html": {"h": 844, "title": "4 · Read aloud, Night", "w": 390, "x": 1410, "y": 0},
+    "Reading.dc.html": {"h": 844, "title": "2 · Reading, continuous scroll", "w": 390, "x": 470, "y": 0},
+    "AndroidMain.dc.html": {"h": 915, "title": "Android 1 · Menu open (like manga)", "w": 412, "x": 0, "y": 1200},
+    "AndroidQuick.dc.html": {"h": 915, "title": "Android 2 · Quick settings", "w": 412, "x": 492, "y": 1200},
+    "AndroidReadAloud.dc.html": {"h": 915, "title": "Android 3 · Read aloud, Night", "w": 412, "x": 984, "y": 1200}
+  },
+  "createdOnFiles": {"at": "2026-12-18T00:40:00Z", "v": 1},
+  "designSystems": [],
+  "launch": {"view": "canvas"},
+  "notes": {
+    "title": {"kind": "title1", "maxW": 1800, "text": "iPhone · Proposed: book reader, manga-reader look", "w": 240, "x": 0, "y": -260},
+    "titleAndroid": {"kind": "title1", "maxW": 1400, "text": "Android · Proposed: book reader, manga-reader look", "x": 0, "y": 960}
+  },
+  "order": ["Main.dc.html", "Reading.dc.html", "QuickSettings.dc.html", "ReadAloud.dc.html", "AndroidMain.dc.html", "AndroidQuick.dc.html", "AndroidReadAloud.dc.html"],
+  "pages": [],
+  "title": "Book reader redesign"
+}

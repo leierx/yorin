@@ -36,6 +36,9 @@ interface NovelTrackerApi {
 
     suspend fun delete(track: NovelTrack)
 
+    /** Whether [list] reads the user's whole list for Import from trackers; a tracker without an api says no. */
+    val canImport: Boolean get() = true
+
     /** The user's novels (no manga), for Import from trackers. */
     suspend fun list(): List<AnimeListEntry>
 }
@@ -46,10 +49,16 @@ object NovelTrackers {
     const val ANILIST = 2L
     const val HARDCOVER = 7702L
 
+    /** Android only: websites without an api, logged in through a WebView (docs/media-backup-format.md). */
+    const val NOVEL_UPDATES = 7710L
+    const val NOVELLIST = 7711L
+
     fun initial(trackerId: Long): String = when (trackerId) {
         MAL -> "MAL"
         ANILIST -> "AL"
         HARDCOVER -> "HC"
+        NOVEL_UPDATES -> "NU"
+        NOVELLIST -> "NL"
         else -> "?"
     }
 

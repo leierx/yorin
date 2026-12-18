@@ -887,7 +887,7 @@ private fun SourceResults(result: MediaSearchViewModel.SourceResult, title: Stri
                 contentPadding = PaddingValues(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                items(result.items, key = { it.url }) { item ->
+                items(result.items.distinctBy { it.url }, key = { it.url }) { item ->
                     MediaCarouselPoster(
                         title = item.title,
                         cover = item.cover,
