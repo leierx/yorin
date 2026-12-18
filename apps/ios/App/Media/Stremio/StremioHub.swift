@@ -83,7 +83,8 @@ final class StremioHub {
         self.database = database
         self.defaults = defaults
         defer { Self.current = self }
-        var transport: any MediaHTTP = LocalAniyomiHTTP(inner: http ?? URLSessionMediaHTTP(session: TrackerHTTP.session))
+        var transport: any MediaHTTP =
+            LocalAniyomiHTTP(inner: http ?? URLSessionMediaHTTP(session: TrackerHTTP.session))
         #if DEBUG
             transport = StremioFixture.wrap(transport)
         #endif
@@ -270,6 +271,11 @@ final class StremioHub {
 
     /// The show info: the first meta add-on that answers (Cinemeta by default), then the next on failure.
     func meta(type: String, id: String) async -> StremioMeta? {
+        await metaAnswer(type: type, id: id)?.meta
+    }
+
+    /// `meta`, with the key (`stremio_addon` row) of the add-on that answered.
+    func metaAnswer(type: String, id: String) async -> (meta: StremioMeta, addonKey: String?)? {
         await start()
         let answering = StremioSelection.answering(refs, resource: "meta", type: type, id: id)
         for addon in answering {
@@ -277,7 +283,7 @@ final class StremioHub {
                 let meta = try await client.meta(manifestURL: addon.manifestURL, type: type, id: id)
                 record(addon, .details, error: nil)
                 if let meta {
-                    return meta
+                    return (meta, addons.first { $0.ref.manifestURL == addon.manifestURL }?.key)
                 }
             } catch {
                 record(addon, .details, error: error)

@@ -444,6 +444,19 @@ final class YorinServerHub {
         }?.name
     }
 
+    /// The types (`tvTypes`) of the CloudStream extension behind an installed add-on (by its `stremio_addon` row key).
+    func extensionTypes(forAddon rowKey: String) -> [String]? {
+        guard let server = owner(ofAddon: rowKey),
+              let managedKey = server.addons.first(where: { $0.value == rowKey })?.key,
+              let internalName = managedKey.split(separator: "/").last.map(String.init) else { return nil }
+        for repo in repoCache[server.serverID] ?? [] {
+            if let found = repo.extensions.first(where: { $0.internalName == internalName }) {
+                return found.types
+            }
+        }
+        return nil
+    }
+
     /// The icon the repository lists for an installed CloudStream add-on (by its `stremio_addon` row key).
     func iconURL(forAddon rowKey: String) -> String? {
         guard let server = owner(ofAddon: rowKey),

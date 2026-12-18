@@ -16,3 +16,4 @@ Mihon manga and CloudStream extensions run on the iPhone itself, and the book re
 - **CloudStream installs:** tapping install twice no longer installs an extension twice, and big extensions no longer run out of memory (4 GB and 6 GB iPhones get more memory).
 - **Titles with a repeated video:** a title whose source lists the same video twice no longer fails with "UNIQUE constraint failed".
 - **More CloudStream extensions load:** ones that need Android resources, and YouTube.
+- **Anime from add-ons:** anime from a CloudStream or Stremio add-on shows and saves as anime, not as a TV series.

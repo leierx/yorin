@@ -246,13 +246,22 @@ public struct YorinServerClient: Sendable {
         _ = try await json(urls.extensionUrl(internalName), delete: true)
     }
 
+    /// A version as text: the engine sends CloudStream's numbers (`12`), older servers a string.
+    static func versionText(_ value: Any?) -> String? {
+        switch value {
+        case let text as String: text
+        case let number as NSNumber: number.stringValue
+        default: nil
+        }
+    }
+
     private static func repo(_ item: Any) -> YorinServerRepo? {
         guard let o = item as? [String: Any], let url = o["url"] as? String else { return nil }
         let extensions = (o["extensions"] as? [Any] ?? []).compactMap { entry -> YorinServerExtension? in
             guard let e = entry as? [String: Any], let id = e["internalName"] as? String else { return nil }
             return YorinServerExtension(
-                internalName: id, name: (e["name"] as? String) ?? id, version: e["version"] as? String,
-                installedVersion: e["installedVersion"] as? String, error: e["error"] as? String,
+                internalName: id, name: (e["name"] as? String) ?? id, version: versionText(e["version"]),
+                installedVersion: versionText(e["installedVersion"]), error: e["error"] as? String,
                 iconURL: (e["iconUrl"] as? String) ?? (e["icon"] as? String),
                 language: e["language"] as? String,
                 types: (e["tvTypes"] as? [String]) ?? (e["types"] as? [String]) ?? []
