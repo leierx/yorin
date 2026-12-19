@@ -17,6 +17,12 @@ final class NovelTrackingManager {
         NovelTrackRules.trackerOrder(trackers.map(\.rawValue), kind: kind).compactMap(TrackerID.init(rawValue:))
     }
 
+    /// The statuses a tracker offers: NovelList stores no On hold (it would come back as Plan to read).
+    static func statuses(for tracker: TrackerID) -> [NovelTrackRules.Status] {
+        let all: [NovelTrackRules.Status] = [.reading, .planToRead, .completed, .rereading, .onHold, .dropped]
+        return tracker == .novelList ? all.filter { $0 != .onHold } : all
+    }
+
     /// Goes up whenever a row changes, for the sheet and the title page's tile.
     private(set) var revision = 0
     /// The last failed send, shown in the sheet: tracker name and message.
@@ -68,9 +74,11 @@ final class NovelTrackingManager {
 
     private func siteSearch(_ query: String, on tracker: TrackerID) async throws -> [TrackerMedia] {
         guard let sites = tracking?.novelSites, sites.isLoggedIn(tracker) else { throw TrackerError.notLoggedIn }
-        let hits = tracker == .novelUpdates
-            ? try await sites.novelUpdates.search(query)
-            : try await sites.novelList.search(query)
+        let hits = try await siteCall(tracker) {
+            tracker == .novelUpdates
+                ? try await sites.novelUpdates.search(query)
+                : try await sites.novelList.search(query)
+        }
         return hits.map { hit in
             TrackerMedia(
                 tracker: tracker, id: hit.remoteID, title: hit.title, cover: hit.cover, format: "Novel",
@@ -94,9 +102,11 @@ final class NovelTrackingManager {
         case .novelUpdates, .novelList:
             let sites = tracking.novelSites
             guard sites.isLoggedIn(tracker) else { throw TrackerError.notLoggedIn }
-            let entry = tracker == .novelUpdates
-                ? try await sites.novelUpdates.entry(remoteID: remoteID)
-                : try await sites.novelList.entry(remoteID: remoteID)
+            let entry = try await siteCall(tracker) {
+                tracker == .novelUpdates
+                    ? try await sites.novelUpdates.entry(remoteID: remoteID)
+                    : try await sites.novelList.entry(remoteID: remoteID)
+            }
             return entry.map { Self.remoteEntry($0, tracker: tracker) }
         default:
             return nil
@@ -128,10 +138,14 @@ final class NovelTrackingManager {
                 remoteID: track.remoteID, status: track.status, lastChapterRead: track.lastChapterRead,
                 score: track.score, remoteURL: track.remoteURL
             )
-            if track.trackerID == TrackerID.novelUpdates.rawValue {
-                try await tracking.novelSites.novelUpdates.save(input)
-            } else {
-                try await tracking.novelSites.novelList.save(input)
+            let site = tracking.novelSites
+            let isUpdates = track.trackerID == TrackerID.novelUpdates.rawValue
+            try await siteCall(isUpdates ? .novelUpdates : .novelList) {
+                if isUpdates {
+                    try await site.novelUpdates.save(input)
+                } else {
+                    try await site.novelList.save(input)
+                }
             }
         default:
             throw TrackerError.api("This tracker has no novel lists.")
@@ -174,6 +188,22 @@ final class NovelTrackingManager {
             break
         default:
             break
+        }
+    }
+
+    /// One Novel Updates or NovelList call: a refused session logs out and marks the login expired.
+    private func siteCall<Result>(_ tracker: TrackerID, _ call: () async throws -> Result) async throws -> Result {
+        try await Self.siteCall(tracker, expire: { [weak tracking] in tracking?.expireLogin($0) }, call)
+    }
+
+    static func siteCall<Result>(
+        _ tracker: TrackerID, expire: (TrackerID) -> Void, _ call: () async throws -> Result
+    ) async throws -> Result {
+        do {
+            return try await call()
+        } catch NovelSiteError.needsLogin {
+            expire(tracker)
+            throw TrackerError.loginExpired(tracker)
         }
     }
 

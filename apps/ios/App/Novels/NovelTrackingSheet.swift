@@ -176,7 +176,7 @@ private struct NovelTrackEditor: View {
             get: { status },
             set: { save(NovelTrackRules.withStatus(track, $0, now: .now)) }
         )) {
-            ForEach(Self.order, id: \.self) { Text(Self.title($0)).tag($0) }
+            ForEach(NovelTrackingManager.statuses(for: tracker), id: \.self) { Text(Self.title($0)).tag($0) }
         }
         Stepper(
             "Chapters \(Int(track.lastChapterRead))\(track.totalChapters > 0 ? " / \(track.totalChapters)" : "")",

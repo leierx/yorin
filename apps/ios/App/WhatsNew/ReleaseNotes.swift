@@ -39,6 +39,7 @@ struct ReleaseNotes: Identifiable, Equatable {
     /// Newest first.
     static var all: [ReleaseNotes] {
         [
+            discordNovels2026,
             iphoneExtensions2026,
             yorinServer2026,
             removeServers2026,
@@ -619,6 +620,40 @@ extension ReleaseNotes {
                     color: .purple,
                     title: "One switch per mode",
                     detail: "Settings › Modes turns Manga, Anime, Movies & TV and Books on or off."
+                ),
+            ]
+        )
+    }
+}
+
+extension ReleaseNotes {
+    /// 0.22.25: Discord status in the release app, novel trackers, extensions on this iPhone update themselves.
+    private static var discordNovels2026: ReleaseNotes {
+        ReleaseNotes(
+            id: "2026-12-discord-novel-sites",
+            version: "0.22.25",
+            title: "Discord status and novel trackers",
+            date: DateComponents(year: 2026, month: 12),
+            highlights: [
+                Highlight(
+                    systemImage: "person.crop.circle.badge.checkmark",
+                    color: .indigo,
+                    title: "Discord status",
+                    detail: "Show what you watch or read on your Discord profile. "
+                        + "Turn it on in Settings \u{203A} Discord; it now works in the release app."
+                ),
+                Highlight(
+                    systemImage: "books.vertical.fill",
+                    color: .orange,
+                    title: "Novel Updates and NovelList",
+                    detail: "Track your novels on both. Sign in under Settings \u{203A} Tracking \u{203A} Novel sites."
+                ),
+                Highlight(
+                    systemImage: "arrow.triangle.2.circlepath",
+                    color: .blue,
+                    title: "The extension engine updates itself",
+                    detail: "The engine that runs extensions on this iPhone updates at launch, and the app tells "
+                        + "you once. Your extensions and repositories are kept."
                 ),
             ]
         )

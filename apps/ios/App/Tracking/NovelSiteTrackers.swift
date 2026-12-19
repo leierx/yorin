@@ -89,6 +89,11 @@ final class NovelSiteAccount {
         await Self.clearCookies(host: host)
     }
 
+    /// Forgets the site's cookies in the web view before a login page opens, so an old session isn't taken again.
+    func clearWebSession() async {
+        await Self.clearCookies(host: host)
+    }
+
     /// The Cookie header the web view holds for the site.
     func cookieHeader() async -> String? {
         let cookies = await Self.cookies(host: host)
@@ -182,13 +187,21 @@ struct NovelSiteLoginSheet: View {
     let account: NovelSiteAccount
     var onLoggedIn: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
+    /// The old cookies are gone and the page may load.
+    @State private var cleared = false
+    /// A page finished loading in this sheet: only then can a cookie be a new session.
+    @State private var pageLoaded = false
 
     var body: some View {
         NavigationStack {
             Group {
                 if let url = account.loginURL {
-                    NovelSiteWebView(url: url, userAgent: account.userAgent)
-                        .ignoresSafeArea(edges: .bottom)
+                    if cleared {
+                        NovelSiteWebView(url: url, userAgent: account.userAgent) { pageLoaded = true }
+                            .ignoresSafeArea(edges: .bottom)
+                    } else {
+                        ProgressView()
+                    }
                 } else {
                     Text("This page can't be opened.")
                 }
@@ -201,9 +214,12 @@ struct NovelSiteLoginSheet: View {
                 }
             }
             .task {
+                // A session left from before (an expired login) must not be accepted again
+                await account.clearWebSession()
+                cleared = true
                 // The cookie shows up some time after the page that sets it has loaded
                 while !Task.isCancelled {
-                    if await account.acceptSession() {
+                    if pageLoaded, await account.acceptSession() {
                         Haptics.play(.success)
                         onLoggedIn()
                         dismiss()
@@ -219,14 +235,32 @@ struct NovelSiteLoginSheet: View {
 private struct NovelSiteWebView: UIViewRepresentable {
     let url: URL
     let userAgent: String?
+    let onPageLoaded: () -> Void
 
-    func makeUIView(context _: Context) -> WKWebView {
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onPageLoaded)
+    }
+
+    func makeUIView(context: Context) -> WKWebView {
         let view = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        view.navigationDelegate = context.coordinator
         if let userAgent {
             view.customUserAgent = userAgent
         }
         view.load(URLRequest(url: url))
         return view
+    }
+
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        let onPageLoaded: () -> Void
+
+        init(_ onPageLoaded: @escaping () -> Void) {
+            self.onPageLoaded = onPageLoaded
+        }
+
+        func webView(_: WKWebView, didFinish _: WKNavigation!) {
+            onPageLoaded()
+        }
     }
 
     func updateUIView(_: WKWebView, context _: Context) {}

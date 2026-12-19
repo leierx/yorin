@@ -625,7 +625,7 @@ export const areas: Area[] = [
         id: 'discord-presence',
         name: 'Discord status',
         text: 'Show what you watch or read on your Discord profile, with cover and time left.',
-        on: { ios: S, android: S, tv: N, desktop: Y },
+        on: { ios: Y, android: S, tv: N, desktop: Y },
       },
       {
         id: 'contributors',

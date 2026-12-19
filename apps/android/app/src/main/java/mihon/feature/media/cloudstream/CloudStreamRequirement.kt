@@ -19,6 +19,23 @@ object CloudStreamRequirement {
         null
     }
 
+    /**
+     * Whether an install run counts as done. A first install is done once the add-on is there; an update (the
+     * add-on was already installed) only when the installer finished or the installed code now meets the requirement,
+     * so a failed mandatory update still shows as failed while the old add-on remains.
+     */
+    fun installSucceeded(
+        wasInstalled: Boolean,
+        installedNow: Boolean,
+        finishedInstalled: Boolean,
+        versionCode: Long?,
+        requiredVersionCode: Long,
+    ): Boolean = if (wasInstalled) {
+        finishedInstalled || (installedNow && !updateRequired(versionCode, requiredVersionCode))
+    } else {
+        finishedInstalled || installedNow
+    }
+
     /** The version code the installed add-on must reach. Nightly's add-on has no remote field. */
     fun required(nightly: Boolean, remote: Long?): Long {
         val minimum = CloudStreamContract.MIN_ADDON_VERSION_CODE

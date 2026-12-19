@@ -49,4 +49,17 @@ class CloudStreamRequirementTest {
         CloudStreamRequirement.shouldFetch(16 * hour, 10 * hour, true) shouldBe true
         CloudStreamRequirement.shouldFetch(10 * hour, 0, true) shouldBe true
     }
+
+    @Test
+    fun `a failed update with the old add-on still installed is a failure`() {
+        CloudStreamRequirement.installSucceeded(true, true, false, 1L, 2L) shouldBe false
+        CloudStreamRequirement.installSucceeded(true, true, false, 2L, 2L) shouldBe true
+        CloudStreamRequirement.installSucceeded(true, true, true, 1L, 2L) shouldBe true
+    }
+
+    @Test
+    fun `a first install is done once the add-on is there`() {
+        CloudStreamRequirement.installSucceeded(false, true, false, null, 2L) shouldBe true
+        CloudStreamRequirement.installSucceeded(false, false, false, null, 2L) shouldBe false
+    }
 }

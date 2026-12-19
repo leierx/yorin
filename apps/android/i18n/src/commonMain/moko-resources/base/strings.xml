@@ -3373,6 +3373,12 @@
     <string name="whats_new_84_trackers">Track novels on Novel Updates and NovelList. Sign in under Settings › Tracking › Novel sites. Beta: these sites have no official API.</string>
     <string name="whats_new_84_fixes_title">Fixes</string>
     <string name="whats_new_84_fixes">LNReader plugin repositories show their plugins in Browse › Books, and searching Settings or scrolling some lists no longer crashes.</string>
+    <string name="whats_new_85_addon_title">Keep the CloudStream add-on up to date</string>
+    <string name="whats_new_85_addon">An old CloudStream add-on now asks for the update before CloudStream opens, and the app tells you when it updated. The new add-on fixes ShowBox, StremioAddon, Vistaar and others.</string>
+    <string name="whats_new_85_novels_title">Novel trackers with names and logos</string>
+    <string name="whats_new_85_novels">Novel Updates, NovelList and Hardcover show their names and logos instead of a question mark.</string>
+    <string name="whats_new_85_webview_title">Open novel sources in WebView</string>
+    <string name="whats_new_85_webview">Novel sources have Open in WebView, and Settings › About lists the core team and GitHub contributors.</string>
     <string name="whats_new_83_cloudstream_title">CloudStream extensions</string>
     <string name="whats_new_83_cloudstream">Add a CloudStream repository and Yorin offers to install the Yorin CloudStream add-on. Backups keep your CloudStream repositories and extensions.</string>
     <string name="whats_new_83_stremio_title">Import from Stremio</string>

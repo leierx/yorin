@@ -262,6 +262,7 @@ class CloudStreamCompanion(
         if (flow.value.companion != CompanionInstall.IDLE && flow.value.companion != CompanionInstall.FAILED) {
             return false
         }
+        val wasInstalled = flow.value.installed
         flow.update { it.copy(companion = CompanionInstall.DOWNLOADING) }
         var last: InstallStep = InstallStep.Idle
         try {
@@ -287,7 +288,13 @@ class CloudStreamCompanion(
             last = InstallStep.Error
         }
         refreshInstalled()
-        val ok = last == InstallStep.Installed || flow.value.installed
+        val ok = CloudStreamRequirement.installSucceeded(
+            wasInstalled = wasInstalled,
+            installedNow = flow.value.installed,
+            finishedInstalled = last == InstallStep.Installed,
+            versionCode = flow.value.versionCode,
+            requiredVersionCode = flow.value.requiredVersionCode,
+        )
         flow.update { it.copy(companion = if (ok) CompanionInstall.IDLE else CompanionInstall.FAILED) }
         if (ok) {
             bindIfWanted()
