@@ -95,6 +95,9 @@ Bug fixes, features, translations and design help are all welcome. Start with [C
 build steps for every app from a clean clone, and none of them need our keys. Bigger changes: open an issue first, or talk
 to us in `#dev-chat` on [Discord](https://discord.gg/T8rUAeHfu2).
 
+Translations are done on [Weblate](https://hosted.weblate.org/projects/yorin/): pick your language and start
+translating, no build needed.
+
 Please read the [Code of Conduct](CODE_OF_CONDUCT.md). Report security issues privately as described in
 [SECURITY.md](SECURITY.md).
 
