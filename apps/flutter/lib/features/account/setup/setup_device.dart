@@ -219,6 +219,26 @@ class AppSetupDevice implements SetupSyncDevice {
     return report;
   }
 
+  /// Native `SetupSync.installAll`: installs rows waiting on the user's go-ahead (`system_installer`), whatever the
+  /// plan would say.
+  Future<void> installNow(SetupMirror mirror, Set<String> keys) async {
+    final mirrorRows = {for (final e in mirror.entries.entries) e.key: e.value.row};
+    for (final key in keys) {
+      final row = mirrorRows[key];
+      if (row == null || row.deleted) continue;
+      switch (await _install(row, mirrorRows, updating: false)) {
+        case SetupDone():
+          mirror.record(key, SetupStatus.done);
+        case SetupNeedsUser(:final reason):
+          mirror.record(key, SetupStatus.needsUser, reason: reason);
+        case SetupFailed(:final reason):
+          mirror.record(key, SetupStatus.failed, reason: reason);
+      }
+    }
+    mirror.commit();
+    await afterApply?.call();
+  }
+
   SetupStore? _storeFor(SetupKey key) {
     for (final store in stores) {
       if (store.handles(key)) return store;

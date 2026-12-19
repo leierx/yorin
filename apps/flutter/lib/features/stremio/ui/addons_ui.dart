@@ -3,6 +3,7 @@
 /// Sources in Movies & TV (`browse-moviestv-*.png`).
 library;
 
+import '../../cloudstream_companion/companion_ui.dart' show CloudStreamBanner;
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/services.dart';
@@ -171,6 +172,8 @@ class _StremioBrowseAddonsSectionState extends ConsumerState<StremioBrowseAddons
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Native `CloudStreamBanner`: the add-on that runs CloudStream extensions is not installed.
+        const CloudStreamBanner(),
         if (split.plain.isNotEmpty)
           SourcesSection(
             header: context.l10n.browseAddons,
@@ -755,7 +758,9 @@ class StremioAddonPage extends ConsumerWidget {
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          owner.isPaused ? context.l10n.browsePausedNotAnswering(owner.name) : context.l10n.browseRunsOn(owner.name),
+                          owner.isCompanion
+                              ? (owner.isPaused ? context.l10n.browseCsPausedLong : context.l10n.browseCsViaAddon)
+                              : (owner.isPaused ? context.l10n.browsePausedNotAnswering(owner.name) : context.l10n.browseRunsOn(owner.name)),
                           style: IosType.body.copyWith(color: owner.isPaused ? const Color(0xFFFF9500) : palette.onSurface),
                         ),
                       ),
@@ -764,7 +769,7 @@ class StremioAddonPage extends ConsumerWidget {
                 ),
               ],
             ),
-            SectionFooter(context.l10n.browseManagedByServer),
+            SectionFooter(owner.isCompanion ? context.l10n.browseCsManagedLong : context.l10n.browseManagedByServer),
           ],
           if (owner == null)
             GroupedSection(

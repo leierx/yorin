@@ -3,6 +3,7 @@
 /// report lists what each line answers). Nothing here imports `lib/social/`.
 library;
 
+import '../features/cloudstream_companion/companion_overrides.dart';
 import 'dart:async';
 import 'dart:io' show Platform;
 
@@ -184,6 +185,8 @@ List<Override> featureOverrides({required bool television, DeviceIdentity identi
   setupSyncSourcesSlotOverride,
   // A Yorin server's CloudStream extensions become managed Stremio add-ons (iOS `YorinServerHub.syncAddons`).
   ...yorinServerAddonOverrides,
+  // The CloudStream add-on on Android (docs/cloudstream-companion.md).
+  ...cloudStreamCompanionOverrides(),
   downloadNetworkProvider.overrideWith((ref) => ref.watch(pluginNetworkProvider)),
   episodeReminderSchedulerProvider.overrideWith((ref) => _BackendReminders(ref.watch(notificationBackendProvider))),
 

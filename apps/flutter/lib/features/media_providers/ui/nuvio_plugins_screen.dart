@@ -15,6 +15,8 @@ import '../../../design/widgets/ios_type.dart';
 import '../../../design/widgets/palette_extras.dart';
 import '../../../design/widgets/states.dart';
 import '../../../domain/media/media_language.dart';
+import '../../cloudstream_companion/companion_hub.dart' show cloudStreamCompanionProvider;
+import '../../cloudstream_companion/companion_ui.dart' show addCloudStreamRepository;
 import '../../sources/sheet_frame.dart';
 import '../../sources/source_links.dart';
 import '../core/nuvio_manifest.dart';
@@ -328,6 +330,15 @@ class _NuvioAddRepositoryViewState extends ConsumerState<NuvioAddRepositoryView>
       }
     }
     if (!mounted) return;
+    // A CloudStream repository goes to the CloudStream add-on that runs its extensions (native `CloudStreamLinkHost`).
+    if (previews.isEmpty && ref.read(cloudStreamCompanionProvider.notifier).supported && await _isCloudStream(text)) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      final added = await addCloudStreamRepository(context, ref, text);
+      if (added && mounted) Navigator.of(context).pop();
+      return;
+    }
+    if (!mounted) return;
     setState(() {
       _loading = false;
       _previews = previews;
@@ -335,6 +346,8 @@ class _NuvioAddRepositoryViewState extends ConsumerState<NuvioAddRepositoryView>
       _error = error;
     });
   }
+
+  Future<bool> _isCloudStream(String link) async => await ref.read(cloudStreamCompanionProvider.notifier).readLink(link) != null;
 
   Future<void> _paste(NuvioPlugins plugins) async {
     if (_link.text.isEmpty) {

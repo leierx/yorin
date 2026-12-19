@@ -1,7 +1,15 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Sources, servers and covers. Debug and profile builds add INTERNET on their own; release needs it here. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Extensions, as native Android (apps/android/app/src/main/AndroidManifest.xml): Mihon, Keiyoushi and Aniyomi
+         extensions installed as their own apps are found through the package manager (API 30+ needs this to see
+         them), and a shared one is removed through Android's uninstall. -->
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- App lock (local_auth): biometrics with the device credential as fallback. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- Library update, episode reminder and download notifications (flutter_local_notifications, Android 13+). -->
@@ -21,6 +29,13 @@
     <!-- Android TV: the same APK runs there, so leanback and touch are optional. -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <!-- The CloudStream add-on (docs/cloudstream-companion.md), as apps/android's manifest: both apps declare the
+         signature permission, so the install order doesn't matter, and only apps signed with Yorin's key can use its
+         bridge (any application id of Yorin does, the .fdev development one included, when the key matches). -->
+    <permission
+        android:name="app.yorin.cloudstream.permission.BRIDGE"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="app.yorin.cloudstream.permission.BRIDGE" />
     <application
         android:label="${appLabel}"
         android:name="${applicationName}"
@@ -28,6 +43,8 @@
         android:banner="@drawable/tv_banner"
         android:allowBackup="false"
         android:usesCleartextTraffic="true">
+        <!-- This build's own URL scheme, for DeepLinks.kt. -->
+        <meta-data android:name="app.yorin.URL_SCHEME" android:value="${yorinScheme}" />
         <!-- allowBackup off, as in apps/android: an Android cloud restore would bring back flutter_secure_storage's
              values without the Keystore key that opens them. -->
         <!-- Plain-HTTP servers on the home network (Jellyfin, Suwayomi, Yorin server, WebDAV) need cleartext. -->
@@ -148,6 +165,37 @@
         <!-- The primary icon keeps the native app's launcher component name (apps/android's
              eu.kanade.tachiyomi.ui.main.MainActivity), so the home screen icon, its place and the TV launcher entry
              survive the in-place update: launchers drop icons whose component is gone. -->
+        <!-- Search and settings intents, as apps/android's DeepLinkActivity (Assistant search, shared text, system
+             app settings); it forwards them to MainActivity, which turns them into a yorin link (DeepLinks.kt). -->
+        <activity
+            android:name=".DeepLinkActivity"
+            android:exported="true"
+            android:label="@string/deep_link_search"
+            android:launchMode="singleTask"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.SEARCH" />
+                <action android:name="com.google.android.gms.actions.SEARCH_ACTION" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="eu.kanade.tachiyomi.SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter android:label="@string/deep_link_settings">
+                <action android:name="android.intent.action.APPLICATION_PREFERENCES" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.searchable"
+                android:resource="@xml/searchable" />
+        </activity>
+
         <activity-alias
             android:name="eu.kanade.tachiyomi.ui.main.MainActivity"
             android:targetActivity=".MainActivity"
@@ -254,6 +302,9 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <!-- The CloudStream add-on and its Nightly build (package visibility, Android 11+). -->
+        <package android:name="app.yorin.cloudstream" />
+        <package android:name="app.yorin.cloudstream.nightly" />
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

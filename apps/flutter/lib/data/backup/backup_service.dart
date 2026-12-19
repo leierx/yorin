@@ -10,6 +10,7 @@ import '../db/yorin_database.dart';
 import '../settings/setting_keys.dart';
 import '../settings/settings_store.dart';
 import 'backup.dart';
+import '../../sources/mihon/repository_keys.dart';
 import 'backup_codec.dart';
 import 'backup_export.dart';
 import 'backup_merge.dart';
@@ -148,6 +149,8 @@ class BackupService {
     this.queue,
     this.mangaRepos,
     this.cloudStream,
+    this.restoresExtensionRepos = false,
+    this.restoreSourcePreferences,
   });
 
   final YorinDatabase db;
@@ -157,9 +160,17 @@ class BackupService {
   final MangaRepoLists? mangaRepos;
   final CloudStreamRepoStore? cloudStream;
 
+  /// Android, where Mihon and Aniyomi APK extensions run: a restore adds the backup's extension repos (106) to the
+  /// device's (`manga.localExtensions.repositories`), as native's `ExtensionStoreRestorer` upserts its stores.
+  final bool restoresExtensionRepos;
+
+  /// Android: applies the backup's per-source preferences (105) to the extension sources, as native's
+  /// `PreferenceRestorer.restoreSource` writes them into each source's SharedPreferences. Null elsewhere.
+  final Future<void> Function(List<BackupSourcePreferences> sources)? restoreSourcePreferences;
+
   /// The backup of this device. [extraSettings] are settings kept outside the store (the novel reader's
-  /// `novels.*` keys); the source names come from the installed sources. `extensionRepos` (106) and
-  /// `cloudStreamRepos` (7705) stay empty, as on iOS.
+  /// `novels.*` keys); the source names come from the installed sources. `extensionRepos` (106) stays empty,
+  /// as on iOS; `cloudStreamRepos` (7705) is the Android add-on's repositories (empty on iOS).
   Backup build({
     Map<int, String> sourceNames = const {},
     Map<int, String> mediaSourceNames = const {},
@@ -200,6 +211,7 @@ class BackupService {
       settings: store == null ? extraSettings : backupSettingsFrom(store, extra: extraSettings),
       queue: queue?.backupQueue() ?? const [],
       mangaRepos: mangaRepos?.current() ?? const [],
+      cloudStreamRepos: cloudStreamReposToBackup(cloudStream?.current() ?? const []),
     );
   }
 
@@ -301,6 +313,27 @@ class BackupService {
       reposAdded = added.length;
     }
 
+    var extensionReposAdded = 0;
+    if (restoresExtensionRepos && store != null && result.extensionRepos.isNotEmpty) {
+      final current = store.get(SettingKeys.localExtensionRepositories);
+      final added = extensionReposToRestore(result.extensionRepos, current);
+      if (added.isNotEmpty) await store.set(SettingKeys.localExtensionRepositories, [...current, ...added]);
+      extensionReposAdded = added.length;
+      // The store row carries its signing key (`BackupExtensionStore.signingKey`): kept beside the address, so the
+      // repository trusts its extensions before its index has been read.
+      final keyLines = extensionRepositoryKeysToRestore(result.extensionRepos, store.get(SettingKeys.localExtensionRepositoryKeys));
+      if (keyLines != null) await store.set(SettingKeys.localExtensionRepositoryKeys, keyLines);
+    }
+
+    final applySourcePreferences = restoreSourcePreferences;
+    if (applySourcePreferences != null && result.sourcePreferences.isNotEmpty) {
+      try {
+        await applySourcePreferences(result.sourcePreferences);
+      } catch (_) {
+        // Native logs a preference it can't restore and goes on; a host that is not there restores none.
+      }
+    }
+
     var queueAdded = 0;
     final queueStore = queue;
     if (queueStore != null && result.queue.isNotEmpty) {
@@ -325,7 +358,7 @@ class BackupService {
     return BackupRestoreOutcome(
       result,
       settingsApplied: applied,
-      mangaReposAdded: reposAdded,
+      mangaReposAdded: reposAdded + extensionReposAdded,
       queueAdded: queueAdded,
       cloudStreamReposAdded: cloudStreamAdded,
     );
@@ -342,3 +375,32 @@ RestoreResult _restoreDecoded(YorinDatabase db, ({Backup backup, int? now, bool 
 
 Uint8List _exportBytes(YorinDatabase db, ({BackupExportOptions options, BackupCodec codec}) args) =>
     args.codec.encode(BackupExporter(db, appId: args.codec.appId).build(args.options));
+
+/// The backup's extension repos (106) this device lacks, in the backup's order, each once (compared without a
+/// trailing slash or case in the host).
+List<String> extensionReposToRestore(List<BackupExtensionRepo> backup, List<String> local) {
+  String key(String url) {
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null) return url.trim();
+    final path = uri.path.endsWith('/') ? uri.path.substring(0, uri.path.length - 1) : uri.path;
+    return '${uri.scheme}://${uri.host.toLowerCase()}${uri.hasPort ? ':${uri.port}' : ''}$path${uri.hasQuery ? '?${uri.query}' : ''}';
+  }
+
+  final seen = {for (final url in local) key(url)};
+  return [
+    for (final repo in backup)
+      if (repo.indexUrl.trim().isNotEmpty && seen.add(key(repo.indexUrl))) repo.indexUrl.trim(),
+  ];
+}
+
+/// The key lines after the backup's repos (106) bring their signing keys, or null when nothing changes. A key the
+/// backup holds replaces the stored one for the same address, as native's store upsert does.
+List<String>? extensionRepositoryKeysToRestore(List<BackupExtensionRepo> backup, List<String> current) {
+  var lines = current;
+  for (final repo in backup) {
+    final key = repo.signingKey.trim();
+    if (repo.indexUrl.trim().isEmpty || key.isEmpty) continue;
+    lines = withRepositoryKey(lines, repo.indexUrl.trim(), key);
+  }
+  return lines.join('\n') == current.join('\n') ? null : lines;
+}

@@ -75,6 +75,14 @@ class MihonInstalledExtension {
     required this.lang,
     required this.sources,
     this.family,
+    this.isShared = false,
+    this.loaded = true,
+    this.reason,
+    this.message,
+    this.signatureHash,
+    this.iconPath,
+    this.systemInstall = false,
+    this.contentWarning,
   });
 
   factory MihonInstalledExtension.fromJson(Map<String, Object?> json) => MihonInstalledExtension(
@@ -86,6 +94,14 @@ class MihonInstalledExtension {
         lang: (json['lang'] as String?) ?? '',
         sources: _list(json['sources']).map(MihonSourceInfo.fromJson).toList(),
         family: json['family'] as String?,
+        isShared: json['isShared'] == true,
+        loaded: json['loaded'] != false,
+        reason: json['reason'] as String?,
+        message: json['message'] as String?,
+        signatureHash: json['signatureHash'] as String?,
+        iconPath: json['iconPath'] as String?,
+        systemInstall: json['systemInstall'] == true,
+        contentWarning: json['contentWarning'] as String?,
       );
 
   final String pkgName;
@@ -95,7 +111,34 @@ class MihonInstalledExtension {
   final double libVersion;
   final String lang;
   final List<MihonSourceInfo> sources;
+
+  /// The extension's own icon, as a PNG file the host drew from its package (native `ExtensionIconFetcher`).
+  final String? iconPath;
+
+  /// An update was handed to Android's installer (a shared extension): this is still the version in use, and the
+  /// system's package broadcast reloads the extension once the update is installed.
+  final bool systemInstall;
+
+  /// `SAFE`, `MIXED` or `NSFW` (native `ContentWarning`), when the host says.
+  final String? contentWarning;
   final String? family;
+
+  /// Installed system-wide as its own app (by Mihon, Keiyoushi's installer or Aniyomi), not in this app's private
+  /// folder: native's "shared" extension. Uninstalling it opens Android's uninstall.
+  final bool isShared;
+
+  /// False for an installed extension that did not load (native `Extension.NotLoaded`); [reason] says why.
+  final bool loaded;
+
+  /// The host's reason code when not [loaded]: `untrusted`, `unsupportedLibVersion`, `unsigned`, `malformed`,
+  /// `filtered` or `failed`.
+  final String? reason;
+  final String? message;
+
+  /// The signer an untrusted extension is trusted by (native `Reason.Untrusted.signatureHash`).
+  final String? signatureHash;
+
+  bool get isUntrusted => !loaded && reason == 'untrusted';
 
   /// The name without the "Tachiyomi: " or "Aniyomi: " prefix.
   String get displayName => stripFamilyPrefix(name);
@@ -114,6 +157,7 @@ class MihonAvailableExtension {
     this.iconUrl,
     this.contentWarning,
     this.family,
+    this.sources = const [],
   });
 
   factory MihonAvailableExtension.fromJson(Map<String, Object?> json) => MihonAvailableExtension(
@@ -127,7 +171,11 @@ class MihonAvailableExtension {
         lang: (json['lang'] as String?) ?? '',
         contentWarning: json['contentWarning'] as String?,
         family: json['family'] as String?,
+        sources: _list(json['sources']).map(MihonAvailableSource.fromJson).toList(),
       );
+
+  /// The sources the extension offers, each with its own language (native `Extension.Available.sources`).
+  final List<MihonAvailableSource> sources;
 
   final String name;
   final String pkg;
@@ -149,6 +197,25 @@ class MihonAvailableExtension {
   bool get isSupportedLib => (isAnime ? supportedAnimeLibVersions : supportedLibVersions).contains(libVersion);
 
   String get displayName => stripFamilyPrefix(name);
+}
+
+/// One source of an available extension (`repo` → `extensions[].sources`): Mihon lists a multi-language extension once,
+/// with a source per language.
+class MihonAvailableSource {
+  const MihonAvailableSource({required this.id, required this.name, required this.lang, this.baseUrl});
+
+  factory MihonAvailableSource.fromJson(Map<String, Object?> json) => MihonAvailableSource(
+        id: (json['id'] as String?) ?? '',
+        name: (json['name'] as String?) ?? '',
+        lang: (json['lang'] as String?) ?? '',
+        baseUrl: json['baseUrl'] as String?,
+      );
+
+  /// The source id as the host writes it (a string: it exceeds 2^53).
+  final String id;
+  final String name;
+  final String lang;
+  final String? baseUrl;
 }
 
 /// A repository's answer (`repo`): its store's name and signing key, and its extensions.

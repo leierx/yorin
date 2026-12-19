@@ -4,6 +4,7 @@ import 'models/anime.dart';
 import 'models/extras.dart';
 import 'models/manga.dart';
 import 'models/novel.dart';
+import 'models/source_preferences.dart';
 import 'models/sources.dart';
 import 'models/yorin.dart';
 import 'value.dart';
@@ -14,6 +15,7 @@ export 'models/extras.dart';
 export 'models/manga.dart';
 export 'models/media_refs.dart';
 export 'models/novel.dart';
+export 'models/source_preferences.dart';
 export 'models/sources.dart';
 export 'models/yorin.dart';
 export 'wire.dart' show BackupFormatException;
@@ -31,6 +33,9 @@ abstract final class BackupField {
   /// The old source list (name in field 0, id in field 1). Read, never written.
   static const brokenSources = 100;
   static const sources = 101;
+
+  /// Mihon's per-source preferences (`BackupSourcePreferences`).
+  static const sourcePreferences = 105;
 
   /// Mihon's APK extension repos; Android writes them, iOS and desktop skip them.
   static const extensionRepos = 106;
@@ -55,6 +60,7 @@ class Backup with BackupValue {
     this.manga = const [],
     this.categories = const [],
     this.sources = const [],
+    this.sourcePreferences = const [],
     this.extensionRepos = const [],
     this.anime = const [],
     this.animeCategories = const [],
@@ -70,6 +76,8 @@ class Backup with BackupValue {
   final List<BackupManga> manga;
   final List<BackupCategory> categories;
   final List<BackupSource> sources;
+  /// The preferences of each extension source (105), written by Android only.
+  final List<BackupSourcePreferences> sourcePreferences;
   final List<BackupExtensionRepo> extensionRepos;
 
   /// Aniyomi's anime (501, or 3 in its old layout).
@@ -101,6 +109,7 @@ class Backup with BackupValue {
     final categories = <BackupCategory>[];
     final sources = <BackupSource>[];
     final extensionRepos = <BackupExtensionRepo>[];
+    final sourcePreferences = <BackupSourcePreferences>[];
     final anime = <BackupAnime>[];
     final animeCategories = <BackupCategory>[];
     final animeSources = <BackupSource>[];
@@ -125,6 +134,8 @@ class Backup with BackupValue {
           sources.add(BackupSource.decode(r.readBytes(), broken: true));
         case BackupField.sources:
           sources.add(BackupSource.decode(r.readBytes()));
+        case BackupField.sourcePreferences:
+          sourcePreferences.add(BackupSourcePreferences.decode(r.readBytes()));
         case BackupField.extensionRepos:
           extensionRepos.add(BackupExtensionRepo.decode(r.readBytes()));
         case BackupField.isLegacy:
@@ -163,6 +174,7 @@ class Backup with BackupValue {
       manga: manga,
       categories: categories,
       sources: sources,
+      sourcePreferences: sourcePreferences,
       extensionRepos: extensionRepos,
       anime: isLegacy ? [...legacyAnime, ...anime] : anime,
       animeCategories: isLegacy
@@ -189,6 +201,9 @@ class Backup with BackupValue {
   Uint8List encode() {
     final w = ProtoWriter();
     _writeManga(w);
+    for (final prefs in sourcePreferences) {
+      w.writeBytes(BackupField.sourcePreferences, prefs.encode());
+    }
     for (final repo in extensionRepos) {
       w.writeBytes(BackupField.extensionRepos, repo.encode());
     }
@@ -254,6 +269,7 @@ class Backup with BackupValue {
     manga,
     categories,
     sources,
+    sourcePreferences,
     extensionRepos,
     anime,
     animeCategories,

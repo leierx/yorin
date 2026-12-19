@@ -192,9 +192,9 @@ class ProtoWriter {
     _writer.writeField(field, PbFieldType.O3, (value << 1) ^ (value >> 63));
   }
 
-  /// A `Float` (fixed32); 0 is never written.
-  void writeFloat(int field, double value) {
-    if (value == 0) return;
+  /// A `Float` (fixed32); 0 is left out unless [always].
+  void writeFloat(int field, double value, {bool always = false}) {
+    if (!always && value == 0) return;
     _writer.writeField(field, PbFieldType.OF, value);
   }
 

@@ -12,11 +12,12 @@ import 'package:yorin_extensions/yorin_extensions.dart';
 
 /// The plugin's channel answered by a scripted host: each call is recorded with its decoded arguments.
 class ScriptedChannel {
-  ScriptedChannel(this.answers) {
+  ScriptedChannel(this.answers, {this.delay = Duration.zero}) {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
       final args = (call.arguments as Map).cast<String, Object?>();
       final method = args['method']! as String;
       calls.add((method, (jsonDecode(args['json']! as String) as Map).cast<String, Object?>()));
+      if (delay > Duration.zero) await Future<void>.delayed(delay);
       final answer = answers[method];
       if (answer == null) return jsonEncode({'error': {'code': 'unknownMethod', 'message': method}});
       return jsonEncode(answer);
@@ -25,6 +26,7 @@ class ScriptedChannel {
 
   static const channel = MethodChannel('yorin/extensions');
   final Map<String, Object?> answers;
+  final Duration delay;
   final calls = <(String, Map<String, Object?>)>[];
 
   void dispose() =>
@@ -50,6 +52,7 @@ void main() {
   late MihonSource source;
 
   setUp(() {
+    MihonSource.resetHostCapabilities();
     channel = ScriptedChannel({
       'popular': {
         'result': {
@@ -68,21 +71,21 @@ void main() {
           'hasNextPage': true,
         },
       },
-      'details': {
+      'update': {
         'result': {
-          'url': '/m/1',
-          'title': 'One',
-          'author': 'Someone',
-          'description': 'About one.',
-          'status': 2,
-          'initialized': true,
+          'manga': {
+            'url': '/m/1',
+            'title': 'One',
+            'author': 'Someone',
+            'description': 'About one.',
+            'status': 2,
+            'initialized': true,
+          },
+          'chapters': [
+            {'url': '/c/2', 'name': 'Chapter 2', 'dateUpload': 1700000000000, 'chapterNumber': 2.0, 'memo': {'k': 2}},
+            {'url': '/c/1', 'name': 'Chapter 1', 'dateUpload': 0, 'chapterNumber': 1.0, 'scanlator': 'Team'},
+          ],
         },
-      },
-      'chapters': {
-        'result': [
-          {'url': '/c/2', 'name': 'Chapter 2', 'dateUpload': 1700000000000, 'chapterNumber': 2.0, 'memo': {'k': 2}},
-          {'url': '/c/1', 'name': 'Chapter 1', 'dateUpload': 0, 'chapterNumber': 1.0, 'scanlator': 'Team'},
-        ],
       },
       'pages': {
         'result': [
@@ -122,7 +125,7 @@ void main() {
     final listed = (await source.popular(1)).mangas.single;
     final details = await source.details(listed);
     final (method, args) = channel.calls.last;
-    expect(method, 'details');
+    expect(method, 'update');
     expect(args['source'], sourceId);
     expect(args['manga'], {
       'url': '/m/1',
@@ -133,10 +136,63 @@ void main() {
       'initialized': false,
       'memo': {'slug': 'one'},
     });
+    expect(args['fetchDetails'], isTrue);
+    expect(args['fetchChapters'], isTrue);
+    expect(args['chapters'], isEmpty);
     expect(details.author, 'Someone');
     expect(details.status, MangaStatus.completed);
     expect(details.thumbnailUrl, 'https://example.org/1.jpg');
     expect(details.initialized, isTrue);
+  });
+
+  test('opening a title is one host update, details and chapters sharing it', () async {
+    channel.dispose();
+    channel = ScriptedChannel(channel.answers, delay: const Duration(milliseconds: 30));
+    final manga = const SourceManga(url: '/m/1', title: 'One');
+    final results = await Future.wait<Object?>([source.details(manga), source.chapters(manga)]);
+    expect(channel.calls.where((c) => c.$1 == 'update'), hasLength(1));
+    expect(channel.calls.where((c) => c.$1 == 'details' || c.$1 == 'chapters'), isEmpty);
+    expect((results[0]! as SourceManga).author, 'Someone');
+    expect((results[1]! as List<SourceChapter>).map((c) => c.name), ['Chapter 2', 'Chapter 1']);
+    // Once it has answered, the next open asks again.
+    await source.chapters(manga);
+    expect(channel.calls.where((c) => c.$1 == 'update'), hasLength(2));
+  });
+
+  test('update sends the stored chapters with their memos, and can skip the details', () async {
+    await source.chapters(const SourceManga(url: '/m/1', title: 'One'));
+    final update = await source.update(
+      const SourceManga(url: '/m/1', title: 'One'),
+      existing: const [SourceChapter(url: '/c/2', name: 'Chapter 2', chapterNumber: 2)],
+      fetchDetails: false,
+    );
+    final args = channel.calls.last.$2;
+    expect(args['fetchDetails'], isFalse);
+    expect(args['fetchChapters'], isTrue);
+    expect(args['chapters'], [
+      {'url': '/c/2', 'name': 'Chapter 2', 'dateUpload': 0, 'chapterNumber': 2.0, 'memo': {'k': 2}},
+    ]);
+    expect(update.chapters, hasLength(2));
+  });
+
+  test('a host without update gets details then chapters, one after the other', () async {
+    channel.dispose();
+    channel = ScriptedChannel({
+      'details': {'result': {'url': '/m/1', 'title': 'One', 'author': 'Old host'}},
+      'chapters': {
+        'result': [
+          {'url': '/c/1', 'name': 'Chapter 1'},
+        ],
+      },
+    }, delay: const Duration(milliseconds: 20));
+    final manga = const SourceManga(url: '/m/1', title: 'One');
+    final results = await Future.wait<Object?>([source.details(manga), source.chapters(manga)]);
+    expect((results[0]! as SourceManga).author, 'Old host');
+    expect((results[1]! as List<SourceChapter>).single.name, 'Chapter 1');
+    expect(channel.calls.map((c) => c.$1), ['update', 'details', 'chapters']);
+    // The host is remembered as old: the next title skips the failed attempt.
+    await source.details(const SourceManga(url: '/m/2', title: 'Two'));
+    expect(channel.calls.map((c) => c.$1).where((m) => m == 'update'), hasLength(1));
   });
 
   test('chapters and pages round-trip, the chapter memo going back to the host', () async {

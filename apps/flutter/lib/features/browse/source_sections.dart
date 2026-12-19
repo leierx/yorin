@@ -247,8 +247,9 @@ List<BrowseSection> makeBrowseSections(
   String query = '',
 }) {
   final needle = query.trim().toLowerCase();
-  bool inLanguages(MangaSource s) =>
-      s.kind.isRemoteServer || languages.isEmpty || languages.contains(s.lang) || s.lang.isEmpty;
+  // Native `GetEnabledSources`: `lang in enabledLanguages || isLocal() || a server's source`. An empty set shows only
+  // those, in Traditional as in Modern Browse.
+  bool inLanguages(MangaSource s) => s.kind.isRemoteServer || languages.contains(s.lang);
   final visible = sources
       .where((s) => !hidden.contains('${s.id}') && inLanguages(s) && (needle.isEmpty || s.name.toLowerCase().contains(needle)))
       .toList()

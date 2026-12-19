@@ -2,11 +2,14 @@
 /// providers that follow the settings store. They fall back to their defaults until the store is open.
 library;
 
+import 'dart:ui' show PlatformDispatcher;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/settings/setting_keys.dart';
 import '../../data/settings/setting_value.dart';
 import '../../data/settings/settings_providers.dart';
+import '../sources/language_defaults.dart';
 
 /// "Show in Sources" and the other switches of Browse › Sources. Device settings, as on iOS (`UserDefaults`).
 abstract final class BrowseKeys {
@@ -81,10 +84,17 @@ final boolPrefProvider = NotifierProvider.family<SettingNotifier<bool>, bool, Bo
 final pinnedSourcesProvider = Provider<Set<String>>((ref) => ref.watch(stringsSettingProvider(SettingKeys.pinnedSources)).toSet());
 final hiddenSourcesProvider = Provider<Set<String>>((ref) => ref.watch(stringsSettingProvider(SettingKeys.hiddenSources)).toSet());
 
-/// The languages Browse lists (J2K's "source_languages"); empty means every language.
-final enabledLanguagesProvider = Provider<Set<String>>(
-  (ref) => ref.watch(stringsSettingProvider(SettingKeys.enabledLanguages)).toSet(),
-);
+/// The device's language code (native `Locale.getDefault().language`). Tests override it.
+final deviceLanguageProvider = Provider<String>((ref) => PlatformDispatcher.instance.locale.languageCode);
+
+/// The languages Browse lists (J2K's "source_languages"). Until the user chooses, "all", "en" and the device's
+/// language (native `LocaleHelper.getDefaultEnabledLanguages`); an empty choice lists no extension sources, as native.
+final enabledLanguagesProvider = Provider<Set<String>>((ref) {
+  final stored = ref.watch(stringsSettingProvider(SettingKeys.enabledLanguages));
+  final store = ref.watch(settingsStoreProvider).value;
+  if (store == null || store.isSet(SettingKeys.enabledLanguages)) return stored.toSet();
+  return defaultEnabledLanguages(ref.watch(deviceLanguageProvider));
+});
 
 final lastUsedSourceProvider = Provider<int>((ref) => ref.watch(intSettingProvider(SettingKeys.lastUsedSource)));
 

@@ -1927,6 +1927,10 @@
   "@browseActionSignIn": {
     "description": "Button on a server's health line that signs in again."
   },
+  "browseActionTrust": "Trust",
+  "@browseActionTrust": {
+    "description": "Button on an untrusted extension's health line, and in its dialog, that trusts it (native ext_trust)."
+  },
   "browseActionUpdate": "Update",
   "@browseActionUpdate": {
     "description": "Button on a source's health line that installs its update."
@@ -2263,6 +2267,10 @@
   "browseAnyGenre": "Any genre",
   "@browseAnyGenre": {
     "description": "Genre button when no genre is picked."
+  },
+  "browseAppInfo": "App info",
+  "@browseAppInfo": {
+    "description": "Opens Android's app info page of an extension installed as its own app (native ext_app_info)."
   },
   "browseBadAddonLink": "That doesn't look like an add-on link. Paste the link that ends in manifest.json.",
   "@browseBadAddonLink": {
@@ -2629,6 +2637,132 @@
   "browseCountingChapters": "Counting chapters…",
   "@browseCountingChapters": {
     "description": "Shown while a title's chapters are counted."
+  },
+  "browseCsAddFailed": "The CloudStream add-on couldn't add this repository.",
+  "@browseCsAddFailed": {
+    "description": "Error when the CloudStream add-on does not take a repository link."
+  },
+  "browseCsAddonName": "CloudStream add-on",
+  "@browseCsAddonName": {
+    "description": "Name of the CloudStream add-on (a small companion app on Android that runs CloudStream extensions), shown where add-ons say who runs them."
+  },
+  "browseCsBannerPaused": "{count, plural, =1{1 extension is paused. Your library and progress are kept.} other{{count} extensions are paused. Your library and progress are kept.}}",
+  "@browseCsBannerPaused": {
+    "description": "Banner text under the CloudStream add-on banner: how many extensions are paused.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "browseCsBannerTitle": "CloudStream add-on not installed",
+  "@browseCsBannerTitle": {
+    "description": "Banner title in Sources when CloudStream extensions are paused for lack of the add-on."
+  },
+  "browseCsExtensions": "{count, plural, =1{1 extension} other{{count} extensions}}",
+  "@browseCsExtensions": {
+    "description": "How many extensions a CloudStream repository has.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "12"
+      }
+    }
+  },
+  "browseCsFailedLine": "Couldn't load: {reason}",
+  "@browseCsFailedLine": {
+    "description": "A CloudStream extension that failed to load: the reason follows.",
+    "placeholders": {
+      "reason": {
+        "type": "String",
+        "example": "missing class"
+      }
+    }
+  },
+  "browseCsInstall": "Install add-on",
+  "@browseCsInstall": {
+    "description": "Button that installs the CloudStream add-on."
+  },
+  "browseCsInstallAction": "Install",
+  "@browseCsInstallAction": {
+    "description": "Button on the CloudStream add-on banner that installs the add-on."
+  },
+  "browseCsInstallFailed": "The add-on couldn't be installed. Check your connection and try again.",
+  "@browseCsInstallFailed": {
+    "description": "Error on the CloudStream add-on install sheet."
+  },
+  "browseCsInstallingAddon": "Installing the add-on…",
+  "@browseCsInstallingAddon": {
+    "description": "Progress text while the CloudStream add-on installs."
+  },
+  "browseCsManagedLong": "Managed by the CloudStream add-on. Install or remove extensions on the repository's page.",
+  "@browseCsManagedLong": {
+    "description": "Add-on page footer for an add-on made by an extension of the CloudStream add-on."
+  },
+  "browseCsNotNow": "Not now",
+  "@browseCsNotNow": {
+    "description": "Button that closes the CloudStream add-on install sheet without installing."
+  },
+  "browseCsOpenSource": "Open source (GPL-3.0) · Not affiliated with CloudStream",
+  "@browseCsOpenSource": {
+    "description": "Small print on the CloudStream add-on install sheet."
+  },
+  "browseCsPausedLong": "The CloudStream add-on isn't installed, so this add-on is paused. Your library and progress are kept.",
+  "@browseCsPausedLong": {
+    "description": "Add-on page: a CloudStream extension's add-on is paused because the CloudStream add-on is not installed or not answering."
+  },
+  "browseCsRemoveExtension": "Remove extension",
+  "@browseCsRemoveExtension": {
+    "description": "Action that removes an installed CloudStream extension."
+  },
+  "browseCsRemoveMessage": "Its extensions are removed from the CloudStream add-on and their add-ons go.",
+  "@browseCsRemoveMessage": {
+    "description": "Confirmation text when removing a CloudStream repository."
+  },
+  "browseCsRepoAway": "The CloudStream add-on isn't answering. Extensions are paused until it is back.",
+  "@browseCsRepoAway": {
+    "description": "CloudStream repository page: the add-on does not answer."
+  },
+  "browseCsRepoHint": "Installed extensions show up as add-ons under Movies & TV and Anime. Long-press one to remove it; ⋮ has Update all and Remove repository.",
+  "@browseCsRepoHint": {
+    "description": "Hint at the bottom of a CloudStream repository's page on Android."
+  },
+  "browseCsRepoRunsIn": "Runs in the CloudStream add-on",
+  "@browseCsRepoRunsIn": {
+    "description": "Footer of a CloudStream repository's page: where its extensions run."
+  },
+  "browseCsSettings": "Extension settings",
+  "@browseCsSettings": {
+    "description": "Row action that opens a CloudStream extension's own settings screen."
+  },
+  "browseCsSheetBody": "They're Android code made for the CloudStream app. A small free add-on runs them for Yorin, apart from your library and accounts.",
+  "@browseCsSheetBody": {
+    "description": "Body of the CloudStream add-on install sheet."
+  },
+  "browseCsSheetBodyTv": "A small free add-on runs them for Yorin. Android will ask you to install it.",
+  "@browseCsSheetBodyTv": {
+    "description": "Body of the CloudStream add-on install dialog on Android TV."
+  },
+  "browseCsSheetTitle": "CloudStream extensions need the CloudStream add-on",
+  "@browseCsSheetTitle": {
+    "description": "Title of the sheet shown when a CloudStream repository is added and the add-on is not installed."
+  },
+  "browseCsStepAdded": "The repository is added. Pick the extensions you want on its page.",
+  "@browseCsStepAdded": {
+    "description": "Second step on the CloudStream add-on install sheet."
+  },
+  "browseCsStepDownload": "Yorin downloads the add-on (about 20 MB) and Android asks you to install it.",
+  "@browseCsStepDownload": {
+    "description": "First step on the CloudStream add-on install sheet."
+  },
+  "browseCsUpdateAll": "Update all",
+  "@browseCsUpdateAll": {
+    "description": "Menu action on a CloudStream repository's page that updates every extension with an update."
+  },
+  "browseCsViaAddon": "via CloudStream add-on",
+  "@browseCsViaAddon": {
+    "description": "Small label under an add-on that the CloudStream add-on provides."
   },
   "browseCustomizeBrowse": "Customize Browse",
   "@browseCustomizeBrowse": {
@@ -3289,6 +3423,14 @@
   "@browseInclude": {
     "description": "Batch migration row button that includes a skipped series again."
   },
+  "browseIncognitoExtension": "Incognito mode",
+  "@browseIncognitoExtension": {
+    "description": "Source sheet of an extension on this device (Android): the switch that pauses reading history for the extension; native pref_incognito_mode."
+  },
+  "browseIncognitoExtensionSubtitle": "Pause reading history for extension",
+  "@browseIncognitoExtensionSubtitle": {
+    "description": "Source sheet of an extension on this device (Android): subtitle of the incognito switch; native pref_incognito_mode_extension_summary."
+  },
   "browseInstall": "Install",
   "@browseInstall": {
     "description": "Button that installs a source or extension."
@@ -3373,6 +3515,10 @@
         "type": "int"
       }
     }
+  },
+  "browseInstalledExtensions": "Installed extensions",
+  "@browseInstalledExtensions": {
+    "description": "Group label in Settings › Sources (Manga, Anime) above every extension installed on this device, whatever repository it came from (native ExtensionsScreen Installed section)."
   },
   "browseInstalledFromFile": "Installed from a file",
   "@browseInstalledFromFile": {
@@ -3596,6 +3742,10 @@
   "browseLineStoppedAnswering": "It stopped answering",
   "@browseLineStoppedAnswering": {
     "description": "Reason in a Not loading health line."
+  },
+  "browseLineUntrusted": "Untrusted",
+  "@browseLineUntrusted": {
+    "description": "Health line of an installed extension that is not signed by an added repository (native ext_untrusted)."
   },
   "browseLineUpdateReady": "Update ready",
   "@browseLineUpdateReady": {
@@ -3963,6 +4113,10 @@
   "browseNoAddonHasTitle": "None of your add-ons has this title.",
   "@browseNoAddonHasTitle": {
     "description": "Show page error when no add-on knows the title."
+  },
+  "browseNoLanguages": "None",
+  "@browseNoLanguages": {
+    "description": "Subtitle of the Languages row when no language is on, so no extension source is listed."
   },
   "browseNoLocalManga": "No local manga",
   "@browseNoLocalManga": {
@@ -4645,13 +4799,67 @@
   "@browseReorder": {
     "description": "Button next to the ADD-ONS label that opens the add-on order sheet."
   },
+  "browseRepoAdultHidden": "18+ hidden",
+  "@browseRepoAdultHidden": {
+    "description": "Accessibility label of the 18+ chip on a repository page when adult sources are hidden."
+  },
+  "browseRepoAdultShown": "18+ shown",
+  "@browseRepoAdultShown": {
+    "description": "Accessibility label of the 18+ chip on a repository page when adult sources are shown."
+  },
+  "browseRepoAllLanguagesChip": "All languages",
+  "@browseRepoAllLanguagesChip": {
+    "description": "Language chip title on a repository page when every language is shown."
+  },
+  "browseRepoAllLanguagesCount": "All languages ({count})",
+  "@browseRepoAllLanguagesCount": {
+    "description": "Language menu choice on a repository page.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "browseRepoAniyomiUnusable": "This is an Aniyomi anime extension repository. Yorin can't run Aniyomi extensions. For anime, add Stremio add-ons or plugins in Sources.",
   "@browseRepoAniyomiUnusable": {
     "description": "Message for a pasted Aniyomi repository that cannot be used here. Aniyomi, Yorin and Stremio are names."
   },
+  "browseRepoChooseYourLanguages": "Choose your languages…",
+  "@browseRepoChooseYourLanguages": {
+    "description": "Language menu button on a repository page that opens the language picker."
+  },
+  "browseRepoClearFilters": "Clear filters",
+  "@browseRepoClearFilters": {
+    "description": "Button on a repository page that resets the search and filters."
+  },
+  "browseRepoLanguageCount": "{language} ({count})",
+  "@browseRepoLanguageCount": {
+    "description": "Language menu choice on a repository page: a language and how many extensions it has.",
+    "placeholders": {
+      "language": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "browseRepoLanguageLabel": "Language: {value}",
+  "@browseRepoLanguageLabel": {
+    "description": "Accessibility label of the language chip on a repository page.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
   "browseRepoMihonUnusable": "This is a Mihon manga extension repository. Mihon extensions are Android apps: on iOS they run through a Suwayomi server. Connect one under Browse › Sources (guide: yorin.app/guides/suwayomi).",
   "@browseRepoMihonUnusable": {
     "description": "Message for a pasted Mihon repository on iOS. Mihon, Android, iOS and Suwayomi are names; keep the guide address."
+  },
+  "browseRepoNoMatch": "No extensions match",
+  "@browseRepoNoMatch": {
+    "description": "Repository page text when the search and filters leave nothing."
   },
   "browseRepoNoSources": "This repo lists no sources.",
   "@browseRepoNoSources": {
@@ -4665,6 +4873,18 @@
   "@browseRepoNotRecognised": {
     "description": "Error when adding a link of an unknown kind. Keep the file names."
   },
+  "browseRepoNothingInLanguages": "Nothing in your languages here.",
+  "@browseRepoNothingInLanguages": {
+    "description": "Repository page text when your languages have no extension to show."
+  },
+  "browseRepoSearchPrompt": "Search extensions",
+  "@browseRepoSearchPrompt": {
+    "description": "Search field prompt on a repository page."
+  },
+  "browseRepoShowAllLanguages": "Show all languages",
+  "@browseRepoShowAllLanguages": {
+    "description": "Button on a repository page that lists every language."
+  },
   "browseRepoSourcesLower": "{count} sources",
   "@browseRepoSourcesLower": {
     "description": "Part of a repository's detail line (Manga repo · 12 sources · signed).",
@@ -4673,6 +4893,27 @@
         "type": "int"
       }
     }
+  },
+  "browseRepoStatusAll": "All",
+  "@browseRepoStatusAll": {
+    "description": "Status filter choice on a repository page: no filter."
+  },
+  "browseRepoStatusLabel": "Status: {value}",
+  "@browseRepoStatusLabel": {
+    "description": "Accessibility label of the status chip on a repository page.",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "browseRepoStatusNotInstalled": "Not installed",
+  "@browseRepoStatusNotInstalled": {
+    "description": "Status filter choice on a repository page: only extensions not installed."
+  },
+  "browseRepoStatusUpdates": "Updates",
+  "@browseRepoStatusUpdates": {
+    "description": "Status filter choice on a repository page: only extensions with an update."
   },
   "browseRepoSummary": "{kind} · {count, plural, other{{count} sources}}",
   "@browseRepoSummary": {
@@ -4690,6 +4931,10 @@
   "browseRepoUnusable": "This link isn't a repository Yorin can use.",
   "@browseRepoUnusable": {
     "description": "Message for a pasted link that is not a usable repository; a hint sentence follows. Yorin is the app's name."
+  },
+  "browseRepoYourLanguages": "Your languages",
+  "@browseRepoYourLanguages": {
+    "description": "Language chip and menu choice on a repository page: the languages set in Settings."
   },
   "browseRepository": "Repository",
   "@browseRepository": {
@@ -5167,6 +5412,10 @@
   "browseShareLink": "Share link",
   "@browseShareLink": {
     "description": "Accessibility label of the button that shares a source's repository link."
+  },
+  "browseSharedExtension": "Installed as its own app",
+  "@browseSharedExtension": {
+    "description": "About line of an extension installed system-wide (shared with Mihon and other apps), not inside Yorin."
   },
   "browseSharedFolders": "Shared folders",
   "@browseSharedFolders": {
@@ -5647,7 +5896,7 @@
   },
   "browseUninstall": "Uninstall",
   "@browseUninstall": {
-    "description": "Button, swipe action and menu item that uninstalls a source or extension."
+    "description": "Uninstalls an extension (native ext_uninstall)."
   },
   "browseUninstallMessage": "Titles in your library stay. You can install it again from its repository.",
   "@browseUninstallMessage": {
@@ -5682,6 +5931,18 @@
   "browseUnpin": "Unpin",
   "@browseUnpin": {
     "description": "Swipe action, menu item and accessibility action that unpins a source."
+  },
+  "browseUntrustedExtensions": "Untrusted",
+  "@browseUntrustedExtensions": {
+    "description": "Group label above the installed extensions that are not trusted yet, with Trust and Uninstall (native ExtensionsScreen Untrusted section)."
+  },
+  "browseUntrustedMessage": "Malicious extensions can read any stored login credentials or execute arbitrary code.\n\nBy trusting this extension, you accept these risks.",
+  "@browseUntrustedMessage": {
+    "description": "Body of the dialog that asks to trust an extension (native untrusted_extension_message)."
+  },
+  "browseUntrustedTitle": "Untrusted extension",
+  "@browseUntrustedTitle": {
+    "description": "Title of the dialog that asks to trust an extension (native untrusted_extension)."
   },
   "browseUnverified": "Unverified",
   "@browseUnverified": {
@@ -26116,9 +26377,25 @@
   "@settingsAdvancedCoverCacheCleared": {
     "description": "Settings › Advanced: result shown after Clear cover cache."
   },
+  "settingsAdvancedExtensionsHeader": "Extensions",
+  "@settingsAdvancedExtensionsHeader": {
+    "description": "Settings › Advanced (Android): header of the group with the extension actions."
+  },
   "settingsAdvancedFooter": "Clearing the database removes manga that are not in your library and have no reading history.",
   "@settingsAdvancedFooter": {
     "description": "Settings › Advanced: footer under the clear buttons."
+  },
+  "settingsAdvancedInstaller": "Installer",
+  "@settingsAdvancedInstaller": {
+    "description": "Settings › Advanced › Extensions (Android): how an extension chosen from a repository is installed; native ext_installer_pref."
+  },
+  "settingsAdvancedInstallerLegacy": "Legacy",
+  "@settingsAdvancedInstallerLegacy": {
+    "description": "Installer choice that opens Android's install screen for the extension; native ext_installer_legacy."
+  },
+  "settingsAdvancedInstallerPrivate": "Private",
+  "@settingsAdvancedInstallerPrivate": {
+    "description": "Installer choice that keeps the extension as a private copy inside the app; native ext_installer_private."
   },
   "settingsAdvancedRemovedManga": "{count, plural, other{Removed {count} manga.}}",
   "@settingsAdvancedRemovedManga": {
@@ -26128,6 +26405,10 @@
         "type": "int"
       }
     }
+  },
+  "settingsAdvancedRevokeTrust": "Revoke trusted unknown extensions",
+  "@settingsAdvancedRevokeTrust": {
+    "description": "Settings › Advanced (Android): button row that forgets every extension the user chose to trust."
   },
   "settingsAppIcon": "App icon",
   "@settingsAppIcon": {
@@ -26202,6 +26483,18 @@
   "settingsBookSources": "Book sources",
   "@settingsBookSources": {
     "description": "Settings: page title for the book sources."
+  },
+  "settingsBrowseAllowedWarnings": "Allowed content warnings",
+  "@settingsBrowseAllowedWarnings": {
+    "description": "Settings › Browse (Android): header of the group choosing which content warnings of extensions are allowed; native pref_allowed_content_warnings."
+  },
+  "settingsBrowseApplyWarningsToInstalled": "Also apply to installed extensions",
+  "@settingsBrowseApplyWarningsToInstalled": {
+    "description": "Settings › Browse (Android): switch that makes the content warning filter also stop installed extensions from loading."
+  },
+  "settingsBrowseApplyWarningsToInstalledSubtitle": "When off, extensions you already installed keep loading and updating regardless of their warning",
+  "@settingsBrowseApplyWarningsToInstalledSubtitle": {
+    "description": "Settings › Browse (Android): subtitle of the switch that applies the content warning filter to installed extensions."
   },
   "settingsBrowseCardCover": "Cover",
   "@settingsBrowseCardCover": {
@@ -26376,6 +26669,22 @@
   "settingsBrowseTraditionalSummary": "Your sources in a list, grouped by language.",
   "@settingsBrowseTraditionalSummary": {
     "description": "Settings › Browse › Browse style: accessibility hint of the Traditional choice."
+  },
+  "settingsBrowseWarningMixed": "Mixed",
+  "@settingsBrowseWarningMixed": {
+    "description": "Settings › Browse (Android): the content warning of extensions that may have both safe and 18+ content."
+  },
+  "settingsBrowseWarningNsfw": "18+",
+  "@settingsBrowseWarningNsfw": {
+    "description": "Settings › Browse (Android): the content warning of extensions focused on 18+ content."
+  },
+  "settingsBrowseWarningSafe": "Safe",
+  "@settingsBrowseWarningSafe": {
+    "description": "Settings › Browse (Android): the content warning of extensions without 18+ content."
+  },
+  "settingsBrowseWarningsInfo": "Installed extensions that aren't loaded stay listed without their sources; ones you haven't installed are hidden. This does not prevent unofficial or potentially incorrectly flagged extensions from surfacing 18+ content within the app.",
+  "@settingsBrowseWarningsInfo": {
+    "description": "Settings › Browse (Android): footer under the content warning filter."
   },
   "settingsCategories": "Categories",
   "@settingsCategories": {

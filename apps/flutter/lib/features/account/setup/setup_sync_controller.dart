@@ -9,13 +9,19 @@ import '../../../data/account/setup/setup_mirror.dart';
 import '../../../data/account/setup/setup_overview.dart';
 import '../../../data/account/setup/setup_plan.dart';
 import '../../../data/account/setup/setup_sync.dart';
+import '../../../data/settings/setting_keys.dart';
 import '../../../data/settings/settings_providers.dart';
 import '../../../data/settings/settings_store.dart';
 import '../../../l10n/l10n.dart';
 import '../../../sources/js/js_sources_provider.dart';
 import '../../../sources/media/media_providers.dart';
+import '../../../sources/mihon/mihon_sources.dart';
+import '../../../sources/mihon/repository_keys.dart';
 import '../../../sources/novel/novel_providers.dart';
+import '../../browse/browse_prefs.dart' show stringsSettingProvider;
+import '../../sources/sources_catalog.dart' show mihonRepoUrlsProvider, mihonRepositoriesProvider;
 import '../account_state.dart';
+import 'mihon_setup_store.dart';
 import 'setup_device.dart';
 import 'setup_stores.dart';
 
@@ -113,11 +119,13 @@ class SetupSyncController extends Notifier<SetupSyncState> {
     return made;
   }
 
-  static SetupPlatform get _platform => SetupPlatform(switch (defaultTargetPlatform) {
-    TargetPlatform.iOS => SetupOs.ios,
-    TargetPlatform.android => SetupOs.android,
-    _ => SetupOs.desktop,
-  });
+  /// Android installs Mihon extensions into the app's private folder, so they are set up without asking, as native
+  /// with its private installer (`PlanPlatform("android", "private")`).
+  static SetupPlatform get _platform => switch (defaultTargetPlatform) {
+    TargetPlatform.iOS => const SetupPlatform(SetupOs.ios),
+    TargetPlatform.android => const SetupPlatform(SetupOs.android, installer: 'private'),
+    _ => const SetupPlatform(SetupOs.desktop),
+  };
 
   Future<AppSetupDevice?> _loadDevice() async {
     final existing = _device;
@@ -137,12 +145,36 @@ class SetupSyncController extends Notifier<SetupSyncState> {
     await add(() async => JsSetupStore(await ref.read(jsExtensionManagerProvider.future)));
     await add(() async => MediaSetupStore(await ref.read(mediaSourceManagerProvider.future)));
     await add(() async => NovelSetupStore(await ref.read(novelSourceManagerProvider.future)));
+    // Native's `repo:mihon-apk:` / `ext:mihon-apk:` (and Aniyomi's): where extensions run on this device.
+    if (defaultTargetPlatform == TargetPlatform.android && ref.read(mihonEnabledProvider)) {
+      stores.add(MihonSetupStore(MihonSetupDeps(
+        extensions: ref.read(mihonExtensionsProvider),
+        repositoryUrls: () => ref.read(mihonRepoUrlsProvider),
+        rememberRepository: (url) async {
+          final urls = ref.read(mihonRepoUrlsProvider);
+          if (!urls.contains(url)) {
+            await ref.read(stringsSettingProvider(SettingKeys.localExtensionRepositories).notifier).set([...urls, url]);
+          }
+          ref.invalidate(mihonRepositoriesProvider);
+        },
+        forgetRepository: (url) async {
+          final urls = ref.read(mihonRepoUrlsProvider).where((u) => u != url).toList();
+          await ref.read(stringsSettingProvider(SettingKeys.localExtensionRepositories).notifier).set(urls);
+          final lines = ref.read(stringsSettingProvider(SettingKeys.localExtensionRepositoryKeys));
+          await ref.read(stringsSettingProvider(SettingKeys.localExtensionRepositoryKeys).notifier).set(pruneRepositoryKeys(lines, urls));
+          ref.invalidate(mihonRepositoriesProvider);
+        },
+      )));
+    }
     stores.addAll(ref.read(extraSetupStoresProvider));
     late final AppSetupDevice device;
     stores.add(ChoicesSetupStore(
       store,
       installedIds: () => device.installedSourceIds(),
       mirrorKeys: () => mirror.entries.keys,
+      sourceSettings: defaultTargetPlatform == TargetPlatform.android && ref.read(mihonEnabledProvider)
+          ? _MihonSourceSettings(ref.read(mihonExtensionsProvider))
+          : null,
     ));
     device = AppSetupDevice(
       stores: stores,
@@ -248,6 +280,19 @@ class SetupSyncController extends Notifier<SetupSyncState> {
     await refresh();
   }
 
+  /// Install (one row) and Install all on rows waiting for an installer (native `installAllSetup`).
+  Future<void> installNow(Set<String> keys) async {
+    final device = await _loadDevice();
+    if (device == null || keys.isEmpty) return;
+    state = state.copyWith(busy: {...state.busy, ...keys});
+    try {
+      await device.installNow(await _loadMirror(), keys);
+    } finally {
+      state = state.copyWith(busy: {...state.busy}..removeAll(keys));
+    }
+    await refresh();
+  }
+
   /// Looks at the rows waiting on the user or a source again (after the user added a link or signed in), without
   /// a sync.
   Future<void> reevaluate() async {
@@ -269,4 +314,16 @@ class SetupSyncController extends Notifier<SetupSyncState> {
     (await _loadMirror()).forget();
     state = state.copyWith(overview: SetupOverview());
   }
+}
+
+/// The extension host's source settings (native `AndroidSetupDevice.sourcePrefs` and `writeSourcePrefs`).
+class _MihonSourceSettings implements SourceSettingsAccess {
+  _MihonSourceSettings(this._extensions);
+  final MihonExtensions _extensions;
+
+  @override
+  Future<Map<String, Object?>> read(String id) => _extensions.sourceSettings(id);
+
+  @override
+  Future<void> write(String id, Map<String, Object?> settings) => _extensions.writeSourceSettings(id, settings);
 }

@@ -48,6 +48,27 @@ class AddRepoLink extends ExternalLink {
   int get hashCode => repoUrl.hashCode;
 }
 
+/// `<scheme>://search?q=`: a search another app asked for (Assistant, shared text; Android `DeepLinkActivity`).
+class SearchLink extends ExternalLink {
+  const SearchLink(this.query);
+  final String query;
+
+  @override
+  bool operator ==(Object other) => other is SearchLink && other.query == query;
+  @override
+  int get hashCode => query.hashCode;
+}
+
+/// `<scheme>://settings`: the system's app settings entry (`APPLICATION_PREFERENCES`) opens Settings.
+class AppSettingsLink extends ExternalLink {
+  const AppSettingsLink();
+
+  @override
+  bool operator ==(Object other) => other is AppSettingsLink;
+  @override
+  int get hashCode => 0;
+}
+
 /// A tracker's OAuth redirect: [service] is the host (`anilist-auth`, `myanimelist-auth`...). The tracker code
 /// takes the whole [uri].
 class TrackerCallbackLink extends ExternalLink {
@@ -144,6 +165,11 @@ ExternalLink? parseExternalLink(Uri uri, {String scheme = defaultUrlScheme}) {
 
   if (uriScheme == scheme.toLowerCase()) {
     if (host == 'auth-callback') return AuthCallbackLink(uri);
+    if (host == 'search') {
+      final query = uri.queryParameters['q'];
+      return query == null || query.isEmpty ? null : SearchLink(query);
+    }
+    if (host == 'settings') return const AppSettingsLink();
     final code = deviceLoginCode(uri.toString(), scheme: scheme);
     return code == null ? null : DeviceLoginLink(code);
   }

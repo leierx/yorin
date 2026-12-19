@@ -2,6 +2,7 @@
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:yorin_extensions/yorin_extensions.dart' show ExtensionHostException;
 
 import '../../data/settings/setting_keys.dart';
 import '../../sources/js/js_http.dart';
@@ -10,6 +11,7 @@ import '../../sources/media/media_providers.dart';
 import '../../sources/mihon/mihon_models.dart';
 import '../../sources/mihon/local_runtime.dart' show localRuntimeChannelProvider;
 import '../../sources/mihon/mihon_sources.dart';
+import '../../sources/mihon/repository_keys.dart';
 import '../../sources/novel/novel_providers.dart';
 import '../../sources/runtime/aix/aix_sources.dart' show aidokuSourceListsKey, aixInstalledProvider;
 import '../browse/browse_prefs.dart';
@@ -168,10 +170,23 @@ class SourceRepositories {
   /// Native `LocalExtensionsHub.addRepository`: the link is trimmed, the runtime starts and the index is fetched (not
   /// read from a remembered listing), and the same address is kept once.
   Future<MihonRepository> addDeviceRepository(String link) async {
-    final url = link.trim();
+    final url = DeviceRepositoryLink.normalise(link);
     final repository = await ref.read(mihonExtensionsProvider).repository(url, fresh: true);
     await _rememberDeviceRepository(url);
     return repository;
+  }
+
+  /// Native drops a removed store's row, key included.
+  Future<void> _forgetRepositoryKey(List<String> remaining) async {
+    final notifier = ref.read(stringsSettingProvider(SettingKeys.localExtensionRepositoryKeys).notifier);
+    final lines = ref.read(stringsSettingProvider(SettingKeys.localExtensionRepositoryKeys));
+    final kept = pruneRepositoryKeys(lines, remaining);
+    if (kept.join('\n') != lines.join('\n')) await notifier.set(kept);
+    final names = ref.read(stringsSettingProvider(SettingKeys.localExtensionRepositoryNames));
+    final keptNames = pruneRepositoryKeys(names, remaining);
+    if (keptNames.join('\n') != names.join('\n')) {
+      await ref.read(stringsSettingProvider(SettingKeys.localExtensionRepositoryNames).notifier).set(keptNames);
+    }
   }
 
   Future<void> _rememberDeviceRepository(String url) async {
@@ -187,7 +202,7 @@ class SourceRepositories {
       return AddRefused(SourceLinkKind.unsupported, currentL10n().browseAndroidRepoHere);
     }
     try {
-      final link = url.trim();
+      final link = DeviceRepositoryLink.normalise(url);
       final repository = await ref.read(mihonExtensionsProvider).repository(link, fresh: true);
       await _rememberDeviceRepository(link);
       return AddedRepository(SourceLinkKind.unsupported, link, repository.name.isEmpty ? link : repository.name);
@@ -212,6 +227,7 @@ class SourceRepositories {
         // updates and a later add reads the index again.
         final urls = ref.read(mihonRepoUrlsProvider).where((u) => u != repo.url).toList();
         await ref.read(stringsSettingProvider(SettingKeys.localExtensionRepositories).notifier).set(urls);
+        await _forgetRepositoryKey(urls);
         await ref.read(localRuntimeChannelProvider).forgetRepository(repo.url);
         ref.invalidate(mihonRepositoriesProvider);
       case CatalogRuntime.media:
@@ -262,6 +278,7 @@ class SourceRepositories {
 
 /// A short sentence for an error (no `Exception: ` prefix).
 String installErrorText(Object error) {
+  if (error is ExtensionHostException) return error.message;
   final text = '$error';
   for (final prefix in const ['Exception: ', 'Bad state: ', 'Invalid argument(s): ']) {
     if (text.startsWith(prefix)) return text.substring(prefix.length);

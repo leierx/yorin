@@ -161,12 +161,23 @@ class _SetupSheetState extends ConsumerState<SetupSheet> {
               SettingsGroup(
                 header: context.l10n.accountNeedsYou,
                 children: [
+                  if (overview.needsYou.where((i) => i.installsHere).length > 1)
+                    _installAllRow(overview.needsYou.where((i) => i.installsHere).map((i) => i.key).toSet(), setup.busy),
                   for (final item in overview.needsYou)
                     _row(
                       item,
                       tint: palette.primary,
                       skippable: true,
-                      trailing: opener == null
+                      trailing: item.installsHere
+                          ? (setup.busy.contains(item.key)
+                              ? const CupertinoActivityIndicator()
+                              : ProminentButton(
+                                  title: item.action,
+                                  small: true,
+                                  expand: false,
+                                  onPressed: () => unawaited(_controller.installNow({item.key})),
+                                ))
+                          : opener == null
                           ? null
                           : ProminentButton(
                               title: item.action,
@@ -335,6 +346,20 @@ class _SetupSheetState extends ConsumerState<SetupSheet> {
       onTap: toggle,
     );
   }
+
+  /// Native "Install all" (`setup_install_all`) over the rows waiting for an installer.
+  Widget _installAllRow(Set<String> keys, Set<String> busy) => AccountListRow(
+        minHeight: 50,
+        title: const SizedBox.shrink(),
+        trailing: keys.any(busy.contains)
+            ? const CupertinoActivityIndicator()
+            : ProminentButton(
+                title: context.l10n.browseInstallAll,
+                small: true,
+                expand: false,
+                onPressed: () => unawaited(_controller.installNow(keys)),
+              ),
+      );
 
   Widget _row(SetupOverviewItem item, {IconData? icon, required Color tint, bool skippable = false, Widget? trailing}) {
     // iOS `rowContent`: HStack(spacing: 12) of a 38 pt tinted square (the symbol, or the monogram in subheadline

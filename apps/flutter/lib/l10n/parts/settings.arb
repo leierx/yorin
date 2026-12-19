@@ -2754,5 +2754,47 @@
   "settingsNotifyOpen": "Open",
   "@settingsNotifyOpen": {
     "description": "Linux notification: the default action that opens the app."
-  }
+  },
+  "settingsBrowseAllowedWarnings": "Allowed content warnings",
+  "@settingsBrowseAllowedWarnings": {
+    "description": "Settings › Browse (Android): header of the group choosing which content warnings of extensions are allowed; native pref_allowed_content_warnings."
+  },
+  "settingsBrowseWarningSafe": "Safe",
+  "@settingsBrowseWarningSafe": {
+    "description": "Settings › Browse (Android): the content warning of extensions without 18+ content."
+  },
+  "settingsBrowseWarningMixed": "Mixed",
+  "@settingsBrowseWarningMixed": {
+    "description": "Settings › Browse (Android): the content warning of extensions that may have both safe and 18+ content."
+  },
+  "settingsBrowseWarningNsfw": "18+",
+  "@settingsBrowseWarningNsfw": {
+    "description": "Settings › Browse (Android): the content warning of extensions focused on 18+ content."
+  },
+  "settingsBrowseApplyWarningsToInstalled": "Also apply to installed extensions",
+  "@settingsBrowseApplyWarningsToInstalled": {
+    "description": "Settings › Browse (Android): switch that makes the content warning filter also stop installed extensions from loading."
+  },
+  "settingsBrowseApplyWarningsToInstalledSubtitle": "When off, extensions you already installed keep loading and updating regardless of their warning",
+  "@settingsBrowseApplyWarningsToInstalledSubtitle": {
+    "description": "Settings › Browse (Android): subtitle of the switch that applies the content warning filter to installed extensions."
+  },
+  "settingsBrowseWarningsInfo": "Installed extensions that aren't loaded stay listed without their sources; ones you haven't installed are hidden. This does not prevent unofficial or potentially incorrectly flagged extensions from surfacing 18+ content within the app.",
+  "@settingsBrowseWarningsInfo": {
+    "description": "Settings › Browse (Android): footer under the content warning filter."
+  },
+  "settingsAdvancedExtensionsHeader": "Extensions",
+  "@settingsAdvancedExtensionsHeader": {
+    "description": "Settings › Advanced (Android): header of the group with the extension actions."
+  },
+  "settingsAdvancedRevokeTrust": "Revoke trusted unknown extensions",
+  "@settingsAdvancedRevokeTrust": {
+    "description": "Settings › Advanced (Android): button row that forgets every extension the user chose to trust."
+  },
+  "settingsAdvancedInstaller": "Installer",
+  "@settingsAdvancedInstaller": {"description": "Settings › Advanced › Extensions (Android): how an extension chosen from a repository is installed; native ext_installer_pref."},
+  "settingsAdvancedInstallerLegacy": "Legacy",
+  "@settingsAdvancedInstallerLegacy": {"description": "Installer choice that opens Android's install screen for the extension; native ext_installer_legacy."},
+  "settingsAdvancedInstallerPrivate": "Private",
+  "@settingsAdvancedInstallerPrivate": {"description": "Installer choice that keeps the extension as a private copy inside the app; native ext_installer_private."}
 }

@@ -4,6 +4,7 @@
 /// or Emby, and the other index files beside a repository are found. Nothing is added here.
 library;
 
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../sources/js/js_http.dart';
@@ -83,6 +84,22 @@ class AddLinkDetector {
         target = found.first.$2;
         targetBody = null;
         siblings = [for (final (k, u) in found.skip(1)) SiblingCandidate(k, [u])];
+      } else if (defaultTargetPlatform == TargetPlatform.android && DeviceRepositoryLink.isFolder(address)) {
+        // Android runs Mihon's and Aniyomi's extensions: a repository given as its folder has its `index.min.json`
+        // (or `repo.json`) in it.
+        for (final name in const ['index.min.json', 'repo.json']) {
+          final file = Uri.parse(DeviceRepositoryLink.normalise(address.toString()).replaceFirst(RegExp(r'index\.min\.json$'), name));
+          final fileBody = await fetchText(file);
+          if (fileBody == null) continue;
+          final fileKind = SourceLinks.detectLink(file.toString(), fetched: fileBody);
+          if (fileKind != SourceLinkKind.unsupported) continue;
+          kind = fileKind;
+          target = file;
+          targetBody = fileBody;
+          siblings = const [];
+          break;
+        }
+        if (kind == SourceLinkKind.unknown) kind = await probeServer(address) ?? kind;
       } else if (await probeServer(address) case final probed?) {
         kind = probed;
       }

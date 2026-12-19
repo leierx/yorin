@@ -68,6 +68,36 @@ abstract final class SettingKeys {
   static const localExtensionRepositories =
       StringsKey('manga.localExtensions.repositories', SettingKind.strings, [], synced: false);
 
+  /// Native `SourcePreferences.incognitoExtensions` (`incognito_extensions`): the packages of the extensions whose
+  /// reading history is paused (Extension details › Incognito mode).
+  static const incognitoExtensions = StringsKey('incognito_extensions', SettingKind.strings, [], synced: false);
+
+  /// The signing key of each device repository, one `url<TAB>key` line per repository: native keeps it in its
+  /// `extension_store` table next to the address, so a repository added while offline, or restored from a backup that
+  /// carries its key, still makes its extensions trusted (`TrustExtension`).
+  static const localExtensionRepositoryKeys =
+      StringsKey('manga.localExtensions.repositoryKeys', SettingKind.strings, [], synced: false);
+
+  /// Native `BasePreferences.extensionInstaller` (`extension_installer`): how an extension chosen from a repository is
+  /// installed. `packageInstaller` (native's default) hands it to Android's installer, `legacy` opens the system install
+  /// screen, `private` keeps a private copy in this app. A restore from the account always installs privately.
+  static const extensionInstaller = StringKey('extension_installer', SettingKind.string, 'packageInstaller', synced: false);
+
+  /// The name of each device repository (its `repo.json` or index name), one `url<TAB>name` line per repository: native
+  /// keeps it in its `extension_store` row, so the screens show "Keiyoushi" even while the index can't be read.
+  static const localExtensionRepositoryNames =
+      StringsKey('manga.localExtensions.repositoryNames', SettingKind.strings, [], synced: false);
+
+  /// Native `SourcePreferences.enabledContentWarnings` (`enabled_content_warnings`): which `ContentWarning` names
+  /// (`SAFE`, `MIXED`, `NSFW`) extensions may have to be offered and loaded.
+  static const enabledContentWarnings =
+      StringsKey('enabled_content_warnings', SettingKind.strings, ['SAFE', 'MIXED', 'NSFW'], synced: false);
+
+  /// Native `SourcePreferences.applyContentWarningsToInstalled`: whether the filter also stops installed extensions
+  /// from loading.
+  static const applyContentWarningsToInstalled =
+      BoolKey('apply_content_warnings_to_installed', SettingKind.bool, true, synced: false);
+
   // Library.
   /// 0 list, 1 compact grid, 2 comfortable grid, 3 cover only grid.
   static const libraryLayout = IntKey('pref_display_library_layout', SettingKind.int, 2);

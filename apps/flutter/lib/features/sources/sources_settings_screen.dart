@@ -4,10 +4,12 @@
 /// installed and not. Other features add their server blocks to a section through [sourcesTabExtrasProvider].
 library;
 
+import '../cloudstream_companion/companion_ui.dart' show CloudStreamBanner;
 import 'dart:async';
 import 'dart:io' show File;
 
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -52,6 +54,7 @@ import 'repository_siblings.dart' show repositoryLabel;
 import '../../sources/runtime/aix/aix_sources.dart' show aixInstalledProvider;
 import 'sheet_frame.dart';
 import 'source_health.dart';
+import 'installed_extensions_group.dart';
 import 'source_sheet.dart' show installedHealthLine, showInstalledSourceSheet;
 import 'source_health_screen.dart';
 import 'source_widgets.dart';
@@ -499,7 +502,7 @@ class _SourcesSettingsScreenState extends ConsumerState<SourcesSettingsScreen> {
                 icon: CupertinoIcons.globe,
                 color: CupertinoColors.systemBlue,
                 title: context.l10n.browseLanguages,
-                subtitle: enabled.isEmpty ? context.l10n.browseAllLanguages : sortedLanguages(enabled).map(languageName).join(', '),
+                subtitle: enabled.isEmpty ? context.l10n.browseNoLanguages : sortedLanguages(enabled).map(languageName).join(', '),
                 onTap: () => showSourcesLanguagesSheet(context),
               ),
               _NavRow(
@@ -902,7 +905,9 @@ class _TabSection extends ConsumerWidget {
         ),
         // iOS (0.22.23): builds without the extension runtime (the public ones, for now) don't offer a switch with
         // nothing behind it.
-        if ((tab == SourcesTab.manga || tab == SourcesTab.anime) && ref.watch(mihonSupportedProvider))
+        // On Android extensions run natively, as in the native app: the switch exists only for iOS, where it lets
+        // Android-format extensions run.
+        if (defaultTargetPlatform == TargetPlatform.iOS && (tab == SourcesTab.manga || tab == SourcesTab.anime) && ref.watch(mihonSupportedProvider))
           const OnThisDeviceSection(),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -939,6 +944,7 @@ class _TabSection extends ConsumerWidget {
                       onPush: onPush,
                     );
                 return [
+                  const CloudStreamBanner(),
                   if (split.plain.isNotEmpty || split.groups.isNotEmpty)
                     _GroupLabel(
                       context.l10n.browseGroupAddOns,
@@ -981,6 +987,8 @@ class _TabSection extends ConsumerWidget {
             ],
           ),
         ),
+        if (defaultTargetPlatform == TargetPlatform.android && (tab == SourcesTab.manga || tab == SourcesTab.anime))
+          InstalledExtensionsGroup(tab: tab),
         for (final extra in extras) extra(context),
       ],
     );

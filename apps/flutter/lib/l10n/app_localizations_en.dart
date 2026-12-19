@@ -1402,6 +1402,9 @@ class L10nEn extends L10n {
   String get browseActionSignIn => 'Sign in';
 
   @override
+  String get browseActionTrust => 'Trust';
+
+  @override
   String get browseActionUpdate => 'Update';
 
   @override
@@ -1633,6 +1636,9 @@ class L10nEn extends L10n {
 
   @override
   String get browseAnyGenre => 'Any genre';
+
+  @override
+  String get browseAppInfo => 'App info';
 
   @override
   String get browseBadAddonLink =>
@@ -1921,6 +1927,119 @@ class L10nEn extends L10n {
 
   @override
   String get browseCountingChapters => 'Counting chapters…';
+
+  @override
+  String get browseCsAddFailed =>
+      'The CloudStream add-on couldn\'t add this repository.';
+
+  @override
+  String get browseCsAddonName => 'CloudStream add-on';
+
+  @override
+  String browseCsBannerPaused(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count extensions are paused. Your library and progress are kept.',
+      one: '1 extension is paused. Your library and progress are kept.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get browseCsBannerTitle => 'CloudStream add-on not installed';
+
+  @override
+  String browseCsExtensions(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count extensions',
+      one: '1 extension',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String browseCsFailedLine(String reason) {
+    return 'Couldn\'t load: $reason';
+  }
+
+  @override
+  String get browseCsInstall => 'Install add-on';
+
+  @override
+  String get browseCsInstallAction => 'Install';
+
+  @override
+  String get browseCsInstallFailed =>
+      'The add-on couldn\'t be installed. Check your connection and try again.';
+
+  @override
+  String get browseCsInstallingAddon => 'Installing the add-on…';
+
+  @override
+  String get browseCsManagedLong =>
+      'Managed by the CloudStream add-on. Install or remove extensions on the repository\'s page.';
+
+  @override
+  String get browseCsNotNow => 'Not now';
+
+  @override
+  String get browseCsOpenSource =>
+      'Open source (GPL-3.0) · Not affiliated with CloudStream';
+
+  @override
+  String get browseCsPausedLong =>
+      'The CloudStream add-on isn\'t installed, so this add-on is paused. Your library and progress are kept.';
+
+  @override
+  String get browseCsRemoveExtension => 'Remove extension';
+
+  @override
+  String get browseCsRemoveMessage =>
+      'Its extensions are removed from the CloudStream add-on and their add-ons go.';
+
+  @override
+  String get browseCsRepoAway =>
+      'The CloudStream add-on isn\'t answering. Extensions are paused until it is back.';
+
+  @override
+  String get browseCsRepoHint =>
+      'Installed extensions show up as add-ons under Movies & TV and Anime. Long-press one to remove it; ⋮ has Update all and Remove repository.';
+
+  @override
+  String get browseCsRepoRunsIn => 'Runs in the CloudStream add-on';
+
+  @override
+  String get browseCsSettings => 'Extension settings';
+
+  @override
+  String get browseCsSheetBody =>
+      'They\'re Android code made for the CloudStream app. A small free add-on runs them for Yorin, apart from your library and accounts.';
+
+  @override
+  String get browseCsSheetBodyTv =>
+      'A small free add-on runs them for Yorin. Android will ask you to install it.';
+
+  @override
+  String get browseCsSheetTitle =>
+      'CloudStream extensions need the CloudStream add-on';
+
+  @override
+  String get browseCsStepAdded =>
+      'The repository is added. Pick the extensions you want on its page.';
+
+  @override
+  String get browseCsStepDownload =>
+      'Yorin downloads the add-on (about 20 MB) and Android asks you to install it.';
+
+  @override
+  String get browseCsUpdateAll => 'Update all';
+
+  @override
+  String get browseCsViaAddon => 'via CloudStream add-on';
 
   @override
   String get browseCustomizeBrowse => 'Customize Browse';
@@ -2401,6 +2520,13 @@ class L10nEn extends L10n {
   String get browseInclude => 'Include';
 
   @override
+  String get browseIncognitoExtension => 'Incognito mode';
+
+  @override
+  String get browseIncognitoExtensionSubtitle =>
+      'Pause reading history for extension';
+
+  @override
   String get browseInstall => 'Install';
 
   @override
@@ -2450,6 +2576,9 @@ class L10nEn extends L10n {
   String browseInstalledCount(int count) {
     return '$count installed';
   }
+
+  @override
+  String get browseInstalledExtensions => 'Installed extensions';
 
   @override
   String get browseInstalledFromFile => 'Installed from a file';
@@ -2607,6 +2736,9 @@ class L10nEn extends L10n {
 
   @override
   String get browseLineStoppedAnswering => 'It stopped answering';
+
+  @override
+  String get browseLineUntrusted => 'Untrusted';
 
   @override
   String get browseLineUpdateReady => 'Update ready';
@@ -2895,6 +3027,9 @@ class L10nEn extends L10n {
 
   @override
   String get browseNoAddonHasTitle => 'None of your add-ons has this title.';
+
+  @override
+  String get browseNoLanguages => 'None';
 
   @override
   String get browseNoLocalManga => 'No local manga';
@@ -3391,12 +3526,45 @@ class L10nEn extends L10n {
   String get browseReorder => 'Reorder';
 
   @override
+  String get browseRepoAdultHidden => '18+ hidden';
+
+  @override
+  String get browseRepoAdultShown => '18+ shown';
+
+  @override
+  String get browseRepoAllLanguagesChip => 'All languages';
+
+  @override
+  String browseRepoAllLanguagesCount(int count) {
+    return 'All languages ($count)';
+  }
+
+  @override
   String get browseRepoAniyomiUnusable =>
       'This is an Aniyomi anime extension repository. Yorin can\'t run Aniyomi extensions. For anime, add Stremio add-ons or plugins in Sources.';
 
   @override
+  String get browseRepoChooseYourLanguages => 'Choose your languages…';
+
+  @override
+  String get browseRepoClearFilters => 'Clear filters';
+
+  @override
+  String browseRepoLanguageCount(String language, int count) {
+    return '$language ($count)';
+  }
+
+  @override
+  String browseRepoLanguageLabel(String value) {
+    return 'Language: $value';
+  }
+
+  @override
   String get browseRepoMihonUnusable =>
       'This is a Mihon manga extension repository. Mihon extensions are Android apps: on iOS they run through a Suwayomi server. Connect one under Browse › Sources (guide: yorin.app/guides/suwayomi).';
+
+  @override
+  String get browseRepoNoMatch => 'No extensions match';
 
   @override
   String get browseRepoNoSources => 'This repo lists no sources.';
@@ -3409,9 +3577,32 @@ class L10nEn extends L10n {
       'Yorin doesn\'t recognise that link. Use a repository address (index.json, index.min.json, repo.json) or a server address.';
 
   @override
+  String get browseRepoNothingInLanguages => 'Nothing in your languages here.';
+
+  @override
+  String get browseRepoSearchPrompt => 'Search extensions';
+
+  @override
+  String get browseRepoShowAllLanguages => 'Show all languages';
+
+  @override
   String browseRepoSourcesLower(int count) {
     return '$count sources';
   }
+
+  @override
+  String get browseRepoStatusAll => 'All';
+
+  @override
+  String browseRepoStatusLabel(String value) {
+    return 'Status: $value';
+  }
+
+  @override
+  String get browseRepoStatusNotInstalled => 'Not installed';
+
+  @override
+  String get browseRepoStatusUpdates => 'Updates';
 
   @override
   String browseRepoSummary(String kind, int count) {
@@ -3426,6 +3617,9 @@ class L10nEn extends L10n {
   @override
   String get browseRepoUnusable =>
       'This link isn\'t a repository Yorin can use.';
+
+  @override
+  String get browseRepoYourLanguages => 'Your languages';
 
   @override
   String get browseRepository => 'Repository';
@@ -3769,6 +3963,9 @@ class L10nEn extends L10n {
 
   @override
   String get browseShareLink => 'Share link';
+
+  @override
+  String get browseSharedExtension => 'Installed as its own app';
 
   @override
   String get browseSharedFolders => 'Shared folders';
@@ -4198,6 +4395,16 @@ class L10nEn extends L10n {
 
   @override
   String get browseUnpin => 'Unpin';
+
+  @override
+  String get browseUntrustedExtensions => 'Untrusted';
+
+  @override
+  String get browseUntrustedMessage =>
+      'Malicious extensions can read any stored login credentials or execute arbitrary code.\n\nBy trusting this extension, you accept these risks.';
+
+  @override
+  String get browseUntrustedTitle => 'Untrusted extension';
 
   @override
   String get browseUnverified => 'Unverified';
@@ -18554,8 +18761,20 @@ class L10nEn extends L10n {
   String get settingsAdvancedCoverCacheCleared => 'Cover cache cleared.';
 
   @override
+  String get settingsAdvancedExtensionsHeader => 'Extensions';
+
+  @override
   String get settingsAdvancedFooter =>
       'Clearing the database removes manga that are not in your library and have no reading history.';
+
+  @override
+  String get settingsAdvancedInstaller => 'Installer';
+
+  @override
+  String get settingsAdvancedInstallerLegacy => 'Legacy';
+
+  @override
+  String get settingsAdvancedInstallerPrivate => 'Private';
 
   @override
   String settingsAdvancedRemovedManga(int count) {
@@ -18566,6 +18785,9 @@ class L10nEn extends L10n {
     );
     return '$_temp0';
   }
+
+  @override
+  String get settingsAdvancedRevokeTrust => 'Revoke trusted unknown extensions';
 
   @override
   String get settingsAppIcon => 'App icon';
@@ -18622,6 +18844,17 @@ class L10nEn extends L10n {
 
   @override
   String get settingsBookSources => 'Book sources';
+
+  @override
+  String get settingsBrowseAllowedWarnings => 'Allowed content warnings';
+
+  @override
+  String get settingsBrowseApplyWarningsToInstalled =>
+      'Also apply to installed extensions';
+
+  @override
+  String get settingsBrowseApplyWarningsToInstalledSubtitle =>
+      'When off, extensions you already installed keep loading and updating regardless of their warning';
 
   @override
   String get settingsBrowseCardCover => 'Cover';
@@ -18757,6 +18990,19 @@ class L10nEn extends L10n {
   @override
   String get settingsBrowseTraditionalSummary =>
       'Your sources in a list, grouped by language.';
+
+  @override
+  String get settingsBrowseWarningMixed => 'Mixed';
+
+  @override
+  String get settingsBrowseWarningNsfw => '18+';
+
+  @override
+  String get settingsBrowseWarningSafe => 'Safe';
+
+  @override
+  String get settingsBrowseWarningsInfo =>
+      'Installed extensions that aren\'t loaded stay listed without their sources; ones you haven\'t installed are hidden. This does not prevent unofficial or potentially incorrectly flagged extensions from surfacing 18+ content within the app.';
 
   @override
   String get settingsCategories => 'Categories';

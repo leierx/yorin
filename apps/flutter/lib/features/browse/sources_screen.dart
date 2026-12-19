@@ -1,6 +1,7 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -1026,17 +1027,20 @@ class _MangaSources extends ConsumerWidget {
     final enabled = ref.watch(enabledLanguagesProvider);
     final lastUsed = ref.watch(lastUsedSourceProvider);
     // Extensions installed on this device one by one (Mihon) show in their own language, as iOS does for them.
-    // iOS also adds `app.localSource.lang`.
+    // iOS also adds `app.localSource.lang`. Native Android (`GetEnabledSources`) filters every Mihon source by its own
+    // language, so a multi-language extension (MangaDex, Comick) shows only the languages turned on.
+    final android = defaultTargetPlatform == TargetPlatform.android;
     final languages = {
       ...enabled,
       for (final s in ref.watch(localSourcesProvider)) s.lang,
-      for (final s in sources) if (s.kind == SourceKind.mihon || s.kind == SourceKind.builtIn || s.kind == SourceKind.demo) s.lang,
+      for (final s in sources)
+        if ((s.kind == SourceKind.mihon && !android) || s.kind == SourceKind.builtIn || s.kind == SourceKind.demo) s.lang,
     };
     final sections = makeBrowseSections(
       sources,
       pinned: pinned,
       hidden: hidden,
-      languages: enabled.isEmpty ? const {} : languages,
+      languages: languages,
       lastUsed: lastUsed,
       options: options,
       query: query.text,

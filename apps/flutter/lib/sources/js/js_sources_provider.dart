@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show PlatformDispatcher;
 
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -11,6 +12,8 @@ import '../../data/settings/settings_providers.dart' show settingsStoreProvider;
 import '../runtime/runtime_providers.dart' show sharedJsCookieJarProvider;
 
 import '../manga_source.dart';
+import '../mihon/mihon_sources.dart' show extensionHostProvider, mihonEnabledProvider;
+import 'host_js_transport.dart';
 import 'js_engine.dart';
 import 'js_extension_manager.dart';
 import 'js_http.dart';
@@ -27,9 +30,19 @@ final jsStorageDirectoryProvider = FutureProvider<Directory>((ref) async => getA
 
 /// The transport source requests go through: guarded against private and loopback addresses. Its cookies are the
 /// shared store the WebView, media and novel sources use once it has loaded (the extension manager waits for it).
-final jsTransportProvider = Provider<JsHttpTransport>(
-  (ref) => DioJsTransport(cookies: ref.watch(sharedJsCookieJarProvider).value),
-);
+///
+/// On Android a site behind a Cloudflare challenge goes through the extension host's OkHttp client instead (the shared
+/// cookie jar and the Cloudflare interceptor), as the native Android app's JS runtime sends every request through its
+/// own client; the rest of the requests stay on the direct client, which is much faster than a platform-channel hop.
+final jsTransportProvider = Provider<JsHttpTransport>((ref) {
+  if (defaultTargetPlatform == TargetPlatform.android && ref.watch(mihonEnabledProvider)) {
+    return HostJsTransport(
+      host: ref.watch(extensionHostProvider),
+      direct: DioJsTransport(cookies: ref.watch(sharedJsCookieJarProvider).value),
+    );
+  }
+  return DioJsTransport(cookies: ref.watch(sharedJsCookieJarProvider).value);
+});
 
 /// Repository indexes and script downloads: URLs the user added, so not guarded (as on iOS).
 final jsRepoTransportProvider = Provider<JsHttpTransport>((ref) => DioJsTransport(guard: NetworkGuard.none));

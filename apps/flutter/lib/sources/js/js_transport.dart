@@ -3,13 +3,14 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 
+import 'host_js_transport.dart' show JsCookieAccess;
 import 'js_http.dart';
 import 'network_guard.dart';
 import '../../l10n/l10n.dart';
 
 /// The transport JS sources use: dio, the [NetworkGuard] on the URL and on every redirect hop (redirects are followed
 /// here, not by dio, so each hop is checked), a cookie jar, a time limit and a body cap (docs/media-runtime.md).
-class DioJsTransport implements JsHttpTransport {
+class DioJsTransport implements JsHttpTransport, JsCookieAccess {
   DioJsTransport({
     Dio? dio,
     NetworkGuard? guard,
@@ -27,6 +28,12 @@ class DioJsTransport implements JsHttpTransport {
   final Duration timeout;
   final int maxBytes;
   final int maxRedirects;
+
+  @override
+  Future<String> header(Uri url) async => cookies.header(url);
+
+  @override
+  Future<void> saveAll(Uri url, List<(String, String)> cookies) async => this.cookies.saveAll(url, cookies);
 
   /// Fails with a [TimeoutException] after [timeout] and cancels the request, so its connection does not stay open.
   @override
@@ -64,6 +71,8 @@ class DioJsTransport implements JsHttpTransport {
           method: method,
           headers: sent,
           followRedirects: false,
+          // Header names as the source wrote them, as OkHttp sends them on native Android.
+          preserveHeaderCase: true,
           validateStatus: (_) => true,
           responseType: ResponseType.stream,
         ),

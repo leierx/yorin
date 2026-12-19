@@ -62,6 +62,9 @@ class RestoreResult {
   /// (`mergeCloudStreamRepos`).
   List<BackupCloudStreamRepo> cloudStreamRepos = const [];
 
+  /// The backup's per-source preferences (105), for an app that runs APK extensions.
+  List<BackupSourcePreferences> sourcePreferences = const [];
+
   /// The backup's Mihon APK extension repos (106), for an app that installs APK extensions.
   List<BackupExtensionRepo> extensionRepos = const [];
 }
@@ -108,6 +111,7 @@ class BackupRestorer {
       result.mangaRepos = backup.extras?.mangaRepos ?? const [];
       result.cloudStreamRepos = backup.cloudStreamRepos;
       result.extensionRepos = backup.extensionRepos;
+      result.sourcePreferences = backup.sourcePreferences;
       _restoreMediaPart(raw, backup, at, result);
       if (includeNovels) _restoreNovelPart(raw, backup, at, result);
       return result;

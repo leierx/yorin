@@ -22,6 +22,7 @@ import '../../../data/settings/settings_providers.dart';
 import '../../../data/settings/settings_store.dart';
 import '../../../domain/manga.dart';
 import '../../../sources/manga_source.dart';
+import '../../../sources/mihon/mihon_source.dart' show MihonSource, storedSourceChapters;
 import 'update_notifications.dart';
 import 'update_rules.dart';
 import 'update_scheduling.dart';
@@ -292,10 +293,22 @@ class LibraryUpdater {
       try {
         final sourceManga = item.manga.sourceManga;
         SourceManga? details;
-        if (settings.refreshDetails) {
-          details = sourceManga.merge(await source.details(sourceManga));
+        List<SourceChapter> chapterList;
+        if (source is MihonSource) {
+          // One `getMangaUpdate` with the stored chapters, as native's `UpdateMangaFromRemote`.
+          final update = await source.update(
+            sourceManga,
+            existing: storedSourceChapters(chapters.chaptersOf(item.id)),
+            fetchDetails: settings.refreshDetails,
+          );
+          if (settings.refreshDetails) details = sourceManga.merge(update.manga);
+          chapterList = update.chapters;
+        } else {
+          if (settings.refreshDetails) {
+            details = sourceManga.merge(await source.details(sourceManga));
+          }
+          chapterList = await source.chapters(sourceManga);
         }
-        final chapterList = await source.chapters(sourceManga);
         var stored = item.manga;
         if (details != null) stored = manga.updateDetails(item.id, details) ?? stored;
         if (chapterList.isNotEmpty) {

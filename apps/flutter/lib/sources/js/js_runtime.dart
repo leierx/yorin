@@ -35,8 +35,9 @@ class JsEnvironment {
   final bool rateLimitsEnabled;
   final void Function(String level, String message) log;
 
+  /// Native Android's (`NetworkPreferences.defaultUserAgent`, which its JS sources' OkHttp client sends).
   static const defaultUserAgent =
-      'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
+      'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Mobile Safari/537.36';
 
   static void _noLog(String level, String message) {}
 }
@@ -321,6 +322,9 @@ class JsExtensionRuntime {
     _respondLater(id, () async {
       await limiter?.acquire();
       final response = await environment.transport.send(request);
+      if (!response.isSuccessful) {
+        environment.log('warn', '[${source.info.name}] ${request.method} ${request.url} -> ${response.status} (${response.url})');
+      }
       if (payload.ensureSuccess && !response.isSuccessful) throw JsHttpStatusException(response.status, response.url);
       return jsonEncode({
         'status': response.status,

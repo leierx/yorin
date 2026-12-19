@@ -25,6 +25,7 @@ import '../core/stremio_defaults.dart';
 import '../core/stremio_manifest.dart';
 import '../core/stremio_models.dart';
 import '../core/stremio_routes.dart';
+import '../../cloudstream_companion/companion_logic.dart' show CloudStreamAddonSync, CloudStreamUrls;
 import '../core/stremio_streams.dart';
 import 'stremio_storage.dart';
 import '../../../l10n/l10n.dart';
@@ -106,9 +107,12 @@ final stremioClientProvider = FutureProvider<StremioClient>((ref) async {
 /// Who manages an add-on besides the user (the Yorin server). Null for the user's own. The servers feature overrides
 /// this; a managed add-on has no switch and no Remove.
 class StremioAddonOwner {
-  const StremioAddonOwner({required this.name, this.isPaused = false});
+  const StremioAddonOwner({required this.name, this.isPaused = false, this.isCompanion = false});
   final String name;
   final bool isPaused;
+
+  /// The CloudStream add-on on this phone (Android), not a Yorin server: its pages say so in their own words.
+  final bool isCompanion;
 }
 
 final stremioAddonOwnerProvider = Provider.family<StremioAddonOwner?, String>((ref, key) => null);
@@ -130,6 +134,11 @@ typedef StremioCloudStreamRepo = ({int serverId, String url, String name, int in
 
 /// Every Yorin server's CloudStream repositories (iOS `SourcesPageModel.addonItems`); none until the app sets it.
 final stremioCloudStreamReposProvider = Provider<List<StremioCloudStreamRepo>>((ref) => const []);
+
+/// The current manifest address of each CloudStream add-on managed add-on (`cloudstream-addon://<name>` rows): the
+/// add-on's port and token change on every start, so the row keeps a stable key and this holds the address (native
+/// `CloudStreamUrls`). Empty while the add-on is away: its rows are paused.
+final cloudStreamUrlsProvider = Provider<CloudStreamUrls>((ref) => CloudStreamUrls());
 
 /// How an add-on (by manifest URL) is anime though its catalogs say series and movie: a Yorin server's CloudStream
 /// anime extension, `only` (its search results go under Anime) or `also` (it is listed under Anime as well). Null for
@@ -210,7 +219,16 @@ class StremioHubNotifier extends Notifier<StremioHubState> {
       if (manifest == null) continue;
       var url = row.transportUrl;
       var needsSetup = false;
-      if (StremioSecrets.isPlaceholder(row.transportUrl)) {
+      var paused = false;
+      if (CloudStreamAddonSync.isManaged(row.transportUrl)) {
+        // The CloudStream add-on's extensions keep their key; only the address changes between its starts.
+        final current = ref.read(cloudStreamUrlsProvider).get(row.transportUrl);
+        if (current != null) {
+          url = current;
+        } else {
+          paused = true;
+        }
+      } else if (StremioSecrets.isPlaceholder(row.transportUrl)) {
         final secret = await secrets.read(StremioKeys.secretKey(row.transportUrl));
         if (secret != null) {
           url = secret;
@@ -227,6 +245,7 @@ class StremioHubNotifier extends Notifier<StremioHubState> {
             enabled: row.enabled,
             needsSetup: needsSetup,
             position: row.position,
+            paused: paused,
           ),
           addedAt: row.addedAt,
         ),
@@ -289,6 +308,27 @@ class StremioHubNotifier extends Notifier<StremioHubState> {
     await reload();
   }
 
+  /// Keeps a CloudStream add-on extension under its stable [key] (`cloudstream-addon://<name>`), in place when it is
+  /// there. The manifest is [preview]'s; its address is [cloudStreamUrlsProvider]'s.
+  Future<void> installManaged(String key, StremioAddonPreview preview) async {
+    await start();
+    final repo = ref.read(mediaRepositoryProvider);
+    final existing = state.addons.where((a) => a.key == key).firstOrNull;
+    final positions = state.addons.map((a) => a.ref.position);
+    repo.saveStremioAddon(
+      StremioAddonRecord(
+        transportUrl: key,
+        manifestJson: preview.manifest.raw,
+        position: existing?.ref.position ?? ((positions.isEmpty ? -1 : positions.reduce((a, b) => a > b ? a : b)) + 1),
+        enabled: existing?.ref.enabled ?? true,
+        addedAt: existing?.addedAt ?? DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
+  }
+
+  /// Removes a managed row by its key, without reloading (the caller does, once).
+  void removeManaged(String key) => ref.read(mediaRepositoryProvider).removeStremioAddon(key);
+
   Future<void> remove(InstalledStremioAddon addon) async {
     if (_isLocal(addon)) return;
     ref.read(mediaRepositoryProvider).removeStremioAddon(addon.key);
@@ -321,7 +361,7 @@ class StremioHubNotifier extends Notifier<StremioHubState> {
     final prefs = await ref.read(stremioPreferencesProvider.future);
     final repo = ref.read(mediaRepositoryProvider);
     for (final addon in state.addons) {
-      if (addon.ref.needsSetup || _isLocal(addon)) continue;
+      if (addon.ref.needsSetup || addon.ref.paused || _isLocal(addon)) continue;
       try {
         final manifest = await client.manifest(addon.ref.manifestUrl);
         _record2(addon.ref, SourceOperation.details, null);

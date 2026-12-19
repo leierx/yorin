@@ -32,12 +32,12 @@ void main() {
     RepoItem(url: 'https://one/index.json', name: 'One', runtime: CatalogRuntime.js),
   ];
 
-  test('languages treat multi, all and empty alike', () {
+  test('languages treat multi and all alike; no language chosen means none (native `lang in enabledLanguages`)', () {
     expect(SourcesLogic.languageKey('Multi'), 'all');
     expect(SourcesLogic.languageKey(''), 'all');
     expect(SourcesLogic.isInLanguages('multi', {'all'}), isTrue);
     expect(SourcesLogic.isInLanguages('fr', {'all', 'en'}), isFalse);
-    expect(SourcesLogic.isInLanguages('fr', {}), isTrue);
+    expect(SourcesLogic.isInLanguages('fr', {}), isFalse);
   });
 
   test('get more: a card per repository in the order of the repositories, in your languages, without installed or unrunnable', () {
@@ -50,7 +50,7 @@ void main() {
   });
 
   test('get more: the search narrows the cards', () {
-    final cards = SourcesLogic.getMore(entries, repos: repos, tab: SourcesTab.manga, languages: {}, query: 'kumo');
+    final cards = SourcesLogic.getMore(entries, repos: repos, tab: SourcesTab.manga, languages: {'en', 'all', 'ja'}, query: 'kumo');
     expect(cards.single.ids, ['js:b']);
   });
 

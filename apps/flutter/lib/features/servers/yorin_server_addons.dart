@@ -41,8 +41,9 @@ class StremioManagedAddons implements ManagedAddonSink {
 final yorinServerAddonOverrides = [
   managedAddonSinkProvider.overrideWith(StremioManagedAddons.new),
   stremioAddonOwnerProvider.overrideWith((ref, key) {
-    for (final s in ref.watch(yorinServerHubProvider).records) {
-      if (s.addons.values.contains(key)) return StremioAddonOwner(name: s.name, isPaused: s.isPaused);
+    ref.watch(yorinServerHubProvider);
+    for (final s in ref.read(yorinServerHubProvider.notifier).allRecords) {
+      if (s.addons.values.contains(key)) return StremioAddonOwner(name: s.name, isPaused: s.isPaused, isCompanion: s.isCompanion);
     }
     return null;
   }),
@@ -59,7 +60,8 @@ final yorinServerAddonOverrides = [
     return ref.read(yorinServerHubProvider.notifier).repoNameForAddon(key);
   }),
   stremioCloudStreamReposProvider.overrideWith((ref) {
-    final servers = ref.watch(yorinServerHubProvider).records;
+    ref.watch(yorinServerHubProvider);
+    final servers = ref.read(yorinServerHubProvider.notifier).allRecords;
     final cache = ref.read(yorinServerHubProvider.notifier).repoCache;
     return [
       for (final server in servers)
@@ -76,7 +78,8 @@ final yorinServerAddonOverrides = [
     ];
   }),
   stremioAddonAnimeKindProvider.overrideWith((ref, manifestUrl) {
-    for (final s in ref.watch(yorinServerHubProvider).records) {
+    ref.watch(yorinServerHubProvider);
+    for (final s in ref.read(yorinServerHubProvider.notifier).allRecords) {
       final kind = s.animeAddons[manifestUrl];
       if (kind != null) return kind;
     }

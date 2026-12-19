@@ -283,10 +283,20 @@ class NovelSetupStore implements SetupStore {
   }
 }
 
+/// Reads and writes the settings of an extension source (its own SharedPreferences), without secrets.
+abstract interface class SourceSettingsAccess {
+  Future<Map<String, Object?>> read(String id);
+  Future<void> write(String id, Map<String, Object?> settings);
+}
+
 /// Pinned and hidden sources and the enabled languages, in the settings store. Written only for what the user
 /// chose: a new device's default languages must not overwrite the account's.
 class ChoicesSetupStore implements SetupStore {
-  ChoicesSetupStore(this.settings, {required this.installedIds, required this.mirrorKeys});
+  ChoicesSetupStore(this.settings, {required this.installedIds, required this.mirrorKeys, this.sourceSettings});
+
+  /// The extension sources' own settings (Android): a `source:<id>` row's `settings`, as native
+  /// `AndroidSetupDevice.sourcePrefs` reads them and `writeSourcePrefs` writes them back. Null where there are none.
+  final SourceSettingsAccess? sourceSettings;
 
   final SettingsStore settings;
 
@@ -313,10 +323,16 @@ class ChoicesSetupStore implements SetupStore {
     final installed = await installedIds();
     for (final id in {...pinned, ...hidden, ...known}) {
       if (!installed.contains(id)) continue;
+      var values = <String, Object?>{};
+      try {
+        values = await sourceSettings?.read(id) ?? values;
+      } catch (_) {
+        // A host that does not answer leaves the row without settings, as for a source with none.
+      }
       gather.add(SetupSource(id), {
         'pinned': pinned.contains(id),
         'hidden': hidden.contains(id),
-        'settings': <String, Object?>{},
+        'settings': values,
         'kind': 'manga',
       });
     }
@@ -333,6 +349,14 @@ class ChoicesSetupStore implements SetupStore {
         if (pinned != null) await _toggle(SettingKeys.pinnedSources, id, pinned);
         final hidden = Cj.boolean(row.data['hidden']);
         if (hidden != null) await _toggle(SettingKeys.hiddenSources, id, hidden);
+        final values = Cj.object(row.data['settings']);
+        if (values != null && values.isNotEmpty && sourceSettings != null) {
+          try {
+            await sourceSettings!.write(id, {...values});
+          } catch (_) {
+            // The source is not installed yet: its settings arrive with the next sync, once it is.
+          }
+        }
         return const SetupDone();
       case SetupLangs():
         final codes = (Cj.array(row.data['codes']) ?? const []).map(Cj.string).whereType<String>().toSet();

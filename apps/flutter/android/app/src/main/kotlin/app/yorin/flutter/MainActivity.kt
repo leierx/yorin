@@ -33,7 +33,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Before super: app_links reads the launch intent when the engine attaches.
-        intent?.let { intent = openedFileAsPath(it) }
+        intent?.let { intent = deepLinked(openedFileAsPath(it)) }
         super.onCreate(savedInstanceState)
         drawEdgeToEdge()
     }
@@ -61,7 +61,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(openedFileAsPath(intent))
+        super.onNewIntent(deepLinked(openedFileAsPath(intent)))
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -164,6 +164,13 @@ class MainActivity : FlutterFragmentActivity() {
         } catch (error: Exception) {
             intent
         }
+    }
+
+    /** Search and settings intents (see [DeepLinks]) become a link Dart opens; others pass through. */
+    private fun deepLinked(intent: Intent): Intent {
+        val scheme = packageManager.getApplicationInfo(packageName, PackageManager.GET_META_DATA)
+            .metaData?.getString("app.yorin.URL_SCHEME") ?: return intent
+        return DeepLinks.translate(intent, scheme)
     }
 
     private fun displayName(uri: Uri): String? =

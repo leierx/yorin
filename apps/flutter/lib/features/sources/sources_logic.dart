@@ -52,11 +52,10 @@ abstract final class SourcesLogic {
     return lowered.isEmpty || lowered == 'multi' ? 'all' : lowered;
   }
 
-  /// Whether a source in [lang] is for one of the user's [languages]. No languages chosen means no filter.
-  static bool isInLanguages(String lang, Set<String> languages) {
-    if (languages.isEmpty) return true;
-    return languages.map(languageKey).contains(languageKey(lang));
-  }
+  /// Whether a source in [lang] is for one of the user's [languages] (native `it.lang in enabledLanguages`). No
+  /// languages chosen means no source.
+  static bool isInLanguages(String lang, Set<String> languages) =>
+      languages.map(languageKey).contains(languageKey(lang));
 
   static int _byName(CatalogEntry a, CatalogEntry b) => a.name.toLowerCase().compareTo(b.name.toLowerCase());
 

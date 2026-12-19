@@ -39,6 +39,7 @@ class BackupExportOptions {
     this.novelSourceNames = const {},
     this.queue = const [],
     this.mangaRepos = const [],
+    this.cloudStreamRepos = const [],
   });
 
   /// Manga source names by id (installed sources know theirs); they override the `sources` table.
@@ -67,6 +68,9 @@ class BackupExportOptions {
 
   /// The manga source repos for `ShioriExtras.mangaRepos` (the app keeps them in its preferences).
   final List<BackupMangaSourceRepo> mangaRepos;
+
+  /// The CloudStream repositories added for the Android add-on, for 7705 (`cloudStreamReposToBackup`); none on iOS.
+  final List<BackupCloudStreamRepo> cloudStreamRepos;
 }
 
 /// Builds backups from [db]. [appId] is `ShioriExtras.appId` (`BackupCodec.appId`).
@@ -140,6 +144,7 @@ class BackupExporter {
           novelCategories: novels?.categories ?? const [],
           novelSources: novels?.sources ?? const [],
           queue: options.queue,
+          cloudStreamRepos: options.cloudStreamRepos,
         );
       });
 

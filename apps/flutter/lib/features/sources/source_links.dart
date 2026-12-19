@@ -34,6 +34,33 @@ enum ApkFamily { mihon, aniyomi }
 /// Which "Add a repository" field a link was pasted into (iOS `RepositoryLinkCheck.Field`).
 enum RepositoryField { manga, media, plugins }
 
+/// The address of an APK extension repository (Mihon or Aniyomi) as the device host reads it. Native wants
+/// `index.min.json`, `repo.json` or `index.pb`; a repository link is often its folder (`…/repo`, `…/anime-repo/`),
+/// which names `index.min.json` there.
+abstract final class DeviceRepositoryLink {
+  static const _files = ['.json', '.pb', '.gz'];
+
+  /// [link] trimmed, an add-repo link unwrapped, a folder given as its `index.min.json`. Anything that is not an
+  /// http(s) address comes back trimmed.
+  static String normalise(String link) {
+    final text = SourceLinks.repositoryUrlFrom(link) ?? link.trim();
+    final uri = Uri.tryParse(text);
+    if (uri == null || !(uri.scheme == 'http' || uri.scheme == 'https') || uri.host.isEmpty) return text;
+    if (isFolder(uri)) {
+      final path = uri.path.endsWith('/') ? uri.path : '${uri.path}/';
+      return uri.replace(path: '${path}index.min.json', query: null, fragment: null).toString();
+    }
+    return text;
+  }
+
+  /// Whether [uri] names a folder: its last segment is not an index file.
+  static bool isFolder(Uri uri) {
+    final last = uri.pathSegments.where((s) => s.isNotEmpty).lastOrNull?.toLowerCase();
+    if (last == null) return true;
+    return !_files.any(last.endsWith);
+  }
+}
+
 /// `RepositoryLinkCheck`: what the address alone shows, then what the answer shows.
 abstract final class RepositoryLinkCheck {
   /// The family the address names (an Aniyomi code-hosting repository, or Mihon's `index.pb`); null when it has to

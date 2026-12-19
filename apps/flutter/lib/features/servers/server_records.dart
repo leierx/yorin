@@ -257,6 +257,13 @@ class YorinServerRecord {
   /// iOS `LocalExtensionsHub.cloudStreamPort`.
   static const onThisIPhonePort = 46104;
 
+  /// The CloudStream add-on on this phone (Android), not a server the user connected: its record is made by the app,
+  /// never saved, and [YorinServerHub.companionBackend] answers for it.
+  bool get isCompanion => serverId == companionId;
+
+  /// The fixed id of the add-on's record, beside [onThisIPhonePort]'s: the add-on's own address changes every start.
+  static const companionId = 46105;
+
   /// `host:port`.
   String get location => _afterScheme(url);
 

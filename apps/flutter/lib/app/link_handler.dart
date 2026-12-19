@@ -150,6 +150,11 @@ class _LinkHandlerState extends ConsumerState<LinkHandler> {
     switch (link) {
       case AddRepoLink(:final repoUrl):
         showAddSourceSheet(context, link: repoUrl);
+      case SearchLink(:final query):
+        // Native's DeepLinkScreen: a search of every source for the text.
+        GoRouter.of(context).go(Uri(path: Routes.search, queryParameters: {'q': query}).toString());
+      case AppSettingsLink():
+        GoRouter.of(context).go(Routes.settings);
       case DeviceLoginLink(:final code):
         // Signed in: the approval page opens (`AccountLinks`). Signed out: ignored, as iOS `accountLinks()` does
         // (`guard app.account.isSignedIn else { return }`).

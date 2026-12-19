@@ -7,7 +7,9 @@ import '../../data/settings/settings_providers.dart';
 import '../../design/theme.dart';
 import '../../design/widgets/palette_extras.dart';
 import '../../sources/manga_source.dart';
+import '../../sources/mihon/mihon_sources.dart' show enabledContentWarningsProvider, mihonEnabledProvider;
 import '../browse/browse_prefs.dart';
+import '../../sources/mihon/content_warnings.dart';
 import 'browse_layout.dart' show BrowseStyle, browseLayoutActionsProvider;
 import 'settings_destinations.dart';
 import 'settings_keys.dart';
@@ -133,6 +135,9 @@ class BrowseSettingsScreen extends ConsumerWidget {
             ),
           ],
         ),
+        // Native Settings › Browse › Extensions: which content warnings extensions may have, on this device's APK
+        // extensions (Android).
+        if (ref.watch(mihonEnabledProvider)) _ContentWarningGroup(ready: ready),
         SettingsGroup(
           hasLeading: false,
           children: [
@@ -310,6 +315,60 @@ class _StyleThumbnail extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Native `SettingsBrowseScreen`'s Extensions group: `enabledContentWarnings` (Safe, Mixed, 18+) and
+/// `applyContentWarningsToInstalled`, with the info line. An extension whose warning is off is hidden from the lists of
+/// available extensions and, while "also apply to installed" is on, does not load.
+class _ContentWarningGroup extends ConsumerWidget {
+  const _ContentWarningGroup({required this.ready});
+
+  final bool ready;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final enabled = ref.watch(enabledContentWarningsProvider);
+    final apply = ref.watch(boolSettingProvider(SettingKeys.applyContentWarningsToInstalled));
+    Future<void> toggle(String warning, bool on) {
+      final next = {...enabled};
+      on ? next.add(warning) : next.remove(warning);
+      return ref
+          .read(stringsSettingProvider(SettingKeys.enabledContentWarnings).notifier)
+          .set([for (final w in ContentWarnings.all) if (next.contains(w)) w]);
+    }
+
+    return SettingsGroup(
+      header: l10n.settingsBrowseAllowedWarnings,
+      hasLeading: false,
+      footer: l10n.settingsBrowseWarningsInfo,
+      children: [
+        SettingsSwitchRow(
+          title: l10n.settingsBrowseWarningSafe,
+          value: enabled.contains(ContentWarnings.safe),
+          onChanged: ready ? (on) => toggle(ContentWarnings.safe, on) : null,
+        ),
+        SettingsSwitchRow(
+          title: l10n.settingsBrowseWarningMixed,
+          value: enabled.contains(ContentWarnings.mixed),
+          onChanged: ready ? (on) => toggle(ContentWarnings.mixed, on) : null,
+        ),
+        SettingsSwitchRow(
+          title: l10n.settingsBrowseWarningNsfw,
+          value: enabled.contains(ContentWarnings.nsfw),
+          onChanged: ready ? (on) => toggle(ContentWarnings.nsfw, on) : null,
+        ),
+        SettingsSwitchRow(
+          title: l10n.settingsBrowseApplyWarningsToInstalled,
+          subtitle: l10n.settingsBrowseApplyWarningsToInstalledSubtitle,
+          value: apply,
+          onChanged: ready
+              ? (on) => ref.read(boolSettingProvider(SettingKeys.applyContentWarningsToInstalled).notifier).set(on)
+              : null,
+        ),
+      ],
     );
   }
 }

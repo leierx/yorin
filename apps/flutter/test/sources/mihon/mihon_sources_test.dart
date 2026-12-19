@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -114,10 +116,29 @@ void main() {
       'apkUrl': 'https://repo.example/apk/one.apk',
       'signingKeys': ['abc'],
       'trustedExtensions': ['p:1:sig'],
+      // Native's loader checks the allowed content warnings of an install too.
+      'allowedContentWarnings': ['MIXED', 'NSFW', 'SAFE'],
     });
     expect(extension.displayName, 'One');
     expect(extension.sources.single.id, 1);
     expect(await container.read(mihonSourceInfosProvider.future), hasLength(1));
+  });
+
+  test('a user install names the installer (native ExtensionInstaller); the silent restore names none', () async {
+    final seen = <Map<String, Object?>>[];
+    final host = FakeHost({
+      'install': (args) {
+        seen.add(args);
+        return {'pkgName': 'p', 'name': 'Tachiyomi: One', 'versionName': '1', 'versionCode': 1, 'lang': 'en', 'sources': <Object?>[], 'systemInstall': true};
+      },
+    });
+    final extensions = _container(host, supported: true).read(mihonExtensionsProvider);
+    final installed = await extensions.installApk(apkUrl: 'https://r/a.apk', pkgName: 'p', installer: 'packageInstaller');
+    await extensions.installApk(apkUrl: 'https://r/a.apk', pkgName: 'p');
+    expect(seen.first['installer'], 'packageInstaller');
+    expect(seen.last.containsKey('installer'), isFalse);
+    // Handed to Android: the answer says so, and nothing is flipped to loaded here.
+    expect(installed.systemInstall, isTrue);
   });
 
   test('a repository maps its store and extensions', () async {
@@ -158,9 +179,12 @@ void main() {
     final pageArgs = <Map<String, Object?>>[];
     final host = FakeHost({
       'sources': (_) => _sources.take(1).toList(),
-      'chapters': (_) => [
-            {'url': '/c/1', 'name': 'One', 'memo': {'token': 't1'}},
-          ],
+      'update': (_) => {
+            'manga': {'url': '/m/1', 'title': 'M'},
+            'chapters': [
+              {'url': '/c/1', 'name': 'One', 'memo': {'token': 't1'}},
+            ],
+          },
       'pages': (args) {
         pageArgs.add(args);
         return const [];
@@ -182,5 +206,49 @@ void main() {
 
   test('a non-string source id is refused', () {
     expect(() => MihonSourceInfo.fromJson({'id': 1.5, 'name': 'x', 'lang': 'en'}), throwsFormatException);
+  });
+
+  _browseReloadTests();
+}
+
+/// A host that answers from a mutable list and can say its extensions changed.
+class _ChangingHost extends FakeHost {
+  _ChangingHost(super.results);
+
+  final changes = StreamController<HostEvent>.broadcast();
+
+  @override
+  Stream<HostEvent> events() => changes.stream;
+}
+
+void _browseReloadTests() {
+  test('Browse gets the sources of an extension the host loaded after the first list, and after each change', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    var listed = <Map<String, Object?>>[_sources.first];
+    final host = _ChangingHost({
+      'configure': (_) => {'strict': true, 'signingKeys': 0},
+      'sources': (_) => listed,
+    });
+    final container = _container(host, supported: true);
+    final seen = <int>[];
+    container.listen(mihonSourcesProvider, (_, sources) => seen.add(sources.length), fireImmediately: true);
+
+    await container.read(mihonSourceInfosProvider.future);
+    expect(host.calls, ['configure', 'sources'], reason: 'the host is configured before it lists anything');
+    expect(container.read(mihonSourcesProvider).map((s) => s.name), ['Manga One']);
+
+    // The host finishes loading (or a trust changes): the app is told and lists again, repeatedly.
+    listed = [_sources.first, _sources.last];
+    host.changes.add(const HostEvent('extensions', {'change': 'trust'}));
+    await Future<void>.delayed(Duration.zero);
+    await container.read(mihonSourceInfosProvider.future);
+    expect(container.read(mihonSourcesProvider).map((s) => s.name), ['Manga One', 'Old host']);
+
+    listed = [_sources.first];
+    host.changes.add(const HostEvent('extensions', {'change': 'removed'}));
+    await Future<void>.delayed(Duration.zero);
+    await container.read(mihonSourceInfosProvider.future);
+    expect(container.read(mihonSourcesProvider).map((s) => s.name), ['Manga One']);
   });
 }

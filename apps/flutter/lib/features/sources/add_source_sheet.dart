@@ -35,6 +35,9 @@ import '../media_providers/providers.dart' show nuvioPluginsProvider;
 import '../novels/books/book_server_sheet.dart' show showBookServerSheet;
 import '../servers/jellyfin_hub.dart' show jellyfinHubProvider;
 import '../servers/suwayomi_hub.dart' show suwayomiHubProvider;
+import '../cloudstream_companion/companion_hub.dart' show cloudStreamCompanionProvider;
+import '../cloudstream_companion/companion_logic.dart' show CloudStreamLinks;
+import '../cloudstream_companion/companion_ui.dart' show showCloudStreamInstallSheet;
 import '../servers/yorin_server_hub.dart' show CloudStreamRepoPreview, RepoOffer, yorinServerHubProvider;
 import '../servers/cloudstream_repo_page.dart' show openCloudStreamRepo, openYorinServerPage;
 import '../stremio/core/tv_discover_rows.dart' show TvDiscoverRows;
@@ -323,6 +326,10 @@ class _AddSourceSheetState extends ConsumerState<AddSourceSheet> {
       setState(() => _stage = _Message('${context.l10n.browseNotWebAddress} ${AddLinkDetector.works(context.l10n)}'));
       return;
     }
+    // A CloudStream repository on Android runs in the CloudStream add-on: added at once when it is installed,
+    // otherwise the install sheet (native `SourcesViewModel.readCloudStream`).
+    if (await _cloudStreamAddon(detection, generation)) return;
+    if (stale()) return;
     final yorin = ref.read(yorinServerHubProvider.notifier);
     try {
       final stage = await _open(detection);
@@ -356,6 +363,41 @@ class _AddSourceSheetState extends ConsumerState<AddSourceSheet> {
     }
   }
 
+  /// Handles a CloudStream repository link with the CloudStream add-on. True when it took the link (the sheet closed,
+  /// was dismissed or says why it could not add it).
+  Future<bool> _cloudStreamAddon(LinkDetection detection, int generation) async {
+    final companion = ref.read(cloudStreamCompanionProvider.notifier);
+    if (!companion.supported) return false;
+    final text = detection.target?.toString() ?? detection.text;
+    final isCloudStreamScheme = CloudStreamLinks.isCloudStreamLink(detection.text);
+    if (detection.kind != SourceLinkKind.skystreamRepo && !isCloudStreamScheme) return false;
+    final info = await companion.readLink(isCloudStreamScheme ? detection.text : text);
+    if (!mounted || generation != _generation) return true;
+    if (info == null) {
+      if (!isCloudStreamScheme) return false;
+      setState(() => _stage = _Message(context.l10n.browseCsAddFailed));
+      return true;
+    }
+    if (ref.read(cloudStreamCompanionProvider).installed) {
+      try {
+        await companion.addRepository(info.url);
+        widget.onChanged?.call();
+        _close();
+      } on Object catch (error) {
+        if (mounted && generation == _generation) setState(() => _stage = _Message('$error'));
+      }
+      return true;
+    }
+    setState(() => _stage = const _Input());
+    final added = await showCloudStreamInstallSheet(context, info);
+    if (!mounted) return true;
+    if (added) {
+      widget.onChanged?.call();
+      _close();
+    }
+    return true;
+  }
+
   Future<_Stage> _open(LinkDetection detection) async {
     final l10n = context.l10n;
     final text = detection.target?.toString() ?? detection.text;
@@ -366,7 +408,8 @@ class _AddSourceSheetState extends ConsumerState<AddSourceSheet> {
         // Mihon and Aniyomi repositories run on this device when extensions on it are on: they join the Extension
         // repositories of Manga or Anime, like any other.
         final device = ref.read(deviceExtensionsProvider);
-        if (device.inBuild && device.enabled) {
+        final onAndroid = defaultTargetPlatform == TargetPlatform.android;
+        if (device.inBuild && (device.enabled || onAndroid)) {
           try {
             final repo = await ref.read(sourceRepositoriesProvider).addDeviceRepository(text);
             final anime = repo.extensions.any((e) => e.isAnime) && !repo.extensions.any((e) => !e.isAnime);
@@ -375,15 +418,19 @@ class _AddSourceSheetState extends ConsumerState<AddSourceSheet> {
             return _Message(
               l10n.browseAddedDeviceRepo(name, repo.extensions.length, anime ? 'anime' : 'other'),
             );
-          } catch (_) {
+          } catch (error) {
+            // Android runs both families, so a failure is the real reason (network, not a repository, a format it
+            // can't read), never the iPhone's "runs through a server" text.
+            if (onAndroid) return _Message(l10n.browseCouldNotReadRepo(installErrorText(error)));
             // Explained below, as when the runtime can't take it.
           }
         }
-        if (device.inBuild && !device.enabled && family != null) {
+        if (defaultTargetPlatform == TargetPlatform.iOS && device.inBuild && !device.enabled && family != null) {
           return _NeedsExtensions(
             l10n.browseNeedsDeviceExtensions(_device),
           );
         }
+        if (onAndroid) return _Message(l10n.browseCouldNotReadRepo('extensions can not run in this build'));
         return _Message(RepositoryLinkCheck.message(family ?? ApkFamily.mihon));
       case SourceLinkKind.unknown:
         return _Message('${l10n.browseUnknownLink} ${AddLinkDetector.works(context.l10n)}');
@@ -542,6 +589,8 @@ class _AddSourceSheetState extends ConsumerState<AddSourceSheet> {
       final chosen =
           install ? [for (final e in preview.items) if (_pick.ticked.contains(e.id) && !e.installed && e.runnable) e] : const <CatalogEntry>[];
       final repositories = ref.read(sourceRepositoriesProvider);
+      // Read before the awaits: the sheet may be closed by the time the repository is added.
+      final queue = ref.read(installQueueProvider.notifier);
       if (preview.kind == SourceLinkKind.nuvioRepo || preview.kind == SourceLinkKind.skystreamRepo) {
         final plugins = await ref.read(nuvioPluginsProvider.future);
         for (final plugin in preview.plugins) {
@@ -575,7 +624,7 @@ class _AddSourceSheetState extends ConsumerState<AddSourceSheet> {
       for (final sibling in preview.siblings) {
         await repositories.addRepository(sibling.url, sibling.kind);
       }
-      ref.read(installQueueProvider.notifier).enqueue([for (final e in chosen) if (e.runtime != CatalogRuntime.provider) e]);
+      queue.enqueue([for (final e in chosen) if (e.runtime != CatalogRuntime.provider) e]);
       Haptics.play(HapticEvent.success);
       widget.onChanged?.call();
       _close();

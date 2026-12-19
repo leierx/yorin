@@ -64,7 +64,7 @@ class PreferencesJson(private val context: Context) : SourceSettings {
         put("type", typeOf(p))
         put("key", p.key)
         put("title", p.title?.toString())
-        put("summary", p.summary?.toString())
+        put("summary", summaryOf(p))
         put("enabled", p.isEnabled)
         put("visible", p.isVisible)
         when (p) {
@@ -87,6 +87,17 @@ class PreferencesJson(private val context: Context) : SourceSettings {
             put("dialogMessage", p.dialogMessage?.toString())
         }
     }
+
+    /**
+     * Native `PreferenceItem.of`: a two-state preference shows `summaryOn` while it is checked and `summaryOff` while it
+     * is not, when they are set, else its own summary.
+     */
+    internal fun summaryOf(p: Preference): String? = when {
+        p !is TwoStatePreference -> p.summary
+        p.isChecked && !p.summaryOn.isNullOrEmpty() -> p.summaryOn
+        !p.isChecked && !p.summaryOff.isNullOrEmpty() -> p.summaryOff
+        else -> p.summary
+    }?.toString()
 
     private fun typeOf(p: Preference) = when (p) {
         is ListPreference -> "list"

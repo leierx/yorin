@@ -4,6 +4,8 @@ import '../../data/settings/setting_keys.dart';
 import '../../data/settings/setting_value.dart';
 import '../../data/settings/settings_providers.dart';
 import '../../data/settings/settings_store.dart';
+import '../browse/browse_prefs.dart' show deviceLanguageProvider;
+import '../sources/language_defaults.dart';
 import 'search_logic.dart';
 
 /// Recent browse and global searches, newest first (iOS `AppPreferences.searchHistory`, key `browse_search_history`).
@@ -25,11 +27,11 @@ class SearchPreferences {
   final Set<String> languages;
   final bool onlyPinned;
 
-  factory SearchPreferences.read(SettingsStore store) => SearchPreferences(
+  factory SearchPreferences.read(SettingsStore store, {String deviceLanguage = ''}) => SearchPreferences(
         history: store.get(searchHistoryKey),
         pinned: store.get(SettingKeys.pinnedSources).toSet(),
         hidden: store.get(SettingKeys.hiddenSources).toSet(),
-        languages: store.get(SettingKeys.enabledLanguages).toSet(),
+        languages: effectiveEnabledLanguages(store, deviceLanguage),
         onlyPinned: store.get(SettingKeys.onlySearchPinned),
       );
 }
@@ -43,9 +45,9 @@ class SearchPreferencesNotifier extends Notifier<SearchPreferences> {
   SearchPreferences build() {
     final store = ref.watch(settingsStoreProvider).value;
     if (store == null) return const SearchPreferences();
-    final subscription = store.changes.where(_names.contains).listen((_) => state = SearchPreferences.read(store));
+    final subscription = store.changes.where(_names.contains).listen((_) => state = SearchPreferences.read(store, deviceLanguage: ref.read(deviceLanguageProvider)));
     ref.onDispose(subscription.cancel);
-    return SearchPreferences.read(store);
+    return SearchPreferences.read(store, deviceLanguage: ref.read(deviceLanguageProvider));
   }
 
   Future<void> _setHistory(List<String> history) async {

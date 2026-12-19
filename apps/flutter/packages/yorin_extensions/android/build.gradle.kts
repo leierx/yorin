@@ -71,6 +71,9 @@ val mihonMain = listOf(
         "eu/kanade/tachiyomi/network/interceptor/SpecificHostRateLimitInterceptor.kt",
         "eu/kanade/tachiyomi/network/interceptor/UncaughtExceptionInterceptor.kt",
         "eu/kanade/tachiyomi/network/interceptor/UserAgentInterceptor.kt",
+        // The WebView that solves a Cloudflare challenge (CloudflareInterceptor, a stand-in in src/main/kotlin).
+        "eu/kanade/tachiyomi/util/system/DeviceUtil.kt",
+        "eu/kanade/tachiyomi/util/system/WebViewUtil.kt",
         "mihon/core/common/extensions/JsonObject.kt",
         "tachiyomi/core/common/util/lang/RxCoroutineBridge.kt",
         "tachiyomi/core/common/util/system/LogcatExtensions.kt",
@@ -194,11 +197,20 @@ dependencies {
     api("org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.12.0")
     // Mihon has 5.5.1, whose AAR metadata asks for compile SDK 37; Flutter apps compile against 36 for now.
     api("com.squareup.okhttp3:okhttp:5.3.2")
+    // The rest of what native's core/common exposes to extensions (core/common/build.gradle.kts `api`): Keiyoushi's
+    // client builder links okhttp3.brotli.BrotliInterceptor, others use DNS over HTTPS and the logging interceptor.
+    api("com.squareup.okhttp3:okhttp-brotli:5.3.2")
+    api("com.squareup.okhttp3:okhttp-dnsoverhttps:5.3.2")
+    api("com.squareup.okhttp3:logging-interceptor:5.3.2")
+    api("com.squareup.okhttp3:okhttp-zstd:5.3.2")
     api("com.squareup.okio:okio:3.18.2")
     api("org.jsoup:jsoup:1.24.1")
     api("io.reactivex:rxjava:1.3.8")
     api("uy.kohesive.injekt:injekt-core:1.16.1")
     api("androidx.preference:preference-ktx:1.2.1")
+    // CloudflareInterceptor's WebView (isolated-world message listener, user agent metadata).
+    api("androidx.webkit:webkit:1.18.0")
+    api("androidx.core:core-ktx:1.17.0")
     // Aniyomi's HttpServer (anime extensions subclass it) and the logging its source API uses.
     api("org.nanohttpd:nanohttpd:2.3.1")
     api("com.squareup.logcat:logcat:0.4")

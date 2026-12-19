@@ -74,6 +74,20 @@ class NoManagedAddons implements ManagedAddonSink {
 
 final managedAddonSinkProvider = Provider<ManagedAddonSink>((ref) => const NoManagedAddons());
 
+/// The CloudStream add-on on this phone (Android, docs/cloudstream-companion.md), as the repository page and the Add
+/// sheet see it: a connection like a server's, kept apart from the user's servers ([YorinServerHub.companionRecord]).
+/// Its calls go to the add-on's local server, whose port and token change on every start, so each one renews the
+/// handshake when it fails; the app's [CloudStreamCompanionHub] implements this.
+abstract interface class CompanionBackend {
+  /// Checks the add-on again (handshake, repositories, add-ons).
+  Future<void> check();
+  Future<List<YorinServerRepo>> repos();
+  Future<void> install(String repoUrl, YorinServerExtension extension);
+  Future<void> uninstall(YorinServerExtension extension);
+  Future<void> removeRepo(String url);
+  Future<void> syncAddons();
+}
+
 /// A Yorin server found on the local network (`_yorin._tcp`).
 class FoundYorinServer {
   const FoundYorinServer({required this.name, required this.id});
@@ -197,6 +211,26 @@ class YorinServerHub extends Notifier<ServerList<YorinServerRecord>> {
   /// Servers being checked now, for "Starting extensions on this iPhone…".
   final checking = <int>{};
 
+  /// The CloudStream add-on on this phone, and what talks to it. Not one of [servers]: it is never saved, listed under
+  /// Yorin servers or disconnected, but the repository page, Browse and the add-on owner lookups treat it as one.
+  YorinServerRecord? companionRecord;
+  ServerUrls? companionUrls;
+  CompanionBackend? companionBackend;
+
+  /// The add-on's connection changed: its record (null when there is nothing to show), the address its calls use and
+  /// the repositories it lists.
+  void setCompanion({YorinServerRecord? record, ServerUrls? urls, List<YorinServerRepo>? repos, CompanionBackend? backend}) {
+    companionRecord = record;
+    companionUrls = urls;
+    if (backend != null) companionBackend = backend;
+    if (repos != null) repoCache[YorinServerRecord.companionId] = repos;
+    if (record == null) repoCache.remove(YorinServerRecord.companionId);
+    _touch();
+  }
+
+  /// The user's servers and the CloudStream add-on.
+  List<YorinServerRecord> get allRecords => [...state.records, ?companionRecord];
+
   /// The short confirmation shown after an install, update or removal finishes.
   CloudStreamNotice? notice;
   var _noticeId = 0;
@@ -225,10 +259,10 @@ class YorinServerHub extends Notifier<ServerList<YorinServerRecord>> {
 
   List<YorinServerRecord> get servers => state.records;
 
-  String? token(int serverId) => ref.read(serverSecretsProvider).get(ServerKeys.yorinToken(serverId));
+  String? token(int serverId) => serverId == YorinServerRecord.companionId ? companionUrls?.token : ref.read(serverSecretsProvider).get(ServerKeys.yorinToken(serverId));
 
   YorinServerRecord? server(int serverId) {
-    for (final s in state.records) {
+    for (final s in allRecords) {
       if (s.serverId == serverId) return s;
     }
     return null;
@@ -325,6 +359,10 @@ class YorinServerHub extends Notifier<ServerList<YorinServerRecord>> {
   Future<void> refresh(int serverId) async {
     final record = server(serverId);
     if (frozen || record == null) return;
+    if (record.isCompanion) {
+      await companionBackend?.check();
+      return;
+    }
     checking.add(serverId);
     _touch();
     try {
@@ -404,6 +442,7 @@ class YorinServerHub extends Notifier<ServerList<YorinServerRecord>> {
   Future<void> syncAddons(int serverId, ServerUrls urls) async {
     final record = server(serverId);
     if (record == null) return;
+    if (record.isCompanion) return companionBackend?.syncAddons();
     final sink = ref.read(managedAddonSinkProvider);
     final List<YorinServerAddon> list;
     try {
@@ -475,6 +514,7 @@ class YorinServerHub extends Notifier<ServerList<YorinServerRecord>> {
   // Repositories and extensions (the CloudStream engine's Bridge)
 
   ServerUrls? urls(YorinServerRecord record) {
+    if (record.isCompanion) return companionUrls;
     final token = this.token(record.serverId);
     return token == null ? null : ServerUrls(baseUrl: record.url, token: token);
   }
@@ -483,6 +523,10 @@ class YorinServerHub extends Notifier<ServerList<YorinServerRecord>> {
       urls(record) ?? (throw const YorinServerConnectError.state(ServerState.needsToken));
 
   Future<List<YorinServerRepo>> repos(YorinServerRecord record) async {
+    if (record.isCompanion) {
+      final backend = companionBackend ?? (throw const YorinServerConnectError.state(ServerState.unreachable));
+      return backend.repos();
+    }
     final list = await _client.repos(_requireUrls(record));
     _setRepos(record.serverId, list);
     return list;
@@ -501,6 +545,10 @@ class YorinServerHub extends Notifier<ServerList<YorinServerRecord>> {
   /// Removes a repository and, as the engine does, the extensions installed from it; their add-ons go with them.
   Future<void> removeRepo({required int serverId, required String url}) async {
     final record = server(serverId);
+    if (record != null && record.isCompanion) {
+      await companionBackend?.removeRepo(url);
+      return;
+    }
     final urls = record == null ? null : this.urls(record);
     if (record == null || urls == null) throw const YorinServerConnectError.state(ServerState.needsToken);
     await _client.removeRepo(urls, url);
@@ -522,7 +570,7 @@ class YorinServerHub extends Notifier<ServerList<YorinServerRecord>> {
   /// The server that hosts a CloudStream repository link (this iPhone's engine when it has it).
   YorinServerRecord? serverHostingRepo(String url) {
     final hosts = [
-      for (final s in state.records)
+      for (final s in allRecords)
         CloudStreamHost(
           serverId: s.serverId,
           isOnThisIPhone: s.isOnThisIPhone,
@@ -643,12 +691,14 @@ class YorinServerHub extends Notifier<ServerList<YorinServerRecord>> {
   }
 
   Future<void> install(YorinServerRecord record, {required String repoUrl, required YorinServerExtension extension}) async {
+    if (record.isCompanion) return (companionBackend ?? (throw const YorinServerConnectError.state(ServerState.unreachable))).install(repoUrl, extension);
     final urls = _requireUrls(record);
     await _client.install(urls, repoUrl: repoUrl, internalName: extension.internalName, update: extension.isInstalled);
     await syncAddons(record.serverId, urls);
   }
 
   Future<void> uninstall(YorinServerRecord record, YorinServerExtension extension) async {
+    if (record.isCompanion) return (companionBackend ?? (throw const YorinServerConnectError.state(ServerState.unreachable))).uninstall(extension);
     final urls = _requireUrls(record);
     await _client.uninstall(urls, extension.internalName);
     await syncAddons(record.serverId, urls);
@@ -806,7 +856,7 @@ class YorinServerHub extends Notifier<ServerList<YorinServerRecord>> {
 
   /// How the server add-on at [manifestUrl] is anime (`only`, `also`), null for every other add-on.
   String? animeKind(String manifestUrl) {
-    for (final s in state.records) {
+    for (final s in allRecords) {
       final kind = s.animeAddons[manifestUrl];
       if (kind != null) return kind;
     }
@@ -815,7 +865,7 @@ class YorinServerHub extends Notifier<ServerList<YorinServerRecord>> {
 
   /// The connection that added the add-on stored under [rowKey], if one did.
   YorinServerRecord? ownerOfAddon(String rowKey) {
-    for (final s in state.records) {
+    for (final s in allRecords) {
       if (s.addons.values.contains(rowKey)) return s;
     }
     return null;

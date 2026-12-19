@@ -46,7 +46,14 @@ class SetupOverviewItem {
   };
 
   /// The button on a Needs you row.
-  String get action => reason == 'secret' ? currentL10n().coreSetupAddLink : currentL10n().coreSetupSignIn;
+  String get action => switch (reason) {
+    'secret' => currentL10n().coreSetupAddLink,
+    'system_installer' => currentL10n().browseInstall,
+    _ => currentL10n().coreSetupSignIn,
+  };
+
+  /// Installed from the sheet itself (Install, Install all), not by opening a page.
+  bool get installsHere => reason == 'system_installer';
 }
 
 class SetupOverview {

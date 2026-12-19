@@ -3,7 +3,7 @@ import '../manga_source.dart';
 import 'js_http.dart';
 import 'js_models.dart';
 import 'js_runtime.dart';
-import 'js_transport.dart';
+import 'host_js_transport.dart' show JsCookieAccess;
 
 /// A source that lives in a JS extension. To the app it is an ordinary [MangaSource]; every call goes to the script
 /// through its [JsExtensionRuntime] (Android's `JsSource`, the iOS `JSSource`).
@@ -124,9 +124,12 @@ class JsMangaSource implements FilterableSource, WebsiteSource {
     final cookies = runtime.cookies(_index, spec.url);
     // The jar the source's requests use holds the site's session cookies too, as OkHttp's jar does on Android.
     final transport = runtime.environment.transport;
-    final jar = transport is DioJsTransport ? transport.cookies : null;
-    jar?.saveAll(url, cookies);
-    final stored = jar?.header(url) ?? [for (final (name, value) in cookies) '$name=$value'].join('; ');
+    final JsCookieAccess? jar = switch (transport) {
+      final JsCookieAccess access => access,
+      _ => null,
+    };
+    await jar?.saveAll(url, cookies);
+    final stored = (jar == null ? null : await jar.header(url)) ?? [for (final (name, value) in cookies) '$name=$value'].join('; ');
     if (stored.isNotEmpty) {
       final scripted = request.header('Cookie');
       request.headers.removeWhere((key, _) => key.toLowerCase() == 'cookie');

@@ -165,6 +165,8 @@ final localRuntimeProvider = Provider<LocalRuntimeView>(
 
 /// iOS `hub.isPaused`, with the installed extensions counted from the remembered list (no VM start).
 final localExtensionsPausedProvider = Provider<bool>((ref) {
+  // Android runs its extensions natively: nothing there to pause, turn on or download.
+  if (defaultTargetPlatform == TargetPlatform.android) return false;
   final view = ref.watch(localRuntimeProvider);
   if (!view.enabled || view.status == LocalRuntimeStatus.notInBuild) return false;
   final infos = ref.watch(mihonSourceInfosProvider).value ?? const [];

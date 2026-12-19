@@ -2,6 +2,9 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/db/providers.dart';
+import '../../data/settings/setting_keys.dart';
+import 'settings_providers.dart' show stringSettingProvider;
+import '../../sources/mihon/mihon_sources.dart' show mihonEnabledProvider, mihonExtensionsProvider;
 import 'storage_service.dart';
 import 'widgets/settings_controls.dart';
 import 'widgets/settings_group.dart';
@@ -23,6 +26,10 @@ class _AdvancedSettingsScreenState extends ConsumerState<AdvancedSettingsScreen>
   Future<void> _clearCovers() async {
     await ref.read(storageServiceProvider).clearCoverCache();
     if (mounted) setState(() => _message = context.l10n.settingsAdvancedCoverCacheCleared);
+  }
+
+  Future<void> _revokeTrust() async {
+    await ref.read(mihonExtensionsProvider).revokeTrust();
   }
 
   Future<void> _clearDatabase() async {
@@ -59,6 +66,26 @@ class _AdvancedSettingsScreenState extends ConsumerState<AdvancedSettingsScreen>
             SettingsButtonRow(title: context.l10n.settingsAdvancedClearDatabase, destructive: true, onTap: _clearDatabase),
           ],
         ),
+        // Native Settings › Advanced › Extensions: `TrustExtension.revokeAll`, the extensions the user trusted by hand.
+        if (ref.watch(mihonEnabledProvider))
+          SettingsGroup(
+            header: context.l10n.settingsAdvancedExtensionsHeader,
+            hasLeading: false,
+            children: [
+              // Native Settings › Advanced › Extensions › Installer.
+              SettingsPickerRow<String>(
+                title: context.l10n.settingsAdvancedInstaller,
+                value: ref.watch(stringSettingProvider(SettingKeys.extensionInstaller)),
+                options: [
+                  ('legacy', context.l10n.settingsAdvancedInstallerLegacy),
+                  ('packageInstaller', 'PackageInstaller'),
+                  ('private', context.l10n.settingsAdvancedInstallerPrivate),
+                ],
+                onChanged: (value) => ref.read(stringSettingProvider(SettingKeys.extensionInstaller).notifier).set(value),
+              ),
+              SettingsButtonRow(title: context.l10n.settingsAdvancedRevokeTrust, onTap: _revokeTrust),
+            ],
+          ),
         // The result is its own section: a `Label` with checkmark.circle.fill, in secondary.
         if (_message != null)
           SettingsGroup(

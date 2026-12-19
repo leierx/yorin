@@ -15,8 +15,7 @@ import '../../data/account/continue_on.dart' show NowPlayingRecord;
 import '../../data/db/records.dart';
 import '../../data/db/repositories/manga_repository.dart';
 import '../../data/db/repositories/track_repository.dart';
-import '../../data/settings/setting_keys.dart';
-import '../../data/settings/settings_providers.dart';
+import '../../sources/mihon/incognito.dart' show sourceIncognitoProvider;
 import '../../data/tracking/tracker_id.dart';
 import '../../domain/manga.dart';
 import '../../app/social_features.dart';
@@ -262,7 +261,7 @@ class ReaderNotifier extends Notifier<ReaderState> {
   bool get hasNextChapter => state.chapterIndex > 0;
 
   /// Incognito: no history, no trackers (iOS `ReaderModel.incognito`).
-  bool get incognito => _persistence?.incognito ?? ref.read(boolSettingProvider(SettingKeys.incognitoMode));
+  bool get incognito => _persistence?.incognito ?? ref.read(sourceIncognitoProvider(args.sourceId));
   bool get hasPreviousChapter => state.chapterIndex < args.chapters.length - 1;
 
   /// True the first time [chapter]'s transition shows this session (the finished mark pops once).
@@ -278,7 +277,8 @@ class ReaderNotifier extends Notifier<ReaderState> {
           ? MangaRepository(db).byId(args.mangaId!)
           : MangaRepository(db).networkToLocal(args.manga, args.sourceId);
       if (manga?.id == null) return null;
-      final incognito = ref.read(boolSettingProvider(SettingKeys.incognitoMode));
+      // Native `getIncognitoState.await(manga.source)`: global incognito, or this source's extension is incognito.
+      final incognito = ref.read(sourceIncognitoProvider(args.sourceId));
       return _persistence = ReaderPersistence(db: db, manga: manga!, incognito: incognito);
     } catch (_) {
       return null;

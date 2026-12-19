@@ -280,7 +280,10 @@ enum HealthAction {
   openSite,
   addLink,
   signIn,
-  update;
+  update,
+
+  /// An untrusted extension (native `Extension.NotLoaded.Reason.Untrusted`): asks to trust it.
+  trust;
 
   /// The action's button text, in the device's language.
   String get title {
@@ -291,6 +294,7 @@ enum HealthAction {
       addLink => l10n.browseActionAddLink,
       signIn => l10n.browseActionSignIn,
       update => l10n.browseActionUpdate,
+      trust => l10n.browseActionTrust,
     };
   }
 }
@@ -316,8 +320,10 @@ class SourceHealthLine {
     bool needsLink = false,
     bool unreachable = false,
     bool signedOut = false,
+    bool untrusted = false,
   }) {
     final l10n = currentL10n();
+    if (untrusted) return SourceHealthLine(l10n.browseLineUntrusted, HealthTone.warn, HealthAction.trust);
     if (needsLink) return SourceHealthLine(l10n.browseLineNeedsLink, HealthTone.warn, HealthAction.addLink);
     if (brokenReason != null) return SourceHealthLine(l10n.browseLineNotLoading(brokenReason), HealthTone.bad, HealthAction.retry);
     if (unreachable) return SourceHealthLine(l10n.browseLineCantReach, HealthTone.bad, HealthAction.retry);

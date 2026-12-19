@@ -4,10 +4,12 @@
 library;
 
 import 'dart:io';
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/settings/setting_keys.dart';
+import '../../sources/mihon/repository_keys.dart' show decodeRepositoryKeys, repositoryAddress;
 import '../../sources/js/js_models.dart';
 import '../../sources/js/js_sources_provider.dart';
 import '../../sources/mihon/mihon_models.dart';
@@ -15,6 +17,8 @@ import '../../data/db/media_records.dart' show MediaSourceRepoRecord;
 import '../../data/db/novel_records.dart' show NovelSourceRepoRecord;
 import '../../sources/media/media_providers.dart';
 import '../../sources/media/media_repo.dart';
+import '../../sources/mihon/available_offers.dart';
+import '../../sources/mihon/content_warnings.dart';
 import '../../sources/mihon/mihon_sources.dart';
 import '../../sources/novel/novel_providers.dart';
 import '../../sources/novel/novel_repo.dart';
@@ -23,6 +27,8 @@ import '../../sources/runtime/aix/aix_sources.dart';
 import '../../sources/runtime/runtime_providers.dart' show aixRuntimeProvider;
 import '../../sources/mihon/aniyomi_media_source.dart' show AniyomiRepoEntry;
 import '../browse/browse_prefs.dart';
+import '../../data/settings/settings_providers.dart' show settingsStoreProvider;
+import 'language_defaults.dart';
 import '../novels/browse/novel_hub.dart' show novelCorruptProvider;
 import '../browse/source_sections.dart' show languageName, onDeviceKind;
 import '../media_providers/nuvio_plugins.dart' show NuvioRepoState;
@@ -181,6 +187,7 @@ class InstalledExtensionItem {
     this.brokenReason,
     this.nsfw = false,
     this.unverified = false,
+    this.mihon,
   });
 
   final String id;
@@ -208,7 +215,16 @@ class InstalledExtensionItem {
   /// An anime or movie script from a repository Yorin does not check (Zangetsu): "Unverified repo".
   final bool unverified;
 
+  /// The host's record of a Mihon or Aniyomi extension (loaded or not, shared or private).
+  final MihonInstalledExtension? mihon;
+
   bool get isBroken => brokenReason != null;
+
+  /// Installed system-wide as its own app (native "shared"): Android removes it, and has its App info.
+  bool get isShared => mihon?.isShared ?? false;
+
+  /// Not signed by an added repository's key and not trusted yet (native `Reason.Untrusted`).
+  bool get isUntrusted => mihon?.isUntrusted ?? false;
 
   /// An Aniyomi extension (a Mihon-family one that serves anime) running on this device.
   bool get isAnimeOnDevice => runtime == CatalogRuntime.mihon && tabs.contains(SourcesTab.anime);
@@ -312,14 +328,38 @@ final mihonRepositoriesProvider = FutureProvider<List<MihonRepoLoad>>((ref) asyn
   if (!ref.watch(mihonEnabledProvider)) return const [];
   final urls = ref.watch(mihonRepoUrlsProvider);
   final extensions = ref.watch(mihonExtensionsProvider);
-  return Future.wait([
+  final loads = await Future.wait([
     for (final url in urls)
       extensions.repository(url).then<MihonRepoLoad>(
             (repository) => MihonRepoLoad(url, repository: repository),
             onError: (Object error) => MihonRepoLoad(url, error: error),
           ),
   ]);
+  // Native `enableAdditionalSubLanguages`: the first time the available extensions are known and the user has not
+  // chosen languages, the device language's sub-languages (zh-Hans, es-419, pt-BR, ...) are enabled with the defaults.
+  try {
+    final store = ref.read(settingsStoreProvider).value;
+    if (store != null && defaultTargetPlatform == TargetPlatform.android) {
+      await enableSubLanguagesOnFirstRun(
+        store,
+        available: [for (final load in loads) ...?load.repository?.extensions.expand((e) => e.sources.map((s) => s.lang))],
+        deviceLanguage: ref.read(deviceLanguageProvider),
+      );
+    }
+  } catch (_) {
+    // The choice stays as it is; the next load tries again.
+  }
+  return loads;
 });
+
+/// Every language the repositories' extensions offer, whatever the user has enabled (native `GetExtensionLanguages`):
+/// what the Languages sheet lists. The catalog itself only holds the enabled ones.
+final offeredLanguagesProvider = Provider<Set<String>>((ref) => {
+      for (final e in ref.watch(catalogProvider)) e.lang,
+      for (final load in ref.watch(mihonRepositoriesProvider).value ?? const <MihonRepoLoad>[])
+        for (final ext in load.repository?.extensions ?? const <MihonAvailableExtension>[])
+          for (final source in ext.sources) source.lang,
+    });
 
 /// The Mihon extensions installed, as the host lists them; reloads when the source list does.
 final mihonInstalledProvider = FutureProvider<List<MihonInstalledExtension>>((ref) async {
@@ -501,6 +541,8 @@ final catalogProvider = Provider<List<CatalogEntry>>((ref) {
       ));
     }
   }
+  final languages = ref.watch(enabledLanguagesProvider);
+  final warnings = ref.watch(enabledContentWarningsProvider);
   final installedMihon = {for (final e in ref.watch(mihonInstalledProvider).value ?? const <MihonInstalledExtension>[]) e.pkgName: e};
   final seen = <String>{};
   for (final load in ref.watch(mihonRepositoriesProvider).value ?? const <MihonRepoLoad>[]) {
@@ -509,25 +551,29 @@ final catalogProvider = Provider<List<CatalogEntry>>((ref) {
     for (final ext in repository.extensions) {
       if (!seen.add(ext.pkg)) continue;
       final installed = installedMihon[ext.pkg];
-      entries.add(CatalogEntry(
-        id: 'mihon:${ext.pkg}',
-        runtime: CatalogRuntime.mihon,
-        pkg: ext.pkg,
-        name: ext.displayName,
-        lang: ext.lang,
-        versionName: ext.versionName,
-        repository: load.url,
-        tabs: _mihonTabs(ext.isAnime),
-        iconUrl: ext.iconUrl,
-        installed: installed != null,
-        hasUpdate: installed != null && ext.versionCode > installed.versionCode,
-        // Native `AvailableItem(LocalAvailableExtension…)`: only the lib version decides. An extension whose install
-        // the host refused stays under NOT INSTALLED with its Install pill (the failure shows in the queue card).
-        runnable: ext.isSupportedLib,
-        nsfw: ext.contentWarning != null,
-        mihon: ext,
-        mihonRepository: repository,
-      ));
+      // Native `GetExtensionsByType`: an extension that is not installed is listed once per source in an enabled
+      // language, named after the source, unless its content warning is switched off.
+      for (final offer in mihonOffers(ext, installed: installed != null, languages: languages, warnings: warnings)) {
+        entries.add(CatalogEntry(
+          id: offer.id,
+          runtime: CatalogRuntime.mihon,
+          pkg: ext.pkg,
+          name: offer.name,
+          lang: offer.lang,
+          versionName: ext.versionName,
+          repository: load.url,
+          tabs: _mihonTabs(ext.isAnime),
+          iconUrl: ext.iconUrl,
+          installed: installed != null,
+          hasUpdate: installed != null && ext.versionCode > installed.versionCode,
+          // Native `AvailableItem(LocalAvailableExtension…)`: only the lib version decides. An extension whose install
+          // the host refused stays under NOT INSTALLED with its Install pill (the failure shows in the queue card).
+          runnable: ext.isSupportedLib,
+          nsfw: ContentWarnings.isFlagged(ext.contentWarning),
+          mihon: ext,
+          mihonRepository: repository,
+        ));
+      }
     }
   }
   final installedMedia = {
@@ -622,7 +668,13 @@ final installedExtensionsProvider = Provider<List<InstalledExtensionItem>>((ref)
       tabs: _mihonTabs(ext.family == MihonFamily.anime),
       repository: offered?.repository,
       iconUrl: offered?.iconUrl,
+      // Native `ExtensionIconFetcher`: the package's own icon, so a shared extension that came from no repository has
+      // one too; the repository's picture is only the fallback.
+      icon: ext.iconPath == null ? null : File(ext.iconPath!),
       hasUpdate: offered?.hasUpdate ?? false,
+      // Native `Extension.NotLoaded`: listed with why it doesn't load; untrusted ones get their own line and Trust.
+      brokenReason: ext.loaded || ext.isUntrusted ? null : (ext.message ?? ext.reason ?? ''),
+      mihon: ext,
     ));
   }
   for (final source in ref.watch(installedMediaSourcesProvider).value ?? const []) {
@@ -741,7 +793,10 @@ final repoItemsProvider = Provider<List<RepoItem>>((ref) {
   }
   for (final load in ref.watch(mihonRepositoriesProvider).value ?? const <MihonRepoLoad>[]) {
     final mine = catalog.where((e) => e.runtime == CatalogRuntime.mihon && e.repository == load.url).toList();
-    final name = load.repository?.name ?? '';
+    // Native shows the name its `extension_store` row keeps, so it stays while the index can't be read.
+    final name = (load.repository?.name.isNotEmpty ?? false)
+        ? load.repository!.name
+        : (decodeRepositoryKeys(ref.watch(stringsSettingProvider(SettingKeys.localExtensionRepositoryNames)))[repositoryAddress(load.url)] ?? '');
     // iOS `onDevice`: Anime when every extension it lists is an anime one, else Manga.
     final extensions = load.repository?.extensions ?? const <MihonAvailableExtension>[];
     final anime = extensions.isNotEmpty && extensions.every((e) => e.isAnime);

@@ -2,7 +2,8 @@ package app.yorin.yorin_extensions.host
 
 import android.content.Context
 import android.content.pm.PackageInfo
-import android.content.pm.PackageManager
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import eu.kanade.tachiyomi.network.NetworkHelper
 import kotlinx.coroutines.runBlocking
@@ -14,7 +15,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.protobuf.ProtoBuf
 import mihon.data.extension.host.ExtensionFamily
-import mihon.data.extension.host.ExtensionIndex
 import mihon.data.extension.host.ExtensionSupport
 import mihon.data.extension.host.RepoRedirects
 import mihon.domain.extension.model.ContentWarning
@@ -25,39 +25,116 @@ import java.io.IOException
 import java.security.MessageDigest
 
 /**
- * Mihon extension APKs installed privately, loaded in ART the way Mihon's `ExtensionLoader` does: the APK is checked
- * ([ExtensionSupport]: lib version, signature, trust, content warning), copied read-only to `filesDir/exts/<pkg>.ext`
- * (Mihon's own folder, so extensions installed by the native app carry over; Android 14 refuses writable dex files)
- * and its source classes are created in their own class loader ([extensionClassLoader]).
+ * Mihon and Aniyomi extensions as Mihon's `ExtensionLoader` and `ExtensionManager` find them (apps/android
+ * `eu/kanade/tachiyomi/extension/util/ExtensionLoader.kt`, `ExtensionManager.kt`):
+ * - shared ones, installed system-wide as their own apps (by Mihon, Keiyoushi's installer, Aniyomi), found through
+ *   the package manager by their `tachiyomi.extension` / `tachiyomi.animeextension` feature (`QUERY_ALL_PACKAGES`);
+ * - private ones, copied read-only to `filesDir/exts/<pkg>.ext` (Mihon's own folder, so extensions installed by the
+ *   native app carry over; Android 14 refuses writable dex files).
+ * When both exist the shared one is used unless the private one is newer ([ExtensionDiscovery.select]).
  *
- * Trust is decided when an APK is installed (the caller passes the repository's signing keys or a trusted
- * `pkg:versionCode:signature`); APKs already in the private folder are loaded when signed and of a supported lib.
+ * Every package is checked like native ([ExtensionSupport]: lib version, signature, trust, content warning); one that
+ * fails stays listed as not loaded with its reason ([NotLoadedExtension]), so an untrusted one can be trusted. Apps
+ * installed, updated or removed while Yorin runs are picked up by [PackageChangeReceiver] and reported as
+ * `{type: "extensions", change, pkgName}` events.
  */
 class ApkExtensionRegistry(
     private val context: Context,
     private val network: NetworkHelper,
     private val events: (JsonObject) -> Unit,
+    private val packages: ExtensionPackages = SystemExtensionPackages(context),
+    private val trust: ExtensionTrust = ExtensionTrust(PreferencesTrustStore(context)),
+    private val systemInstaller: SystemInstaller = PackageInstallerSystemInstaller(context),
+    private val legacyInstaller: SystemInstaller = LegacySystemInstaller(context),
 ) : ExtensionRegistry {
 
+    private val icons = ExtensionIcons(context, File(context.cacheDir, "yorin_extensions/icons"))
+
+    override fun iconPath(pkgName: String): String? {
+        val candidate = ExtensionDiscovery.discoverOne(packages, extsDir, pkgName) ?: return null
+        return icons.path(candidate)
+    }
+
     private val extsDir = File(context.filesDir, "exts")
-    private val loaded = LinkedHashMap<String, LoadedExtension>()
+    private val inventory = ExtensionInventory(packages, extsDir, ::loadCandidate)
     private var started = false
 
-    @Synchronized
-    override fun installed(): List<LoadedExtension> {
-        if (!started) {
+    /** The content warnings installed extensions may have; null lets every one load (native `takeIf { apply }`). */
+    @Volatile
+    private var allowedWarnings: Set<ContentWarning>? = null
+
+    private fun parseWarnings(element: JsonElement?): Set<ContentWarning>? = (element as? JsonArray)?.map { e ->
+        val name = (e as? JsonPrimitive)?.content
+        ContentWarning.entries.firstOrNull { it.name == name } ?: throw HostException("badRequest", "unknown content warning")
+    }?.toSet()
+
+    private fun start() {
+        synchronized(this) {
+            if (started) return
             started = true
-            extsDir.listFiles { f -> f.isFile && f.extension == EXT }?.sortedBy { it.name }?.forEach { file ->
-                try {
-                    if (file.canWrite()) file.setReadOnly()
-                    val ext = load(file, packageInfo(file), allowedContentWarnings = null, trust = { true })
-                    loaded[ext.pkgName] = ext
-                } catch (e: Throwable) {
-                    log("warn", "${file.name} was not loaded: ${describe(e)}")
-                }
-            }
+            inventory.reloadAll()
         }
-        return loaded.values.toList()
+        val shared = inventory.loaded().count { it.isShared } + inventory.notLoaded().count { it.isShared }
+        log("info", "extensions: ${inventory.loaded().size} loaded, ${inventory.notLoaded().size} not loaded, $shared shared")
+        PackageChangeReceiver(::onPackageChanged).register(context)
+    }
+
+    override fun installed(): List<LoadedExtension> {
+        start()
+        return inventory.loaded()
+    }
+
+    override fun notLoaded(): List<NotLoadedExtension> {
+        start()
+        return inventory.notLoaded()
+    }
+
+    private fun onPackageChanged(pkgName: String, change: PackageChangeReceiver.Change) {
+        if (!inventory.packageChanged(pkgName, change)) return
+        log("info", "extension $pkgName ${change.name.lowercase()}")
+        changed(change.name.lowercase(), pkgName)
+    }
+
+    /** Everything is judged again after what counts as trusted changed (native `ExtensionManager` init). */
+    private fun reloadAll(why: String) {
+        start()
+        inventory.reloadAll()
+        changed(why, null)
+    }
+
+    override fun configure(args: JsonObject): JsonElement {
+        val repositories = (args["repositories"] as? JsonArray).orEmpty().mapNotNull { e ->
+            val obj = e as? JsonObject ?: return@mapNotNull null
+            val url = obj.stringOrNull("url") ?: return@mapNotNull null
+            url to obj.stringOrNull("signingKey")
+        }
+        val trustChanged = trust.configure(repositories)
+        // Native `ExtensionManager` init: `enabledContentWarnings` (when `applyContentWarningsToInstalled`) is part of
+        // what decides whether an installed extension loads, so a change loads them again. An absent key leaves it.
+        var warningsChanged = false
+        if (args.containsKey("allowedContentWarnings")) {
+            val next = parseWarnings(args["allowedContentWarnings"])
+            warningsChanged = next != allowedWarnings
+            allowedWarnings = next
+        }
+        if (trustChanged || warningsChanged) reloadAll(if (trustChanged) "trust" else "contentWarnings")
+        return buildJsonObject {
+            put("strict", trust.strict)
+            put("signingKeys", trust.signingKeys().size)
+        }
+    }
+
+    override fun trust(args: JsonObject): JsonElement {
+        if ((args["revokeAll"] as? JsonPrimitive)?.content == "true") {
+            trust.revokeAll()
+        } else {
+            val pkgName = args.string("pkgName")
+            val versionCode = (args["versionCode"] as? JsonPrimitive)?.content?.toLongOrNull()
+                ?: throw HostException("badRequest", "missing versionCode")
+            trust.trust(pkgName, versionCode, args.string("signatureHash"))
+        }
+        reloadAll("trust")
+        return JsonPrimitive(true)
     }
 
     /**
@@ -67,10 +144,7 @@ class ApkExtensionRegistry(
     override fun install(args: JsonObject): LoadedExtension {
         val signingKeys = args.strings("signingKeys")
         val trusted = args.strings("trustedExtensions").toSet()
-        val allowed = (args["allowedContentWarnings"] as? JsonArray)?.map { e ->
-            val name = (e as? JsonPrimitive)?.content
-            ContentWarning.entries.firstOrNull { it.name == name } ?: throw HostException("badRequest", "unknown content warning")
-        }?.toSet()
+        val allowed = if (args.containsKey("allowedContentWarnings")) parseWarnings(args["allowedContentWarnings"]) else allowedWarnings
 
         val tmp = File.createTempFile("extension", ".apk", context.cacheDir)
         try {
@@ -90,28 +164,45 @@ class ApkExtensionRegistry(
         trusted: Set<String>,
         allowed: Set<ContentWarning>?,
     ): LoadedExtension {
-        installed()
+        start()
         val info = packageInfo(tmp)
         args.stringOrNull("pkgName")?.let {
             if (it != info.packageName) throw HostException("malformed", "the APK is ${info.packageName}, not $it")
         }
         val signatures = signatures(info)
-        loaded[info.packageName]?.let { current ->
-            if (!signatures.containsAll(current.signatures)) {
+        // Native `installPrivateExtensionFile`: same signer and no downgrade against the copy in use, shared or not.
+        val current = inventory.loaded(info.packageName)
+        val currentInfo = if (current == null) ExtensionDiscovery.discoverOne(packages, extsDir, info.packageName)?.info else null
+        val currentSignatures = current?.signatures ?: currentInfo?.let(::signatures)
+        val currentVersion = current?.versionCode ?: currentInfo?.let(ExtensionDiscovery::versionCode)
+        if (currentSignatures != null && currentVersion != null) {
+            if (!signatures.containsAll(currentSignatures)) {
                 throw HostException("untrusted", "the update is not signed like the installed ${info.packageName}")
             }
-            if (versionCode(info) < current.versionCode) {
+            if (versionCode(info) < currentVersion) {
                 throw HostException("downgrade", "the installed version of ${info.packageName} is newer")
             }
         }
         // Checked before the copy, so a refused APK never reaches the private folder. Its classes are loaded only
         // from there: Android 14 refuses dex files that are writable.
+        val trustedHere = trusted + trust.trustedExtensions()
         check(info, allowed) {
-            ExtensionSupport.isTrusted(info.packageName, versionCode(info), signatures, signingKeys, trusted)
+            ExtensionSupport.isTrusted(info.packageName, versionCode(info), signatures, signingKeys + trust.signingKeys(), trustedHere)
+        }
+        // Trusted for this install by the caller's `pkg:versionCode:signature`: remembered as native's Trust is.
+        val entry = "${info.packageName}:${versionCode(info)}:${signatures.last()}"
+        if (entry in trusted) trust.trust(info.packageName, versionCode(info), signatures.last())
+
+        // Native `installApk`: the update of an extension installed as its own app goes through Android's installer.
+        val installedApp = packages.installedPackage(info.packageName)?.takeIf(ExtensionDiscovery::isExtension)
+        val hasPrivateCopy = ExtensionDiscovery.privateFile(extsDir, info.packageName).exists()
+        val choice = InstallerChoice.of(args.stringOrNull("installer"), packages.installedPackage("com.miui.packageinstaller") != null)
+        if (InstallRoutes.of(installedApp != null, hasPrivateCopy, choice) == InstallRoute.SYSTEM_INSTALLER) {
+            return handToSystem(tmp, info, current, if (choice == InstallerChoice.LEGACY) legacyInstaller else systemInstaller)
         }
 
         extsDir.mkdirs()
-        val target = File(extsDir, "${info.packageName}.$EXT")
+        val target = ExtensionDiscovery.privateFile(extsDir, info.packageName)
         val staged = File(extsDir, "${target.name}.part")
         try {
             tmp.copyTo(staged, overwrite = true)
@@ -120,27 +211,87 @@ class ApkExtensionRegistry(
         } finally {
             staged.delete()
         }
-        val ext = load(target, packageInfo(target), allowed) { true }
-        loaded[ext.pkgName] = ext
+        // The copy that wins now (a newer shared one would still win, as native).
+        val candidate = ExtensionDiscovery.discoverOne(packages, extsDir, info.packageName)
+            ?: throw HostException("malformed", "${info.packageName} is not an extension")
+        val ext = if (!candidate.isShared) {
+            load(File(candidate.apkPath), candidate.info, allowed, isShared = false) { true }
+        } else {
+            when (val outcome = loadCandidate(candidate, null)) {
+                is LoadOutcome.Loaded -> outcome.extension
+                is LoadOutcome.NotLoaded -> throw HostException(outcome.extension.reason, outcome.extension.message)
+            }
+        }
+        inventory.put(LoadOutcome.Loaded(ext))
         event("installed", ext.pkgName)
         return ext
     }
 
-    @Synchronized
-    override fun uninstall(pkgName: String) {
-        installed()
-        loaded.remove(pkgName) ?: throw HostException("notInstalled", "$pkgName is not installed")
-        File(extsDir, "$pkgName.$EXT").delete()
+    /**
+     * Keeps the checked APK where Android's installer can read it and starts the install. The extension is not changed
+     * here: the system's package broadcast reloads it once the update is installed, as native's receiver does. The
+     * answer is the installed extension, marked `systemInstall`, so the caller knows an update is on its way.
+     */
+    private fun handToSystem(tmp: File, info: PackageInfo, current: LoadedExtension?, installer: SystemInstaller): LoadedExtension {
+        val pkgName = info.packageName
+        val staged = File(context.cacheDir, "yorin_extensions/system/$pkgName.apk")
+        staged.parentFile?.mkdirs()
+        tmp.copyTo(staged, overwrite = true)
+        // The session installer copies the APK before it returns; the Legacy one reads the file from Android's screen,
+        // so it is left in the cache (removed with the next one for the package).
+        installer.install(staged, pkgName)
+        if (installer !is LegacySystemInstaller) staged.delete()
+        event("installing", pkgName)
+        // A new install has no loaded extension yet: the answer carries what the APK is, and the package broadcast
+        // loads it once Android has installed it.
+        return (current ?: inventory.loaded(pkgName))?.withSystemInstall() ?: LoadedExtension(
+            pkgName = pkgName,
+            name = info.applicationInfo?.nonLocalizedLabel?.toString() ?: pkgName,
+            versionName = info.versionName.orEmpty(),
+            versionCode = versionCode(info),
+            libVersion = 0.0,
+            contentWarning = "SAFE",
+            signatures = signatures(info),
+            sources = emptyList(),
+            systemInstall = true,
+        )
+    }
+
+    /** Native ExtensionDetailsScreen `onClickAppInfo`. */
+    override fun appInfo(pkgName: String): JsonElement {
+        val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", pkgName, null))
+            .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+        return JsonPrimitive(true)
+    }
+
+    /** Native `ExtensionInstaller.uninstallApk`: a shared extension goes through Android's own uninstall. */
+    override fun uninstall(pkgName: String): JsonElement {
+        start()
+        if (packages.installedPackage(pkgName) != null) {
+            @Suppress("DEPRECATION")
+            val intent = Intent(Intent.ACTION_UNINSTALL_PACKAGE, Uri.parse("package:$pkgName"))
+                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            return JsonPrimitive("system")
+        }
+        ExtensionDiscovery.privateFile(extsDir, pkgName).delete()
+        if (!inventory.remove(pkgName)) throw HostException("notInstalled", "$pkgName is not installed")
+        return JsonPrimitive(true)
     }
 
     override fun repo(url: String): JsonElement {
         val (store, extensions) = try {
-            runBlocking { ExtensionIndex.resolve(HostServices.json, ProtoBuf, url, ::get) }
+            runBlocking { RepoResolver.resolve(HostServices.json, ProtoBuf, url, ::get) }
         } catch (e: RepoRedirects.FetchException) {
             throw HostException(e.code, e.message ?: e.code)
         } catch (e: IllegalArgumentException) {
             throw HostException("badRepository", e.message ?: "not an extension repository")
+        } catch (e: java.io.IOException) {
+            throw HostException("network", e.message ?: e.javaClass.simpleName)
         }
+        // Native keeps the store's key in its database; a repository's key makes its extensions trusted.
+        if (trust.learn(url, store.signingKey)) reloadAll("trust")
         return RepoJson.repository(store, extensions)
     }
 
@@ -152,13 +303,61 @@ class ApkExtensionRegistry(
         val contentWarning: String,
     )
 
+    /**
+     * Native `ExtensionLoader.loadExtensionCatching`: a package that fails a check or does not load is kept as
+     * [NotLoadedExtension]. One whose APK is unchanged and still passes keeps its [previous] sources.
+     */
+    private fun loadCandidate(candidate: ExtensionCandidate, previous: LoadedExtension?): LoadOutcome {
+        val info = candidate.info
+        val isTrusted = { trust.isTrusted(info.packageName, versionCode(info), signatures(info), candidate.isShared) }
+        return try {
+            if (previous != null &&
+                previous.versionCode == candidate.versionCode &&
+                previous.isShared == candidate.isShared &&
+                previous.apkPath == candidate.apkPath
+            ) {
+                check(info, allowedWarnings, isTrusted)
+                LoadOutcome.Loaded(previous)
+            } else {
+                LoadOutcome.Loaded(load(File(candidate.apkPath), info, allowedWarnings, candidate.isShared, isTrusted))
+            }
+        } catch (e: Throwable) {
+            val reason = (e as? HostException)?.code ?: "failed"
+            val message = describe(e)
+            log("warn", "${info.packageName} (${if (candidate.isShared) "shared" else "private"}) was not loaded: $message")
+            LoadOutcome.NotLoaded(
+                NotLoadedExtension(
+                    pkgName = info.packageName,
+                    name = label(info),
+                    versionName = info.versionName.orEmpty(),
+                    versionCode = versionCode(info),
+                    family = (ExtensionDiscovery.family(info) ?: ExtensionFamily.MANGA).code,
+                    isShared = candidate.isShared,
+                    reason = reason,
+                    message = message,
+                    signatures = signatures(info),
+                ),
+            )
+        }
+    }
+
+    /** The extension's name as native shows it (`tachiyomix.name`, else the label without "Tachiyomi: "). */
+    private fun label(info: PackageInfo): String {
+        val keys = (ExtensionDiscovery.family(info) ?: ExtensionFamily.MANGA).keys
+        val appInfo = info.applicationInfo ?: return info.packageName
+        return appInfo.metaData?.getString(keys.name)
+            ?: runCatching { context.packageManager.getApplicationLabel(appInfo).toString().removePrefix(keys.labelPrefix) }.getOrNull()
+            ?: info.packageName
+    }
+
     private fun load(
         file: File,
         info: PackageInfo,
         allowedContentWarnings: Set<ContentWarning>?,
-        trust: () -> Boolean,
+        isShared: Boolean,
+        isTrusted: () -> Boolean,
     ): LoadedExtension {
-        val checked = check(info, allowedContentWarnings, trust)
+        val checked = check(info, allowedContentWarnings, isTrusted)
         val loader = extensionClassLoader(file.absolutePath, javaClass.classLoader!!)
         val anime = checked.family == ExtensionFamily.ANIME
         // Throwable: a source built against API this app lacks fails with a LinkageError.
@@ -183,6 +382,8 @@ class ApkExtensionRegistry(
             sources = sources,
             family = checked.family.code,
             animeSources = animeSources,
+            isShared = isShared,
+            apkPath = file.absolutePath,
         )
     }
 
@@ -223,16 +424,8 @@ class ApkExtensionRegistry(
         return Checked(family, name, metadata!!.sourceClass!!, verdict.libVersion ?: 0.0, verdict.contentWarning.name)
     }
 
-    private fun packageInfo(file: File): PackageInfo {
-        val info = context.packageManager.getPackageArchiveInfo(file.absolutePath, PACKAGE_FLAGS)
-            ?: throw HostException("malformed", "${file.name} is not an APK")
-        // getPackageArchiveInfo leaves the paths unset on Android 13+.
-        info.applicationInfo?.apply {
-            if (sourceDir == null) sourceDir = file.absolutePath
-            if (publicSourceDir == null) publicSourceDir = file.absolutePath
-        }
-        return info
-    }
+    private fun packageInfo(file: File): PackageInfo =
+        packages.archivePackage(file.absolutePath) ?: throw HostException("malformed", "${file.name} is not an APK")
 
     /** One request without redirects; [RepoRedirects] follows them (at most 5, never https to http). */
     private val noRedirects: OkHttpClient by lazy {
@@ -260,7 +453,26 @@ class ApkExtensionRegistry(
         },
     )
 
-    private fun log(level: String, message: String) = events(
+    /** The installed extensions changed without a call from the app: it lists them again. */
+    private fun changed(change: String, pkgName: String?) = events(
+        buildJsonObject {
+            put("type", "extensions")
+            put("change", change)
+            put("pkgName", pkgName)
+        },
+    )
+
+    private fun log(level: String, message: String) {
+        val priority = when (level) {
+            "error" -> android.util.Log.ERROR
+            "warn" -> android.util.Log.WARN
+            else -> android.util.Log.INFO
+        }
+        android.util.Log.println(priority, "YorinExtensions", message)
+        logEvent(level, message)
+    }
+
+    private fun logEvent(level: String, message: String) = events(
         buildJsonObject {
             put("type", "log")
             put("level", level)
@@ -279,16 +491,7 @@ class ApkExtensionRegistry(
     }
 
     private companion object {
-        const val EXT = "ext"
-
-        @Suppress("DEPRECATION")
-        val PACKAGE_FLAGS = PackageManager.GET_CONFIGURATIONS or
-            PackageManager.GET_META_DATA or
-            PackageManager.GET_SIGNATURES or
-            (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES else 0)
-
-        fun versionCode(info: PackageInfo): Long =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+        fun versionCode(info: PackageInfo): Long = ExtensionDiscovery.versionCode(info)
 
         /** SHA-256 of each signing certificate, as Mihon's `ExtensionLoader.getSignatures`. */
         fun signatures(info: PackageInfo): List<String> {

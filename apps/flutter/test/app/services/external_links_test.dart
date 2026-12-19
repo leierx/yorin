@@ -120,4 +120,18 @@ void main() {
     openNotificationPayload(captured, 'manga/4');
     expect(container.read(deepLinkCenterProvider)?.link, AppLink.manga(4));
   });
+
+  group('search and settings links from DeepLinkActivity', () {
+    test('a search link carries its text, an empty one nothing', () {
+      expect(parseExternalLink(Uri.parse('yorin://search?q=one%20piece')), const SearchLink('one piece'));
+      expect(parseExternalLink(Uri.parse('yorin://search?q=')), isNull);
+      expect(parseExternalLink(Uri.parse('yorin://search')), isNull);
+      expect(parseExternalLink(Uri.parse('yorinnightly://search?q=x'), scheme: 'yorinnightly'), const SearchLink('x'));
+    });
+
+    test('the settings link opens Settings, and only on this build\'s scheme', () {
+      expect(parseExternalLink(Uri.parse('yorin://settings')), const AppSettingsLink());
+      expect(parseExternalLink(Uri.parse('other://settings')), isNull);
+    });
+  });
 }

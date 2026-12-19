@@ -30,6 +30,9 @@ import '../browse/swipe_actions.dart';
 import '../onboarding/onboarding_pages.dart' show repositoryHub;
 import '../sources/repository_siblings.dart' show repositoryLabel;
 import '../sources/source_links.dart';
+import '../sources/repositories.dart' show sourceRepositoriesProvider, installErrorText;
+import '../../sources/mihon/mihon_sources.dart' show mihonSupportedProvider;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:url_launcher/url_launcher.dart';
 import '../../design/widgets/yorin_page_route.dart';
 import '../../l10n/l10n.dart';
@@ -411,8 +414,11 @@ class _MediaRepositoriesPageState extends ConsumerState<MediaRepositoriesPage> {
         Haptics.play(HapticEvent.warning);
       case RepoInputOk(:final url):
         setState(() => _refused = null);
+        // Android runs Mihon's and Aniyomi's extensions: such a repository joins the Anime or Manga extension
+        // repositories as native does, and a failure says why.
+        if (await _addDevice(url)) return;
         // iOS `RepositoryLinkCheck.kind(url:)`: a link the address already tells is refused before anything is fetched.
-        final family = RepositoryLinkCheck.familyOfUrl(url.toString());
+        final family = defaultTargetPlatform == TargetPlatform.android ? null : RepositoryLinkCheck.familyOfUrl(url.toString());
         if (family != null) {
           _refuse(family);
           return;
@@ -435,11 +441,46 @@ class _MediaRepositoriesPageState extends ConsumerState<MediaRepositoriesPage> {
             if (mounted) setState(() => _message = network);
             Haptics.play(HapticEvent.failure);
           } else {
-            _refuse(RepositoryLinkCheck.familyOf(url.toString(), await _body(url)));
+            if (defaultTargetPlatform == TargetPlatform.android) {
+              if (mounted) setState(() => _message = context.l10n.browseCouldNotReadRepo(installErrorText(e)));
+              Haptics.play(HapticEvent.failure);
+            } else {
+              _refuse(RepositoryLinkCheck.familyOf(url.toString(), await _body(url)));
+            }
           }
         } finally {
           if (mounted) setState(() => _adding = false);
         }
+    }
+  }
+
+  /// Android: a Mihon or Aniyomi extension repository (as its address or what it serves shows) is added to the
+  /// device's repositories. True when [url] was one, added or not; false leaves it to the media sources.
+  Future<bool> _addDevice(Uri url) async {
+    if (defaultTargetPlatform != TargetPlatform.android || !ref.read(mihonSupportedProvider)) return false;
+    final repositories = ref.read(sourceRepositoriesProvider);
+    final address = DeviceRepositoryLink.normalise(url.toString());
+    setState(() {
+      _adding = true;
+      _message = null;
+    });
+    try {
+      final body = await repositories.fetch(address);
+      if (SourceLinks.detectLink(address, fetched: body) != SourceLinkKind.unsupported) return false;
+      try {
+        final repo = await repositories.addDeviceRepository(address);
+        _text.clear();
+        final name = repo.name.isEmpty ? repositoryLabel(Uri.parse(address)) : repo.name;
+        if (mounted) setState(() => _message = MediaExtensions.addedLine(name, repo.extensions.length));
+        Haptics.play(HapticEvent.success);
+        widget.onChange?.call();
+      } catch (e) {
+        if (mounted) setState(() => _message = context.l10n.browseCouldNotReadRepo(installErrorText(e)));
+        Haptics.play(HapticEvent.failure);
+      }
+      return true;
+    } finally {
+      if (mounted) setState(() => _adding = false);
     }
   }
 

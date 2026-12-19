@@ -3,8 +3,12 @@
 package eu.kanade.tachiyomi.network
 
 import android.content.Context
+import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import java.io.File
@@ -14,7 +18,8 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * The network every extension's `HttpSource.client` starts from: the same public shape as Mihon's
  * (apps/android/core/common/.../NetworkHelper.kt), which extensions link against, without the app's Metro graph and
- * preferences. The Cloudflare challenge (Mihon's `CloudflareInterceptor`, a WebView) is not wired yet.
+ * preferences. `client` is native's: the same interceptors in the same order, ending with [CloudflareInterceptor],
+ * which solves a Cloudflare challenge in a WebView (extensions built on Keiyoushi's lib refuse to start without it).
  */
 class NetworkHelper(
     private val context: Context,
@@ -22,6 +27,9 @@ class NetworkHelper(
 ) {
 
     val cookieJar = AndroidCookieJar()
+
+    /** Native's `@AppCoroutineScope`: where the interceptor shows its toasts. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -32,6 +40,7 @@ class NetworkHelper(
             .cache(Cache(directory = File(context.cacheDir, "network_cache"), maxSize = 5L * 1024 * 1024))
             .addInterceptor(UncaughtExceptionInterceptor())
             .addInterceptor(UserAgentInterceptor(::defaultUserAgentProvider))
+            .addInterceptor(CloudflareInterceptor(context, cookieJar, scope, ::defaultUserAgentProvider))
             .build()
     }
 

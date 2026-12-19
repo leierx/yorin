@@ -162,18 +162,24 @@ Still open (large):
   (`yorinServer.token.<id>`), `opds_passwords` (`opds.password.<id>`) and `share_passwords`.
 - **Tracker logins.** Only AniList moves. The others are marked expired and ask for a new login. Hardcover
   (`hardcover_account`, Keystore) and the novel site logins (`WebLoginAccount`) aren't read.
-- **Intents the native `DeepLinkActivity` handles:**
-  - `SEARCH`, `com.google.android.gms.actions.SEARCH_ACTION` and `eu.kanade.tachiyomi.SEARCH` (other apps
-    searching in Yorin);
-  - `SEND text/plain` (share text to search);
-  - `APPLICATION_PREFERENCES`.
-
-  Each needs a filter and a Dart route.
+- **Intents the native `DeepLinkActivity` handles (done).** `DeepLinkActivity` takes `SEARCH`, the gms
+  `SEARCH_ACTION`, `eu.kanade.tachiyomi.SEARCH`, `SEND text/plain` and `APPLICATION_PREFERENCES`, forwards them
+  to `MainActivity`, which turns them into `<scheme>://search?q=` or `<scheme>://settings` (`DeepLinks.kt`).
+  Dart parses them as `SearchLink` (opens `/search?q=`) and `AppSettingsLink` (Settings). Checked on the Xiaomi
+  only as far as the activity chain (no crash, `MainActivity` resumed); the phone was locked, so the search
+  screen itself was not seen.
 - **Static app shortcuts** (`apps/android/app/src/main/res/xml/shortcuts.xml`). Pinned shortcuts made from them
   are disabled once their ids disappear. Either ship a static `shortcuts.xml` with the same ids aimed at the
   primary alias, or accept the loss.
-- **CloudStream companion.** The signature permission `app.yorin.cloudstream.permission.BRIDGE` and the
-  `<queries>` for `app.yorin.cloudstream(.nightly)` are not declared, and there is no bridge client.
+- **CloudStream companion (ported, `lib/features/cloudstream_companion/`, Kotlin `yorin_extensions/.../cloudstream/`).**
+  Manifest permission and `<queries>`; handshake discovery (`denied` on a SecurityException); download, signing
+  check and install of the add-on; bind lease released 30 s after background; saved repositories reconciled into
+  the add-on (extensions reinstalled when it lost them); extensions become managed Stremio add-ons with stable
+  `cloudstream-addon://<name>` rows that stay listed, paused, while the add-on is away. The companion is shown as a
+  virtual Yorin Server (`YorinServerRecord.companionId`) so the repo page, Add sheet, Sources and add-ons screens
+  share one path. Entry points: Add sheet, Nuvio plugins page, Sources and add-ons banner, repo page (settings gear,
+  Update all). Backup field 7705 round-trips the saved list. Still open: the Nightly flavor id pairing is code only
+  (no Nightly build to try it on), and the add-on's own settings screen needs the add-on's activity.
 - **Package-installed Mihon/Aniyomi extensions.** These use `REQUEST_INSTALL_PACKAGES`, `QUERY_ALL_PACKAGES` and
   Shizuku. Check whether `yorin_extensions` sees them. Only private `filesDir/exts` extensions are known to work in
   place.

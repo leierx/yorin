@@ -5,13 +5,18 @@ import 'dart:typed_data' show Uint8List;
 
 import 'package:yorin_extensions/yorin_extensions.dart';
 
+import '../../data/db/records.dart' show ChapterRecord;
 import '../../domain/manga.dart';
 import '../manga_source.dart';
 import 'mihon_models.dart';
 import '../../l10n/l10n.dart';
 
+/// What one `getMangaUpdate` answered: the title's details (merged over what the caller had) and its chapters.
+typedef MangaUpdate = ({SourceManga manga, List<SourceChapter> chapters});
+
 /// A source of an installed Mihon extension, run by the extension host ([ExtensionHost]); on Android the
 /// `yorin_extensions` plugin. Mirrors the iOS app's `LocalExtensionSource`.
+
 class MihonSource implements FilterableSource, WebsiteSource {
   MihonSource(this.info, this.host, {MihonMemos? memos}) : memos = memos ?? MihonMemos();
 
@@ -81,19 +86,93 @@ class MihonSource implements FilterableSource, WebsiteSource {
   Future<MangasPage> search(String query, int page) => _mangas('search', {'page': page, 'query': query});
 
   @override
-  Future<SourceManga> details(SourceManga manga) async {
-    final result = mihonObject(await _call('details', {'manga': _mangaJson(manga)}));
-    _keepMemo(_mangaMemos, result);
-    return manga.merge(SourceManga.fromJson({...result, 'url': manga.url}));
-  }
+  Future<SourceManga> details(SourceManga manga) async => (await update(manga)).manga;
 
   @override
-  Future<List<SourceChapter>> chapters(SourceManga manga) async {
-    final result = mihonObjects(await _call('chapters', {'manga': _mangaJson(manga)}));
-    for (final json in result) {
+  Future<List<SourceChapter>> chapters(SourceManga manga) async => (await update(manga)).chapters;
+
+  /// Native's one `getMangaUpdate(manga, storedChapters, fetchDetails, fetchChapters)` (`UpdateMangaFromRemote`): the
+  /// host's `update`. [existing] are the chapters already stored, in source order. Requests for the same title that
+  /// arrive while one is running join it, so the title page's details and chapters (and anything else asking at the
+  /// same moment) cost one call: extensions guard that call against overlap, and each call is a round of requests.
+  /// [details] and [chapters] both ask for the whole update, as native does, so the two share one call. A request
+  /// the running call doesn't cover (it fetched no chapters) waits for it, then runs.
+  Future<MangaUpdate> update(
+    SourceManga manga, {
+    List<SourceChapter> existing = const [],
+    bool fetchDetails = true,
+    bool fetchChapters = true,
+  }) async {
+    final key = '${info.id} ${manga.url}';
+    while (true) {
+      final running = _updates[key];
+      if (running == null) break;
+      if ((!fetchDetails || running.fetchDetails) && (!fetchChapters || running.fetchChapters)) {
+        return running.result;
+      }
+      await running.result.then<void>((_) {}, onError: (Object _) {});
+    }
+    final call = (
+      fetchDetails: fetchDetails,
+      fetchChapters: fetchChapters,
+      result: _update(manga, existing, fetchDetails, fetchChapters),
+    );
+    _updates[key] = call;
+    try {
+      return await call.result;
+    } finally {
+      if (identical(_updates[key], call)) _updates.remove(key);
+    }
+  }
+
+  static final _updates = <String, ({bool fetchDetails, bool fetchChapters, Future<MangaUpdate> result})>{};
+
+  /// A host built before `update` (the iOS runtime's jars) doesn't know it: details and chapters then go as two calls,
+  /// one after the other.
+  static bool _hostLacksUpdate = false;
+
+  /// Tests: forget that a host lacked `update`.
+  static void resetHostCapabilities() => _hostLacksUpdate = false;
+
+  Future<MangaUpdate> _update(
+    SourceManga manga,
+    List<SourceChapter> existing,
+    bool fetchDetails,
+    bool fetchChapters,
+  ) async {
+    if (!_hostLacksUpdate) {
+      try {
+        final result = mihonObject(
+          await _call('update', {
+            'manga': _mangaJson(manga),
+            'chapters': [for (final c in existing) MihonJson.chapter(c, memo: _chapterMemos[c.url])],
+            'fetchDetails': fetchDetails,
+            'fetchChapters': fetchChapters,
+          }),
+        );
+        return _readUpdate(manga, result['manga'], result['chapters']);
+      } on ExtensionHostException catch (e) {
+        if (e.code != 'unknownMethod') rethrow;
+        _hostLacksUpdate = true;
+      }
+    }
+    final details = fetchDetails ? await _call('details', {'manga': _mangaJson(manga)}) : null;
+    final chapters = fetchChapters ? await _call('chapters', {'manga': _mangaJson(manga)}) : null;
+    return _readUpdate(manga, details, chapters);
+  }
+
+  MangaUpdate _readUpdate(SourceManga manga, Object? details, Object? chapters) {
+    var merged = manga;
+    if (details != null) {
+      final json = mihonObject(details);
+      _keepMemo(_mangaMemos, json);
+      merged = manga.merge(SourceManga.fromJson({...json, 'url': manga.url}));
+    }
+    final list = chapters == null ? const <Map<String, Object?>>[] : mihonObjects(chapters);
+    for (final json in list) {
       _keepMemo(_chapterMemos, json);
     }
-    return [for (final json in result) SourceChapter.fromJson(json)];
+    return (manga: merged, chapters: [for (final json in list) SourceChapter.fromJson(json)]);
   }
 
   @override
@@ -145,6 +224,18 @@ class MihonSource implements FilterableSource, WebsiteSource {
     if (url != null && memo is Map) memos[url] = memo.cast<String, Object?>();
   }
 }
+
+/// The stored chapters as the host's `update` takes them (native's `UpdateMangaFromRemote`): in source order.
+List<SourceChapter> storedSourceChapters(Iterable<ChapterRecord> stored) => [
+      for (final c in [...stored]..sort((a, b) => a.sourceOrder.compareTo(b.sourceOrder)))
+        SourceChapter(
+          url: c.url,
+          name: c.name,
+          dateUpload: c.dateUpload,
+          chapterNumber: c.chapterNumber,
+          scanlator: c.scanlator,
+        ),
+    ];
 
 /// The `memo` objects extensions attach to manga and chapters, by source id and URL.
 class MihonMemos {

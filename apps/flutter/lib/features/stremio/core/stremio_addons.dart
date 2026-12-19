@@ -18,6 +18,7 @@ class StremioAddonRef {
     this.enabled = true,
     bool? needsSetup,
     required this.position,
+    this.paused = false,
   }) : needsSetup = needsSetup ?? StremioSecrets.isPlaceholder(manifestUrl);
 
   final String manifestUrl;
@@ -26,10 +27,13 @@ class StremioAddonRef {
   final bool needsSetup;
   final int position;
 
+  /// A managed add-on whose host isn't answering (the CloudStream add-on is away): it stays listed, and nothing asks it.
+  final bool paused;
+
   String get name => manifest.name;
 
-  /// Enabled and not waiting to be set up again.
-  bool get isUsable => enabled && !needsSetup;
+  /// Enabled, not waiting to be set up again and not paused.
+  bool get isUsable => enabled && !needsSetup && !paused;
 
   /// One of the bundled defaults (Cinemeta, OpenSubtitles v3).
   bool get isBuiltIn => StremioDefaults.isDefault(manifestUrl);
@@ -40,6 +44,7 @@ class StremioAddonRef {
     enabled: enabled ?? this.enabled,
     needsSetup: needsSetup,
     position: position ?? this.position,
+    paused: paused,
   );
 
   @override
@@ -49,10 +54,11 @@ class StremioAddonRef {
       other.manifest.raw == manifest.raw &&
       other.enabled == enabled &&
       other.needsSetup == needsSetup &&
+      other.paused == paused &&
       other.position == position;
 
   @override
-  int get hashCode => Object.hash(manifestUrl, manifest.raw, enabled, needsSetup, position);
+  int get hashCode => Object.hash(manifestUrl, manifest.raw, enabled, needsSetup, position, paused);
 }
 
 /// Which add-ons answer a request.

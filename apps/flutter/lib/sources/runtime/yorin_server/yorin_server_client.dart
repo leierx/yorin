@@ -89,6 +89,7 @@ class YorinServerExtension {
     this.tvTypes = const [],
     this.iconUrl,
     this.language,
+    this.hasSettings = false,
   });
 
   final String internalName;
@@ -104,6 +105,9 @@ class YorinServerExtension {
   final String? iconUrl;
   final String? language;
 
+  /// The extension has a screen of its own (the CloudStream add-on opens it).
+  final bool hasSettings;
+
   String get id => internalName;
   bool get isInstalled => installedVersion != null;
 
@@ -116,6 +120,7 @@ class YorinServerExtension {
         'iconURL': ?iconUrl,
         'language': ?language,
         'types': tvTypes,
+        if (hasSettings) 'hasSettings': true,
       };
 
   static YorinServerExtension? fromJson(Object? json) {
@@ -129,6 +134,7 @@ class YorinServerExtension {
       iconUrl: json['iconURL'] as String?,
       language: json['language'] as String?,
       tvTypes: [...((json['types'] as List?) ?? const []).whereType<String>()],
+      hasSettings: json['hasSettings'] == true,
     );
   }
 
@@ -142,10 +148,11 @@ class YorinServerExtension {
       other.error == error &&
       other.iconUrl == iconUrl &&
       other.language == language &&
+      other.hasSettings == hasSettings &&
       _listEquals(other.tvTypes, tvTypes);
 
   @override
-  int get hashCode => Object.hash(internalName, name, version, installedVersion, error, iconUrl, language, Object.hashAll(tvTypes));
+  int get hashCode => Object.hash(internalName, name, version, installedVersion, error, iconUrl, language, hasSettings, Object.hashAll(tvTypes));
 }
 
 class YorinServerException implements Exception {
@@ -301,6 +308,7 @@ class YorinServerClient {
               tvTypes: [...((e['tvTypes'] as List?) ?? (e['types'] as List?) ?? const []).whereType<String>()],
               iconUrl: (e['iconUrl'] as String?) ?? (e['icon'] as String?),
               language: e['language'] as String?,
+              hasSettings: e['hasSettings'] == true,
             ),
       ],
     );

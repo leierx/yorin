@@ -2,6 +2,8 @@
 /// Browse and search, where it comes from, and Remove source.
 library;
 
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -14,7 +16,9 @@ import '../../design/widgets/ios_type.dart';
 import '../../sources/manga_source.dart';
 import '../browse/browse_prefs.dart';
 import '../browse/source_settings_page.dart';
+import '../../sources/mihon/incognito.dart' show incognitoExtensionsProvider, setExtensionIncognito;
 import '../../sources/mihon/mihon_source.dart';
+import '../../sources/mihon/mihon_sources.dart' show mihonExtensionsProvider, mihonSourceInfosProvider;
 import '../browse/source_sections.dart';
 import '../browse/media_source_settings_page.dart' show MediaSourceSettingsPage;
 import '../details/details_hooks.dart' show detailsPlatformProvider;
@@ -88,6 +92,7 @@ SourceHealthLine installedHealthLine(SourceHealthState health, InstalledExtensio
     hasUpdate: item.hasUpdate,
     brokenReason: item.brokenReason,
     unverified: item.unverified,
+    untrusted: item.isUntrusted,
   );
 }
 
@@ -115,7 +120,7 @@ class SourceSheet extends ConsumerWidget {
     final extension = item ??
         ref.watch(installedExtensionsProvider).where((e) => given != null && e.sourceIds.contains(given.id)).firstOrNull;
     final sourceIds = extension?.sourceIds ?? [?given?.id];
-    final sourceId = sourceIds.firstOrNull;
+    final sourceId = given?.id ?? sourceIds.firstOrNull;
     final runtime = extension?.runtime;
     final isMedia = runtime == CatalogRuntime.media || (extension?.isAnimeOnDevice ?? false);
     final isNovel = runtime == CatalogRuntime.novel;
@@ -123,8 +128,12 @@ class SourceSheet extends ConsumerWidget {
     final name = extension?.name ?? given!.name;
     final pinnedSet = ref.watch(pinnedSourcesProvider);
     final hiddenSet = ref.watch(hiddenSourcesProvider);
-    final pinned = sourceIds.isNotEmpty && sourceIds.every((id) => pinnedSet.contains('$id'));
-    final shown = sourceIds.isEmpty || !sourceIds.every((id) => hiddenSet.contains('$id'));
+    // Native pins and hides one source, not its extension: Browse's sheet is for the source that was tapped, and an
+    // extension with several languages lists each of its sources (`ExtensionDetailsScreen`'s switch per source).
+    final scopedIds = given != null ? [given.id] : sourceIds;
+    final perSource = given == null && extension != null && extension.sourceIds.length > 1;
+    final pinned = scopedIds.isNotEmpty && scopedIds.every((id) => pinnedSet.contains('$id'));
+    final shown = scopedIds.isEmpty || !scopedIds.every((id) => hiddenSet.contains('$id'));
     final prefs = ref.read(sourcePrefsProvider);
     final health = ref.watch(sourceHealthProvider);
     final status = sourceId == null ? SourceHealthStatus.unknown : health.status(sourceId);
@@ -249,6 +258,8 @@ class SourceSheet extends ConsumerWidget {
                           // iOS `perform`: Sign in, Add link and Update open the source.
                           case HealthAction.signIn || HealthAction.addLink || HealthAction.update:
                             browse();
+                          case HealthAction.trust:
+                            if (extension != null) unawaited(confirmTrust(context, ref, extension, libraryTitles));
                         }
                       },
                       child: Container(
@@ -304,7 +315,7 @@ class SourceSheet extends ConsumerWidget {
             ],
           ),
         ),
-        if (sourceId != null) ...[
+        if (sourceId != null && !perSource) ...[
           SourcesSectionLabel(context.l10n.browseSheetInBrowse),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -314,7 +325,7 @@ class SourceSheet extends ConsumerWidget {
                   title: context.l10n.browsePinned,
                   value: pinned,
                   onChanged: (on) {
-                    for (final id in sourceIds) {
+                    for (final id in scopedIds) {
                       if (pinnedSet.contains('$id') != on) prefs.setPinned(id, on);
                     }
                   },
@@ -323,7 +334,7 @@ class SourceSheet extends ConsumerWidget {
                   title: context.l10n.browseShowInBrowseAndSearch,
                   value: shown,
                   onChanged: (on) {
-                    for (final id in sourceIds) {
+                    for (final id in scopedIds) {
                       prefs.setHidden(id, !on);
                     }
                   },
@@ -332,6 +343,43 @@ class SourceSheet extends ConsumerWidget {
             ),
           ),
         ],
+        if (perSource) ...[
+          SourcesSectionLabel(context.l10n.browseSheetInBrowse),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: SourcesCard(
+              children: [
+                for (final (index, id) in extension.sourceIds.indexed)
+                  _SourceRow(
+                    title: _sourceTitle(extension, index, ref.watch(sourceByIdProvider(id))),
+                    shown: !hiddenSet.contains('$id'),
+                    pinned: pinnedSet.contains('$id'),
+                    onShown: (on) => prefs.setHidden(id, !on),
+                    onPinned: (on) => prefs.setPinned(id, on),
+                    onSettings: () {
+                      final source = ref.read(sourceByIdProvider(id));
+                      if (source != null && sourceHasSettings(source)) pushSourceSettings(context, source);
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ],
+        // Native `ExtensionDetailsScreen`: the extension's incognito switch (`incognitoExtensions`).
+        if (extension != null && extension.mihon != null && extension.mihon!.loaded)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            child: SourcesCard(
+              children: [
+                _ToggleRow(
+                  title: context.l10n.browseIncognitoExtension,
+                  subtitle: context.l10n.browseIncognitoExtensionSubtitle,
+                  value: ref.watch(incognitoExtensionsProvider).contains(extension.pkg),
+                  onChanged: (on) => setExtensionIncognito(ref, extension.pkg, on),
+                ),
+              ],
+            ),
+          ),
         ..._settingsSection(context, ref, sourceId: sourceId, mangaSource: mangaSource, isMedia: isMedia, isNovel: isNovel, extension: extension),
         SourcesSectionLabel(context.l10n.browseSheetAbout),
         Padding(
@@ -347,6 +395,10 @@ class SourceSheet extends ConsumerWidget {
                 style: IosType.subheadline.copyWith(color: secondary),
               ),
               const SizedBox(height: 6),
+              if (extension?.isShared ?? false) ...[
+                Text(context.l10n.browseSharedExtension, style: IosType.subheadline.copyWith(color: secondary)),
+                const SizedBox(height: 6),
+              ],
               Text(
                 libraryTitles > 0
                     ? context.l10n.browseUsedByTitles(libraryTitles)
@@ -356,6 +408,24 @@ class SourceSheet extends ConsumerWidget {
             ],
           ),
         ),
+        // Native ExtensionDetailsScreen's App info, for an extension installed as its own app.
+        if (extension != null && extension.isShared)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 22, 16, 0),
+            child: Semantics(
+              button: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => unawaited(ref.read(mihonExtensionsProvider).appInfo(extension.pkg)),
+                child: SourcesCard(
+                  child: SizedBox(
+                    height: 50,
+                    child: Center(child: Text(context.l10n.browseAppInfo, style: IosType.body.semibold.copyWith(color: palette.primary))),
+                  ),
+                ),
+              ),
+            ),
+          ),
         if (extension != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 22, 16, 0),
@@ -471,10 +541,66 @@ class _LinkRow extends StatelessWidget {
   }
 }
 
+/// "Name (EN)" for the source at [index] of [extension] (native `Source.toString()`).
+String _sourceTitle(InstalledExtensionItem extension, int index, MangaSource? source) {
+  final name = index < extension.sourceNames.length ? extension.sourceNames[index] : (source?.name ?? '');
+  final lang = source?.lang ?? '';
+  return lang.isEmpty ? name : '$name (${lang.toUpperCase()})';
+}
+
+/// One source of a multi-language extension: its name and language, a pin, its settings when it has some, and the
+/// switch that shows it in Browse and search (native `SourceSwitchPreference`).
+class _SourceRow extends StatelessWidget {
+  const _SourceRow({
+    required this.title,
+    required this.shown,
+    required this.pinned,
+    required this.onShown,
+    required this.onPinned,
+    required this.onSettings,
+  });
+  final String title;
+  final bool shown;
+  final bool pinned;
+  final ValueChanged<bool> onShown;
+  final ValueChanged<bool> onPinned;
+  final VoidCallback onSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 50),
+      child: Padding(
+        padding: const EdgeInsets.only(left: 14, right: 8),
+        child: Row(
+          children: [
+            Expanded(child: Text(title, style: IosType.body.copyWith(color: palette.onSurface))),
+            CupertinoButton(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              minimumSize: const Size(32, 32),
+              onPressed: () => onPinned(!pinned),
+              child: Icon(pinned ? CupertinoIcons.pin_fill : CupertinoIcons.pin, size: 18, color: pinned ? palette.primary : tertiaryLabel(context)),
+            ),
+            CupertinoButton(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              minimumSize: const Size(32, 32),
+              onPressed: onSettings,
+              child: Icon(CupertinoIcons.gear, size: 18, color: tertiaryLabel(context)),
+            ),
+            CupertinoSwitch(value: shown, activeTrackColor: palette.primary, onChanged: onShown),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// A switch row of the sheet's cards: the title and the switch, 50 high.
 class _ToggleRow extends StatelessWidget {
-  const _ToggleRow({required this.title, required this.value, required this.onChanged});
+  const _ToggleRow({required this.title, required this.value, required this.onChanged, this.subtitle});
   final String title;
+  final String? subtitle;
   final bool value;
   final ValueChanged<bool> onChanged;
 
@@ -487,7 +613,18 @@ class _ToggleRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14),
         child: Row(
           children: [
-            Expanded(child: Text(title, style: IosType.body.copyWith(color: palette.onSurface))),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: IosType.body.copyWith(color: palette.onSurface)),
+                    if (subtitle != null) Text(subtitle!, style: IosType.footnote.copyWith(color: secondaryLabel(context))),
+                  ],
+                ),
+              ),
+            ),
             CupertinoSwitch(value: value, activeTrackColor: palette.primary, onChanged: onChanged),
           ],
         ),
@@ -496,9 +633,41 @@ class _ToggleRow extends StatelessWidget {
   }
 }
 
+/// Native `ExtensionTrustDialog`: Trust loads this version of the extension; Uninstall removes it (Android's own
+/// uninstall for one installed as its own app).
+Future<void> confirmTrust(BuildContext context, WidgetRef ref, InstalledExtensionItem extension, int libraryTitles) async {
+  final mihon = extension.mihon;
+  if (mihon == null) return;
+  // Everything the answer needs is read before the dialog: the sheet or row that asked is gone by the time it
+  // closes, and a disposed `ref` throws ("Using ref when a widget is about to or has been unmounted").
+  final container = ProviderScope.containerOf(context, listen: false);
+  final choice = await showCupertinoDialog<bool>(
+    context: context,
+    builder: (dialog) => CupertinoAlertDialog(
+      title: Text(context.l10n.browseUntrustedTitle),
+      content: Text(context.l10n.browseUntrustedMessage),
+      actions: [
+        CupertinoDialogAction(isDestructiveAction: true, onPressed: () => Navigator.pop(dialog, false), child: Text(context.l10n.browseUninstall)),
+        CupertinoDialogAction(isDefaultAction: true, onPressed: () => Navigator.pop(dialog, true), child: Text(context.l10n.browseActionTrust)),
+      ],
+    ),
+  );
+  if (choice == true) {
+    await container.read(mihonExtensionsProvider).trust(mihon);
+    // The host loads the extension at once; its sources and the list on this page are read again.
+    container
+      ..invalidate(mihonSourceInfosProvider)
+      ..invalidate(mihonInstalledProvider);
+  } else if (choice == false) {
+    await container.read(installQueueProvider.notifier).uninstall(extension);
+  }
+}
+
 /// "Remove X?" with the library note, then removes the extension.
 Future<void> confirmUninstall(BuildContext context, WidgetRef ref, InstalledExtensionItem extension, int libraryTitles,
     {bool closeSheet = false}) async {
+  // Read before the await: the sheet's `ref` is disposed once the dialog has closed.
+  final container = ProviderScope.containerOf(context, listen: false);
   // iOS `confirmationDialog` with a visible title: an action sheet.
   final confirmed = await showCupertinoModalPopup<bool>(
     context: context,
@@ -514,6 +683,6 @@ Future<void> confirmUninstall(BuildContext context, WidgetRef ref, InstalledExte
     ),
   );
   if (confirmed != true) return;
-  await ref.read(installQueueProvider.notifier).uninstall(extension);
+  await container.read(installQueueProvider.notifier).uninstall(extension);
   if (closeSheet && context.mounted) Navigator.of(context).pop();
 }

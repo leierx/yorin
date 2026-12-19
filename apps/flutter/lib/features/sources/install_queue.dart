@@ -2,7 +2,11 @@
 /// repository page hand it their ticked extensions and close, and every row shows its own progress.
 library;
 
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../data/settings/setting_keys.dart';
+import '../settings/settings_providers.dart' show stringSettingProvider;
 
 import '../../design/haptics.dart';
 
@@ -143,7 +147,14 @@ class InstallQueueNotifier extends Notifier<InstallQueueState> {
         final manager = await ref.read(jsExtensionManagerProvider.future);
         await manager.install(item.js!);
       case CatalogRuntime.mihon:
-        await ref.read(mihonExtensionsProvider).install(item.mihon!, repository: item.mihonRepository!);
+        // Native's user install follows the installer preference (Android's installer by default): the extension
+        // is loaded when the package broadcast arrives, so the row is done once the system has the APK.
+        final installed = await ref.read(mihonExtensionsProvider).install(
+              item.mihon!,
+              repository: item.mihonRepository!,
+              installer: defaultTargetPlatform == TargetPlatform.android ? ref.read(stringSettingProvider(SettingKeys.extensionInstaller)) : null,
+            );
+        if (installed.systemInstall) ref.invalidate(mihonSourceInfosProvider);
         ref.invalidate(mihonInstalledProvider);
         // iOS `await app.media.refresh()` after a local install, so an Aniyomi source is in Browse › Anime at once.
         ref.invalidate(mihonSourceInfosProvider);

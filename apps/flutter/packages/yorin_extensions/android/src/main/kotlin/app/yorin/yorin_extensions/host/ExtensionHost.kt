@@ -11,6 +11,9 @@ import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -35,7 +38,18 @@ class LoadedExtension(
     /** `manga` (Mihon) or `anime` (Aniyomi); an anime extension's sources are [animeSources] and [sources] is empty. */
     val family: String = "manga",
     val animeSources: List<AnimeSource> = emptyList(),
-)
+    /** Installed system-wide as its own app (Mihon's "shared"), not copied into this app's private folder. */
+    val isShared: Boolean = false,
+    /** The APK its classes came from. */
+    val apkPath: String? = null,
+    /** An update was handed to Android's installer: this is still the version in use. */
+    val systemInstall: Boolean = false,
+) {
+    fun withSystemInstall() = LoadedExtension(
+        pkgName, name, versionName, versionCode, libVersion, contentWarning, signatures, sources, family, animeSources,
+        isShared, apkPath, systemInstall = true,
+    )
+}
 
 /** Where extensions come from and go: on Android, [ApkExtensionRegistry]; tests use a fake. */
 interface ExtensionRegistry {
@@ -44,10 +58,29 @@ interface ExtensionRegistry {
     /** `install` `{apkUrl | path, signingKeys?, trustedExtensions?, allowedContentWarnings?, pkgName?}`. */
     fun install(args: JsonObject): LoadedExtension
 
-    fun uninstall(pkgName: String)
+    /**
+     * Removes [pkgName]: a private copy is deleted (`true`); a shared one opens Android's uninstall and answers
+     * `"system"`, the package broadcast then removes it.
+     */
+    fun uninstall(pkgName: String): JsonElement
 
     /** `repo` `{url}`: `{store, extensions}`. */
     fun repo(url: String): JsonElement
+
+    /** Installed extensions that did not load (untrusted, unsupported lib, failed), shown with their reason. */
+    fun notLoaded(): List<NotLoadedExtension> = emptyList()
+
+    /** `configure` `{repositories: [{url, signingKey?}]}`: the app's repositories, whose keys make extensions trusted. */
+    fun configure(args: JsonObject): JsonElement = throw HostException("unsupported", "not available here")
+
+    /** `trust` `{pkgName, versionCode, signatureHash}` or `{revokeAll: true}`. */
+    fun trust(args: JsonObject): JsonElement = throw HostException("unsupported", "not available here")
+
+    /** `appInfo` `{pkgName}`: Android's App info page of a shared extension. */
+    fun appInfo(pkgName: String): JsonElement = throw HostException("unsupported", "not available here")
+
+    /** The icon file of an installed extension (its package's icon), or null. */
+    fun iconPath(pkgName: String): String? = null
 }
 
 /** A configurable source's settings screen as JSON (`preferences`); Android's needs androidx.preference. */
@@ -78,6 +111,8 @@ class ExtensionHost(
     private val registry: ExtensionRegistry,
     private val images: ImageFiles,
     private val settings: SourceSettings? = null,
+    private val sourceFiles: SourcePreferenceFiles? = null,
+    private val http: HostHttp? = null,
 ) {
     private val anime = AnimeHost(registry, settings)
 
@@ -109,11 +144,17 @@ class ExtensionHost(
     private fun dispatch(method: String, args: JsonObject): JsonElement = when (method) {
         "repo" -> registry.repo(args.string("url"))
         "install" -> HostJson.extension(registry.install(args))
-        "installed" -> JsonArray(registry.installed().map(HostJson::extension))
-        "uninstall" -> {
-            registry.uninstall(args.string("pkgName"))
-            JsonPrimitive(true)
-        }
+        "installed" -> JsonArray(
+            (registry.installed().map(HostJson::extension) + registry.notLoaded().map(HostJson::notLoaded)).map(::withIcon),
+        )
+        "restoreSourcePreferences" -> (sourceFiles ?: throw HostException("unsupported", "not available here")).restore(args)
+        "sourceSettings" -> (sourceFiles ?: throw HostException("unsupported", "not available here")).settings(args)
+        "http" -> (http ?: throw HostException("unsupported", "not available here")).send(args)
+        "cookies" -> (http ?: throw HostException("unsupported", "not available here")).cookies(args)
+        "uninstall" -> registry.uninstall(args.string("pkgName"))
+        "configure" -> registry.configure(args)
+        "trust" -> registry.trust(args)
+        "appInfo" -> registry.appInfo(args.string("pkgName"))
         "sources" -> JsonArray(
             registry.installed().flatMap { e ->
                 e.sources.map { HostJson.source(it, e.pkgName) } + e.animeSources.map { HostJson.animeSource(it, e.pkgName) }
@@ -134,7 +175,9 @@ class ExtensionHost(
             val source = source(args)
             val manga = HostJson.mangaFrom(args.obj("manga"))
             val update = runBlocking {
-                source.getMangaUpdate(manga, emptyList(), fetchDetails = true, fetchChapters = false)
+                mangaLock(source).withLock {
+                    source.getMangaUpdate(manga, emptyList(), fetchDetails = true, fetchChapters = false)
+                }
             }
             HostJson.manga(update.manga, manga)
         }
@@ -142,7 +185,9 @@ class ExtensionHost(
             val source = source(args)
             val manga = HostJson.mangaFrom(args.obj("manga"))
             val update = runBlocking {
-                source.getMangaUpdate(manga, emptyList(), fetchDetails = false, fetchChapters = true)
+                mangaLock(source).withLock {
+                    source.getMangaUpdate(manga, emptyList(), fetchDetails = false, fetchChapters = true)
+                }
             }
             JsonArray(
                 update.chapters.map { chapter ->
@@ -150,6 +195,31 @@ class ExtensionHost(
                     HostJson.chapter(chapter)
                 },
             )
+        }
+        "update" -> {
+            // Native's one call: `getMangaUpdate(manga, storedChapters, fetchDetails, fetchChapters)`.
+            val source = source(args)
+            val manga = HostJson.mangaFrom(args.obj("manga"))
+            val existing = (args["chapters"] as? JsonArray).orEmpty().map { HostJson.chapterFrom(it as JsonObject) }
+            val fetchDetails = (args["fetchDetails"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull() ?: true
+            val fetchChapters = (args["fetchChapters"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull() ?: true
+            val update = runBlocking {
+                mangaLock(source).withLock {
+                    source.getMangaUpdate(manga, existing, fetchDetails, fetchChapters)
+                }
+            }
+            buildJsonObject {
+                put("manga", HostJson.manga(update.manga, manga))
+                put(
+                    "chapters",
+                    JsonArray(
+                        update.chapters.map { chapter ->
+                            if (source is HttpSource) source.prepareNewChapter(chapter, manga)
+                            HostJson.chapter(chapter)
+                        },
+                    ),
+                )
+            }
         }
         "pages" -> {
             val source = source(args)
@@ -167,6 +237,22 @@ class ExtensionHost(
         else -> if (method.startsWith("anime.")) anime.dispatch(method.removePrefix("anime."), args)
         else throw HostException("unknownMethod", "unknown method $method")
     }
+
+    /** An installed extension's JSON with `iconPath`, the file of its package's icon, when it has one. */
+    private fun withIcon(extension: JsonObject): JsonObject {
+        val pkg = (extension["pkgName"] as? JsonPrimitive)?.content ?: return extension
+        val path = registry.iconPath(pkg) ?: return extension
+        return JsonObject(extension + ("iconPath" to JsonPrimitive(path)))
+    }
+
+    /**
+     * Native asks for details and chapters in one `getMangaUpdate` call; the app asks for them separately and at once,
+     * and Keiyoushi's extensions throw when that call overlaps for the same manga. They key the guard by their own
+     * normalised URL, which the app's two calls don't always share, so the lock is per source.
+     */
+    private val mangaLocks = ConcurrentHashMap<Long, Mutex>()
+
+    private fun mangaLock(source: Source): Mutex = mangaLocks.getOrPut(source.id) { Mutex() }
 
     private fun source(args: JsonObject): Source {
         val id = (args["source"] as? JsonPrimitive)?.content ?: throw HostException("badRequest", "missing source")

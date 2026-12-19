@@ -135,6 +135,9 @@ object HostJson {
         put("libVersion", extension.libVersion)
         put("contentWarning", extension.contentWarning)
         put("signatures", JsonArray(extension.signatures.map(::JsonPrimitive)))
+        put("isShared", extension.isShared)
+        if (extension.systemInstall) put("systemInstall", true)
+        put("loaded", true)
         val langs = (extension.sources.map { it.lang } + extension.animeSources.map { it.lang }).toSet()
         put("lang", when (langs.size) { 0 -> ""; 1 -> langs.first(); else -> "all" })
         put(
@@ -144,6 +147,24 @@ object HostJson {
                     extension.animeSources.map { animeSource(it, extension.pkgName) },
             ),
         )
+    }
+
+    /** An installed extension that did not load: `loaded: false`, its `reason` code and `message`. */
+    fun notLoaded(extension: NotLoadedExtension): JsonObject = buildJsonObject {
+        put("pkgName", extension.pkgName)
+        put("family", extension.family)
+        put("name", extension.name)
+        put("versionName", extension.versionName)
+        put("versionCode", extension.versionCode)
+        extension.libVersion?.let { put("libVersion", it) }
+        put("signatures", JsonArray(extension.signatures.map(::JsonPrimitive)))
+        put("isShared", extension.isShared)
+        put("loaded", false)
+        put("reason", extension.reason)
+        put("message", extension.message)
+        extension.signatureHash?.let { put("signatureHash", it) }
+        put("lang", "")
+        put("sources", JsonArray(emptyList()))
     }
 
     fun result(value: JsonElement): String = buildJsonObject { put("result", value) }.toString()

@@ -40,7 +40,7 @@ class SourcesLanguagesSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final enabled = ref.watch(enabledLanguagesProvider);
-    final codes = sourceLanguageChoices(enabled: enabled, offered: [for (final e in ref.watch(catalogProvider)) e.lang]);
+    final codes = sourceLanguageChoices(enabled: enabled, offered: ref.watch(offeredLanguagesProvider));
     final notifier = ref.read(stringsSettingProvider(SettingKeys.enabledLanguages).notifier);
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),

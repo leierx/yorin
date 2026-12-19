@@ -110,6 +110,8 @@ android {
         release {
             // Development builds: debug keys. The in-place build: the native app's key, so Android accepts the update.
             signingConfig = signingConfigs.getByName(if (inPlace) "shiori" else "debug")
+            // Added to Flutter's own R8 rules: -dontobfuscate, as native (apps/android/app/proguard-rules.pro).
+            proguardFiles("proguard-rules.pro")
         }
     }
 }

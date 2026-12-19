@@ -154,7 +154,11 @@ class _AppServicesHostState extends ConsumerState<AppServicesHost> {
     }).catchError((Object error) => debugPrint('app links unavailable: $error'));
     final quickActions = ref.read(quickActionsControllerProvider);
     quickActions.start();
-    quickActions.refresh();
+    // The refresh reads the reading history from the database on this thread (a 60-90 ms stall in the launch frames
+    // on a 450-series library): it waits until the first screens are up.
+    Future<void>.delayed(const Duration(seconds: 3), () {
+      if (mounted) unawaited(quickActions.refresh());
+    });
     // The add-ons load at launch, as iOS `RootView` starts `app.media`: Browse, Search and Settings › Sources then
     // list them (and the seeded Cinemeta and OpenSubtitles) without waiting for a page that starts the hub.
     Future.microtask(() {

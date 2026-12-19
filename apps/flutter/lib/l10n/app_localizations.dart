@@ -2145,6 +2145,12 @@ abstract class L10n {
   /// **'Sign in'**
   String get browseActionSignIn;
 
+  /// Button on an untrusted extension's health line, and in its dialog, that trusts it (native ext_trust).
+  ///
+  /// In en, this message translates to:
+  /// **'Trust'**
+  String get browseActionTrust;
+
   /// Button on a source's health line that installs its update.
   ///
   /// In en, this message translates to:
@@ -2486,6 +2492,12 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'Any genre'**
   String get browseAnyGenre;
+
+  /// Opens Android's app info page of an extension installed as its own app (native ext_app_info).
+  ///
+  /// In en, this message translates to:
+  /// **'App info'**
+  String get browseAppInfo;
 
   /// Error for a pasted text that is not an add-on link. Keep manifest.json.
   ///
@@ -2918,6 +2930,168 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'Counting chapters…'**
   String get browseCountingChapters;
+
+  /// Error when the CloudStream add-on does not take a repository link.
+  ///
+  /// In en, this message translates to:
+  /// **'The CloudStream add-on couldn\'t add this repository.'**
+  String get browseCsAddFailed;
+
+  /// Name of the CloudStream add-on (a small companion app on Android that runs CloudStream extensions), shown where add-ons say who runs them.
+  ///
+  /// In en, this message translates to:
+  /// **'CloudStream add-on'**
+  String get browseCsAddonName;
+
+  /// Banner text under the CloudStream add-on banner: how many extensions are paused.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 extension is paused. Your library and progress are kept.} other{{count} extensions are paused. Your library and progress are kept.}}'**
+  String browseCsBannerPaused(int count);
+
+  /// Banner title in Sources when CloudStream extensions are paused for lack of the add-on.
+  ///
+  /// In en, this message translates to:
+  /// **'CloudStream add-on not installed'**
+  String get browseCsBannerTitle;
+
+  /// How many extensions a CloudStream repository has.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 extension} other{{count} extensions}}'**
+  String browseCsExtensions(int count);
+
+  /// A CloudStream extension that failed to load: the reason follows.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load: {reason}'**
+  String browseCsFailedLine(String reason);
+
+  /// Button that installs the CloudStream add-on.
+  ///
+  /// In en, this message translates to:
+  /// **'Install add-on'**
+  String get browseCsInstall;
+
+  /// Button on the CloudStream add-on banner that installs the add-on.
+  ///
+  /// In en, this message translates to:
+  /// **'Install'**
+  String get browseCsInstallAction;
+
+  /// Error on the CloudStream add-on install sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'The add-on couldn\'t be installed. Check your connection and try again.'**
+  String get browseCsInstallFailed;
+
+  /// Progress text while the CloudStream add-on installs.
+  ///
+  /// In en, this message translates to:
+  /// **'Installing the add-on…'**
+  String get browseCsInstallingAddon;
+
+  /// Add-on page footer for an add-on made by an extension of the CloudStream add-on.
+  ///
+  /// In en, this message translates to:
+  /// **'Managed by the CloudStream add-on. Install or remove extensions on the repository\'s page.'**
+  String get browseCsManagedLong;
+
+  /// Button that closes the CloudStream add-on install sheet without installing.
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get browseCsNotNow;
+
+  /// Small print on the CloudStream add-on install sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Open source (GPL-3.0) · Not affiliated with CloudStream'**
+  String get browseCsOpenSource;
+
+  /// Add-on page: a CloudStream extension's add-on is paused because the CloudStream add-on is not installed or not answering.
+  ///
+  /// In en, this message translates to:
+  /// **'The CloudStream add-on isn\'t installed, so this add-on is paused. Your library and progress are kept.'**
+  String get browseCsPausedLong;
+
+  /// Action that removes an installed CloudStream extension.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove extension'**
+  String get browseCsRemoveExtension;
+
+  /// Confirmation text when removing a CloudStream repository.
+  ///
+  /// In en, this message translates to:
+  /// **'Its extensions are removed from the CloudStream add-on and their add-ons go.'**
+  String get browseCsRemoveMessage;
+
+  /// CloudStream repository page: the add-on does not answer.
+  ///
+  /// In en, this message translates to:
+  /// **'The CloudStream add-on isn\'t answering. Extensions are paused until it is back.'**
+  String get browseCsRepoAway;
+
+  /// Hint at the bottom of a CloudStream repository's page on Android.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed extensions show up as add-ons under Movies & TV and Anime. Long-press one to remove it; ⋮ has Update all and Remove repository.'**
+  String get browseCsRepoHint;
+
+  /// Footer of a CloudStream repository's page: where its extensions run.
+  ///
+  /// In en, this message translates to:
+  /// **'Runs in the CloudStream add-on'**
+  String get browseCsRepoRunsIn;
+
+  /// Row action that opens a CloudStream extension's own settings screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Extension settings'**
+  String get browseCsSettings;
+
+  /// Body of the CloudStream add-on install sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'They\'re Android code made for the CloudStream app. A small free add-on runs them for Yorin, apart from your library and accounts.'**
+  String get browseCsSheetBody;
+
+  /// Body of the CloudStream add-on install dialog on Android TV.
+  ///
+  /// In en, this message translates to:
+  /// **'A small free add-on runs them for Yorin. Android will ask you to install it.'**
+  String get browseCsSheetBodyTv;
+
+  /// Title of the sheet shown when a CloudStream repository is added and the add-on is not installed.
+  ///
+  /// In en, this message translates to:
+  /// **'CloudStream extensions need the CloudStream add-on'**
+  String get browseCsSheetTitle;
+
+  /// Second step on the CloudStream add-on install sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'The repository is added. Pick the extensions you want on its page.'**
+  String get browseCsStepAdded;
+
+  /// First step on the CloudStream add-on install sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Yorin downloads the add-on (about 20 MB) and Android asks you to install it.'**
+  String get browseCsStepDownload;
+
+  /// Menu action on a CloudStream repository's page that updates every extension with an update.
+  ///
+  /// In en, this message translates to:
+  /// **'Update all'**
+  String get browseCsUpdateAll;
+
+  /// Small label under an add-on that the CloudStream add-on provides.
+  ///
+  /// In en, this message translates to:
+  /// **'via CloudStream add-on'**
+  String get browseCsViaAddon;
 
   /// Shelf menu item that opens the Customize Browse sheet.
   ///
@@ -3681,6 +3855,18 @@ abstract class L10n {
   /// **'Include'**
   String get browseInclude;
 
+  /// Source sheet of an extension on this device (Android): the switch that pauses reading history for the extension; native pref_incognito_mode.
+  ///
+  /// In en, this message translates to:
+  /// **'Incognito mode'**
+  String get browseIncognitoExtension;
+
+  /// Source sheet of an extension on this device (Android): subtitle of the incognito switch; native pref_incognito_mode_extension_summary.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause reading history for extension'**
+  String get browseIncognitoExtensionSubtitle;
+
   /// Button that installs a source or extension.
   ///
   /// In en, this message translates to:
@@ -3758,6 +3944,12 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'{count} installed'**
   String browseInstalledCount(int count);
+
+  /// Group label in Settings › Sources (Manga, Anime) above every extension installed on this device, whatever repository it came from (native ExtensionsScreen Installed section).
+  ///
+  /// In en, this message translates to:
+  /// **'Installed extensions'**
+  String get browseInstalledExtensions;
 
   /// Source sheet: the source was not installed from a repository.
   ///
@@ -3974,6 +4166,12 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'It stopped answering'**
   String get browseLineStoppedAnswering;
+
+  /// Health line of an installed extension that is not signed by an added repository (native ext_untrusted).
+  ///
+  /// In en, this message translates to:
+  /// **'Untrusted'**
+  String get browseLineUntrusted;
 
   /// Health line of a source with an update.
   ///
@@ -4448,6 +4646,12 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'None of your add-ons has this title.'**
   String get browseNoAddonHasTitle;
+
+  /// Subtitle of the Languages row when no language is on, so no extension source is listed.
+  ///
+  /// In en, this message translates to:
+  /// **'None'**
+  String get browseNoLanguages;
 
   /// Empty state title of the Local source when no files were imported.
   ///
@@ -5241,17 +5445,71 @@ abstract class L10n {
   /// **'Reorder'**
   String get browseReorder;
 
+  /// Accessibility label of the 18+ chip on a repository page when adult sources are hidden.
+  ///
+  /// In en, this message translates to:
+  /// **'18+ hidden'**
+  String get browseRepoAdultHidden;
+
+  /// Accessibility label of the 18+ chip on a repository page when adult sources are shown.
+  ///
+  /// In en, this message translates to:
+  /// **'18+ shown'**
+  String get browseRepoAdultShown;
+
+  /// Language chip title on a repository page when every language is shown.
+  ///
+  /// In en, this message translates to:
+  /// **'All languages'**
+  String get browseRepoAllLanguagesChip;
+
+  /// Language menu choice on a repository page.
+  ///
+  /// In en, this message translates to:
+  /// **'All languages ({count})'**
+  String browseRepoAllLanguagesCount(int count);
+
   /// Message for a pasted Aniyomi repository that cannot be used here. Aniyomi, Yorin and Stremio are names.
   ///
   /// In en, this message translates to:
   /// **'This is an Aniyomi anime extension repository. Yorin can\'t run Aniyomi extensions. For anime, add Stremio add-ons or plugins in Sources.'**
   String get browseRepoAniyomiUnusable;
 
+  /// Language menu button on a repository page that opens the language picker.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose your languages…'**
+  String get browseRepoChooseYourLanguages;
+
+  /// Button on a repository page that resets the search and filters.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear filters'**
+  String get browseRepoClearFilters;
+
+  /// Language menu choice on a repository page: a language and how many extensions it has.
+  ///
+  /// In en, this message translates to:
+  /// **'{language} ({count})'**
+  String browseRepoLanguageCount(String language, int count);
+
+  /// Accessibility label of the language chip on a repository page.
+  ///
+  /// In en, this message translates to:
+  /// **'Language: {value}'**
+  String browseRepoLanguageLabel(String value);
+
   /// Message for a pasted Mihon repository on iOS. Mihon, Android, iOS and Suwayomi are names; keep the guide address.
   ///
   /// In en, this message translates to:
   /// **'This is a Mihon manga extension repository. Mihon extensions are Android apps: on iOS they run through a Suwayomi server. Connect one under Browse › Sources (guide: yorin.app/guides/suwayomi).'**
   String get browseRepoMihonUnusable;
+
+  /// Repository page text when the search and filters leave nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'No extensions match'**
+  String get browseRepoNoMatch;
 
   /// Add sheet text when a repository is empty.
   ///
@@ -5271,11 +5529,53 @@ abstract class L10n {
   /// **'Yorin doesn\'t recognise that link. Use a repository address (index.json, index.min.json, repo.json) or a server address.'**
   String get browseRepoNotRecognised;
 
+  /// Repository page text when your languages have no extension to show.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing in your languages here.'**
+  String get browseRepoNothingInLanguages;
+
+  /// Search field prompt on a repository page.
+  ///
+  /// In en, this message translates to:
+  /// **'Search extensions'**
+  String get browseRepoSearchPrompt;
+
+  /// Button on a repository page that lists every language.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all languages'**
+  String get browseRepoShowAllLanguages;
+
   /// Part of a repository's detail line (Manga repo · 12 sources · signed).
   ///
   /// In en, this message translates to:
   /// **'{count} sources'**
   String browseRepoSourcesLower(int count);
+
+  /// Status filter choice on a repository page: no filter.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get browseRepoStatusAll;
+
+  /// Accessibility label of the status chip on a repository page.
+  ///
+  /// In en, this message translates to:
+  /// **'Status: {value}'**
+  String browseRepoStatusLabel(String value);
+
+  /// Status filter choice on a repository page: only extensions not installed.
+  ///
+  /// In en, this message translates to:
+  /// **'Not installed'**
+  String get browseRepoStatusNotInstalled;
+
+  /// Status filter choice on a repository page: only extensions with an update.
+  ///
+  /// In en, this message translates to:
+  /// **'Updates'**
+  String get browseRepoStatusUpdates;
 
   /// Line under a repository's name in the Add sheet: its kind and how many sources it has.
   ///
@@ -5288,6 +5588,12 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'This link isn\'t a repository Yorin can use.'**
   String get browseRepoUnusable;
+
+  /// Language chip and menu choice on a repository page: the languages set in Settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Your languages'**
+  String get browseRepoYourLanguages;
 
   /// Row label: the repository the source comes from.
   ///
@@ -5822,6 +6128,12 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'Share link'**
   String get browseShareLink;
+
+  /// About line of an extension installed system-wide (shared with Mihon and other apps), not inside Yorin.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed as its own app'**
+  String get browseSharedExtension;
 
   /// Modern Browse section header above shared network folders.
   ///
@@ -6375,7 +6687,7 @@ abstract class L10n {
   /// **'Types'**
   String get browseTypes;
 
-  /// Button, swipe action and menu item that uninstalls a source or extension.
+  /// Uninstalls an extension (native ext_uninstall).
   ///
   /// In en, this message translates to:
   /// **'Uninstall'**
@@ -6422,6 +6734,24 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'Unpin'**
   String get browseUnpin;
+
+  /// Group label above the installed extensions that are not trusted yet, with Trust and Uninstall (native ExtensionsScreen Untrusted section).
+  ///
+  /// In en, this message translates to:
+  /// **'Untrusted'**
+  String get browseUntrustedExtensions;
+
+  /// Body of the dialog that asks to trust an extension (native untrusted_extension_message).
+  ///
+  /// In en, this message translates to:
+  /// **'Malicious extensions can read any stored login credentials or execute arbitrary code.\n\nBy trusting this extension, you accept these risks.'**
+  String get browseUntrustedMessage;
+
+  /// Title of the dialog that asks to trust an extension (native untrusted_extension).
+  ///
+  /// In en, this message translates to:
+  /// **'Untrusted extension'**
+  String get browseUntrustedTitle;
 
   /// Chip and badge: the repository or source is not checked by Yorin.
   ///
@@ -28990,17 +29320,47 @@ abstract class L10n {
   /// **'Cover cache cleared.'**
   String get settingsAdvancedCoverCacheCleared;
 
+  /// Settings › Advanced (Android): header of the group with the extension actions.
+  ///
+  /// In en, this message translates to:
+  /// **'Extensions'**
+  String get settingsAdvancedExtensionsHeader;
+
   /// Settings › Advanced: footer under the clear buttons.
   ///
   /// In en, this message translates to:
   /// **'Clearing the database removes manga that are not in your library and have no reading history.'**
   String get settingsAdvancedFooter;
 
+  /// Settings › Advanced › Extensions (Android): how an extension chosen from a repository is installed; native ext_installer_pref.
+  ///
+  /// In en, this message translates to:
+  /// **'Installer'**
+  String get settingsAdvancedInstaller;
+
+  /// Installer choice that opens Android's install screen for the extension; native ext_installer_legacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Legacy'**
+  String get settingsAdvancedInstallerLegacy;
+
+  /// Installer choice that keeps the extension as a private copy inside the app; native ext_installer_private.
+  ///
+  /// In en, this message translates to:
+  /// **'Private'**
+  String get settingsAdvancedInstallerPrivate;
+
   /// Settings › Advanced: result shown after Clear database; "manga" is the same in singular and plural in English.
   ///
   /// In en, this message translates to:
   /// **'{count, plural, other{Removed {count} manga.}}'**
   String settingsAdvancedRemovedManga(int count);
+
+  /// Settings › Advanced (Android): button row that forgets every extension the user chose to trust.
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke trusted unknown extensions'**
+  String get settingsAdvancedRevokeTrust;
 
   /// Settings › Appearance: header of the app icon picker. Also a settings search term.
   ///
@@ -29103,6 +29463,24 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'Book sources'**
   String get settingsBookSources;
+
+  /// Settings › Browse (Android): header of the group choosing which content warnings of extensions are allowed; native pref_allowed_content_warnings.
+  ///
+  /// In en, this message translates to:
+  /// **'Allowed content warnings'**
+  String get settingsBrowseAllowedWarnings;
+
+  /// Settings › Browse (Android): switch that makes the content warning filter also stop installed extensions from loading.
+  ///
+  /// In en, this message translates to:
+  /// **'Also apply to installed extensions'**
+  String get settingsBrowseApplyWarningsToInstalled;
+
+  /// Settings › Browse (Android): subtitle of the switch that applies the content warning filter to installed extensions.
+  ///
+  /// In en, this message translates to:
+  /// **'When off, extensions you already installed keep loading and updating regardless of their warning'**
+  String get settingsBrowseApplyWarningsToInstalledSubtitle;
 
   /// Settings › Browse › Customize Browse › Cards: choice, the cover alone.
   ///
@@ -29355,6 +29733,30 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'Your sources in a list, grouped by language.'**
   String get settingsBrowseTraditionalSummary;
+
+  /// Settings › Browse (Android): the content warning of extensions that may have both safe and 18+ content.
+  ///
+  /// In en, this message translates to:
+  /// **'Mixed'**
+  String get settingsBrowseWarningMixed;
+
+  /// Settings › Browse (Android): the content warning of extensions focused on 18+ content.
+  ///
+  /// In en, this message translates to:
+  /// **'18+'**
+  String get settingsBrowseWarningNsfw;
+
+  /// Settings › Browse (Android): the content warning of extensions without 18+ content.
+  ///
+  /// In en, this message translates to:
+  /// **'Safe'**
+  String get settingsBrowseWarningSafe;
+
+  /// Settings › Browse (Android): footer under the content warning filter.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed extensions that aren\'t loaded stay listed without their sources; ones you haven\'t installed are hidden. This does not prevent unofficial or potentially incorrectly flagged extensions from surfacing 18+ content within the app.'**
+  String get settingsBrowseWarningsInfo;
 
   /// Settings › Library: row and page title for editing the library categories.
   ///

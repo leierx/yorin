@@ -21,6 +21,7 @@ import '../../design/haptics.dart';
 import '../../domain/manga.dart';
 import '../../l10n/l10n.dart';
 import '../../sources/manga_source.dart';
+import '../../sources/mihon/mihon_source.dart' show MihonSource, storedSourceChapters;
 import '../sources/source_health.dart';
 import 'chapter_flags.dart';
 import 'custom_covers.dart';
@@ -261,9 +262,11 @@ class DetailsNotifier extends Notifier<DetailsState> {
     String? failure;
     final seed = manga.sourceManga;
     try {
+      // A Mihon extension is asked once, as native does: details and chapters come from one `getMangaUpdate`.
+      final update = source is MihonSource ? source.update(seed, existing: storedSourceChapters(state.allChapters)) : null;
       final results = await Future.wait<Object?>([
-        source.details(seed).then<Object?>((d) => d, onError: (Object e) => e),
-        source.chapters(seed).then<Object?>((c) => c, onError: (Object e) => e),
+        (update?.then((u) => u.manga) ?? source.details(seed)).then<Object?>((d) => d, onError: (Object e) => e),
+        (update?.then((u) => u.chapters) ?? source.chapters(seed)).then<Object?>((c) => c, onError: (Object e) => e),
       ]);
       if (!ref.mounted) return;
       final details = results[0];

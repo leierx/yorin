@@ -175,6 +175,9 @@ abstract final class ServerKeys {
   /// The CloudStream repositories each Yorin server listed last (iOS `yorin.repoCache`).
   static const yorinRepoCache = 'yorin.repoCache';
 
+  /// The CloudStream repositories added for the add-on on this phone (native `filesDir/cloudstream/repos.json`).
+  static const cloudStreamCompanionRepos = 'cloudstream.companion.repos';
+
   static String jellyfinToken(int sourceId) => 'jellyfin.token.$sourceId';
   static String sharePassword(int sourceId) => 'share.password.$sourceId';
   static String suwayomiPassword(int serverId) => 'suwayomi.password.$serverId';

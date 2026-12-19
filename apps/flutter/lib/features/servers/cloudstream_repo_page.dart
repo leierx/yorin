@@ -21,6 +21,7 @@ import '../../sources/runtime/yorin_server/cloudstream_repo_logic.dart';
 import '../../sources/runtime/yorin_server/yorin_server_client.dart';
 import '../browse/source_sections.dart' show languageName;
 import '../sources/source_widgets.dart' show SourceBadge, SourceIconView;
+import '../cloudstream_companion/companion_hub.dart' show cloudStreamCompanionProvider;
 import 'server_records.dart';
 import 'server_widgets.dart';
 import 'yorin_server_hub.dart';
@@ -52,7 +53,7 @@ Future<bool> confirmCloudStreamRepoRemoval(BuildContext context, WidgetRef ref, 
     context,
     title: context.l10n.serversRemoveTitle(target.name),
     action: context.l10n.serversRemoveRepository,
-    message: context.l10n.serversRemoveRepoMessage,
+    message: target.serverId == YorinServerRecord.companionId ? context.l10n.browseCsRemoveMessage : context.l10n.serversRemoveRepoMessage,
   );
   if (!confirmed) return false;
   try {
@@ -108,7 +109,8 @@ class CloudStreamExtensionRow extends ConsumerWidget {
     final palette = context.palette;
     final accent = palette.readableAccent(palette.background);
     final failed = state is CloudStreamFailed ? state.message : null;
-    final problem = failed ?? ext.error;
+    final isCompanion = serverId == YorinServerRecord.companionId;
+    final problem = failed ?? (ext.error != null && isCompanion ? context.l10n.browseCsFailedLine(ext.error!) : ext.error);
     return Semantics(
       identifier: 'cloudstream.ext.${ext.internalName}',
       child: Padding(
@@ -153,6 +155,17 @@ class CloudStreamExtensionRow extends ConsumerWidget {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      // The extension's own settings, in the CloudStream add-on (native: a gear on the row).
+                      if (isCompanion && ext.isInstalled && ext.hasSettings)
+                        CupertinoButton(
+                          padding: EdgeInsets.zero,
+                          minimumSize: const Size(36, 36),
+                          onPressed: () => ref.read(cloudStreamCompanionProvider.notifier).openSettings(ext.internalName),
+                          child: Semantics(
+                            label: context.l10n.browseCsSettings,
+                            child: Icon(CupertinoIcons.gear, size: 20, color: palette.secondaryText),
+                          ),
+                        ),
                       for (final (i, action) in CloudStreamRepoLogic.actions(ext).indexed) ...[
                         if (i > 0) const SizedBox(width: 8),
                         switch (action) {
@@ -256,7 +269,7 @@ class _CloudStreamRepoPageState extends ConsumerState<CloudStreamRepoPage> {
   }
 
   Future<void> _menu(YorinServerRecord? record, YorinServerRepo? repo) => showYorinMenu(context, [
-        if (record != null)
+        if (record != null && !record.isCompanion)
           YorinMenuAction(
             label: context.l10n.serversYorinServerPage,
             icon: CupertinoIcons.device_desktop,
@@ -264,6 +277,16 @@ class _CloudStreamRepoPageState extends ConsumerState<CloudStreamRepoPage> {
             onTap: () => openYorinServerPage(context, record.serverId),
           ),
         YorinMenuAction(label: context.l10n.serversRefresh, icon: CupertinoIcons.arrow_clockwise, symbol: 'arrow.clockwise', onTap: () => _load()),
+        if (record != null && record.isCompanion && repo != null && repo.extensions.any(CloudStreamRepoLogic.hasUpdate))
+          YorinMenuAction(
+            label: context.l10n.browseCsUpdateAll,
+            icon: CupertinoIcons.arrow_down_circle,
+            symbol: 'arrow.down.circle',
+            onTap: () async {
+              await ref.read(cloudStreamCompanionProvider.notifier).updateAll(repo.url);
+              if (mounted) await _load();
+            },
+          ),
         if (record != null)
           YorinMenuAction(
             label: context.l10n.serversRemoveRepository,
@@ -328,15 +351,18 @@ class _CloudStreamRepoPageState extends ConsumerState<CloudStreamRepoPage> {
                 _header(repo),
                 GroupedSection(
                   separatorIndent: Spacing.l + 52,
-                  footer: record.isOnThisIPhone
-                      ? context.l10n.serversRunOnIphone
-                      : context.l10n.serversRunOn(record.name),
+                  footer: record.isCompanion
+                      ? context.l10n.browseCsRepoRunsIn
+                      : record.isOnThisIPhone
+                          ? context.l10n.serversRunOnIphone
+                          : context.l10n.serversRunOn(record.name),
                   children: [
                     for (final ext in available) CloudStreamExtensionRow(serverId: record.serverId, repoUrl: repo.url, ext: ext),
                   ],
                 ),
               ] else if (_loadedOnce && connected)
                 ServerNote(context.l10n.serversRepoGone),
+              if (record != null && record.isCompanion && repo != null) ServerNote(context.l10n.browseCsRepoHint),
               if (repo == null && (!_loadedOnce || checking))
                 const Padding(padding: EdgeInsets.all(Spacing.xl), child: Center(child: CupertinoActivityIndicator())),
               const SizedBox(height: 80),
@@ -381,7 +407,9 @@ class _CloudStreamRepoPageState extends ConsumerState<CloudStreamRepoPage> {
 
   Widget _stateSection(YorinServerRecord record, bool checking) {
     final palette = context.palette;
-    final text = CloudStreamRepoLogic.stateLine(isOnThisIPhone: record.isOnThisIPhone, isConnected: false, isChecking: checking) ?? '';
+    final text = record.isCompanion
+        ? context.l10n.browseCsRepoAway
+        : CloudStreamRepoLogic.stateLine(isOnThisIPhone: record.isOnThisIPhone, isConnected: false, isChecking: checking) ?? '';
     return GroupedSection(children: [
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: Spacing.l, vertical: 12),

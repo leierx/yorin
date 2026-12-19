@@ -29,6 +29,7 @@ import '../../design/widgets/palette_extras.dart';
 import '../../design/widgets/search_field.dart';
 import '../../design/widgets/states.dart';
 import '../../sources/manga_source.dart';
+import '../../sources/mihon/incognito.dart' show sourceIncognitoProvider;
 import 'browse_listing.dart';
 import 'browse_prefs.dart';
 import 'filter_sheet.dart';
@@ -91,7 +92,8 @@ class _SourceListingScreenState extends ConsumerState<SourceListingScreen> {
     Future.microtask(() {
       if (!mounted) return;
       // The source opened last is on top of Browse, as iOS `lastUsedSource` does.
-      ref.read(sourcePrefsProvider).setLastUsed(widget.sourceId);
+      // Native `BrowseSourceViewModel`: an incognito source is not remembered as the last used.
+      if (!ref.read(sourceIncognitoProvider(widget.sourceId))) ref.read(sourcePrefsProvider).setLastUsed(widget.sourceId);
       _notifier.show(widget.initial);
       _loadFilters();
       _loadListings();

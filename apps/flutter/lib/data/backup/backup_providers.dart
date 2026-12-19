@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../db/providers.dart';
 import '../../sources/runtime/aix/aix_sources.dart' show aidokuSourceListsKey;
 import '../../sources/runtime/runtime_providers.dart' show aixRuntimeProvider;
+import '../../sources/mihon/mihon_sources.dart' show mihonExtensionsProvider;
 import '../settings/settings_providers.dart';
 import 'backup_codec.dart';
 import 'backup_service.dart';
@@ -50,5 +51,9 @@ final backupServiceProvider = Provider<BackupService>(
     queue: ref.watch(bingeQueueStoreProvider),
     mangaRepos: ref.watch(mangaRepoListsProvider),
     cloudStream: ref.watch(cloudStreamRepoStoreProvider),
+    restoresExtensionRepos: ref.watch(backupOperatingSystemProvider) == 'android',
+    restoreSourcePreferences: ref.watch(backupOperatingSystemProvider) == 'android'
+        ? ref.watch(mihonExtensionsProvider).restoreSourcePreferences
+        : null,
   ),
 );

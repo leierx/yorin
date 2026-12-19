@@ -26,10 +26,11 @@ import '../features/media_providers/providers.dart' show torrentStreamingProvide
 import '../features/onboarding/onboarding_state.dart';
 import '../features/recents/media_update_service.dart';
 import '../features/settings/background_schedule.dart';
+import '../features/cloudstream_companion/companion_hub.dart' show cloudStreamCompanionProvider;
 import '../features/servers/yorin_server_hub.dart';
 import '../sources/js/js_sources_provider.dart';
 import '../sources/manga_source.dart' show serverSourcesProvider;
-import '../sources/mihon/mihon_sources.dart' show mihonSourcesProvider;
+import '../sources/mihon/mihon_sources.dart' show mihonSourceInfosProvider, mihonSourcesProvider;
 import 'android_import_notice.dart';
 import 'background.dart' show scheduleQueueDownloads;
 import 'services/quick_actions.dart';
@@ -59,6 +60,9 @@ Future<void> _guard(String what, Future<void> Function() work) async {
 
 /// What runs at launch. A step that fails is logged and its dependents still run, as they did one after another.
 final List<LaunchTask> defaultLaunchTasks = [
+  // Android: the host is told the repositories and starts loading the installed extensions at once, so Browse has
+  // every source (and reloads when the host says its list changed) without a visit to Sources first.
+  LaunchTask('extensions', (c) => c.read(mihonSourceInfosProvider.future)),
   LaunchTask('account', (c) => c.read(accountControllerProvider.notifier).start()),
   LaunchTask('folder sync', (c) async => c.read(folderSyncControllerProvider.notifier).start()),
   // One-time: books downloaded before a book took its files-only entry's place (iOS `placeDownloadedBooksOnce`).
@@ -66,6 +70,8 @@ final List<LaunchTask> defaultLaunchTasks = [
   // The media library's episode refresh (iOS `runLaunchChores`).
   LaunchTask('media update', (c) => c.read(mediaUpdateServiceProvider).refreshIfDue(MediaUpdateTrigger.launch)),
   LaunchTask('servers', (c) => c.read(yorinServerHubProvider.notifier).refreshAll()),
+  // Android: the CloudStream add-on is looked for, reconciled and bound (native `App` `cloudStreamCompanion.onForeground`).
+  LaunchTask('cloudstream add-on', (c) => c.read(cloudStreamCompanionProvider.notifier).onForeground()),
   LaunchTask('social', (c) async {
     final social = c.read(socialFeaturesProvider);
     if (social == null) return;
@@ -122,11 +128,13 @@ class AppLaunch {
     unawaited(
       _guard('media update', () => c.read(mediaUpdateServiceProvider).refreshIfDue(MediaUpdateTrigger.foreground)),
     );
+    unawaited(_guard('cloudstream add-on', () => c.read(cloudStreamCompanionProvider.notifier).onForeground()));
     final social = c.read(socialFeaturesProvider);
     if (social != null) unawaited(_guard('social', social.appBecameActive));
   }
 
   void paused() {
+    _container.read(cloudStreamCompanionProvider.notifier).onBackground();
     unawaited(_guard('backup', () => _container.read(automaticBackupsProvider.notifier).backUpIfDue()));
   }
 }

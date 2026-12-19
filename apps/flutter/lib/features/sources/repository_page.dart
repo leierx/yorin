@@ -12,9 +12,10 @@ import '../../design/widgets/ios_type.dart';
 import '../../design/widgets/palette_extras.dart';
 import '../../design/widgets/yorin_nav_bar.dart';
 import '../browse/browse_prefs.dart';
-import '../browse/source_sections.dart' show languageName;
+import '../browse/source_sections.dart' show languageName, sortedLanguages;
 import 'install_queue.dart';
 import 'repositories.dart';
+import 'repository_filter.dart';
 import 'repository_siblings.dart';
 import 'source_sheet.dart' show showInstalledSourceSheet;
 import 'source_widgets.dart';
@@ -23,6 +24,9 @@ import 'sources_languages_sheet.dart';
 import 'sources_logic.dart';
 import 'sources_settings_screen.dart' show sourcesTabTint;
 import '../../design/widgets/yorin_alert.dart';
+import '../../design/widgets/search_field.dart';
+import '../../design/widgets/yorin_menu.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import '../../l10n/l10n.dart';
 
 class RepositoryPage extends ConsumerStatefulWidget {
@@ -41,8 +45,30 @@ enum _All { all }
 
 class _RepositoryPageState extends ConsumerState<RepositoryPage> {
   late SourcesTab? _filter = widget.tab;
+  final _query = TextEditingController();
+  RepositoryFilter _narrow = const RepositoryFilter();
+
+  // Memoized derivations: the page only recomputes what its inputs changed (the Keiyoushi repository has 1,500+).
+  Object? _catalogKey;
+  String? _urlKey;
+  List<CatalogEntry> _items = const [];
+  List<(SourcesTab, int)> _kinds = const [];
+  Object? _baseKey;
+  RepoLists _base = const RepoLists();
+  RepoLists _yoursLists = const RepoLists();
+  Object? _listsKey;
+  RepoLists _lists = const RepoLists();
+  List<CatalogEntry> _ofKind = const [];
 
   String get _link => widget.url.replaceFirst('https://', '').replaceFirst('http://', '');
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  void _setNarrow(RepositoryFilter next) => setState(() => _narrow = next);
 
   @override
   Widget build(BuildContext context) {
@@ -50,31 +76,45 @@ class _RepositoryPageState extends ConsumerState<RepositoryPage> {
     // Native RepositoryPage: the repository and its items are matched by `SourcesPageModel.key`.
     final key = SourcesLogic.repositoryKey(widget.url);
     final repo = ref.watch(repoItemsProvider).where((r) => SourcesLogic.repositoryKey(r.url) == key).firstOrNull;
-    final items = [
-      for (final e in ref.watch(catalogProvider))
-        if (SourcesLogic.repositoryKey(e.repository) == key) e,
-    ];
+    final catalog = ref.watch(catalogProvider);
+    if (!identical(catalog, _catalogKey) || key != _urlKey) {
+      _catalogKey = catalog;
+      _urlKey = key;
+      _items = [
+        for (final e in catalog)
+          if (SourcesLogic.repositoryKey(e.repository) == key) e,
+      ];
+      _kinds = SourcesLogic.kinds(_items);
+      _baseKey = null;
+      _listsKey = null;
+    }
+    final items = _items;
     final installedList = ref.watch(installedExtensionsProvider);
     final installedVersions = {for (final e in installedList) e.id: e.version};
     final installedById = {for (final e in installedList) e.id: e};
     final languages = ref.watch(enabledLanguagesProvider);
-    final kinds = SourcesLogic.kinds(items);
+    final kinds = _kinds;
     // A kind the repository does not have falls back to All.
     final active = kinds.any((k) => k.$1 == _filter) ? _filter : null;
-    final lists = SourcesLogic.lists(items, tab: active, languages: languages);
-    final queue = ref.watch(installQueueProvider);
+    final baseKey = (active, _narrow.language, languages, _items);
+    if (_baseKey != baseKey) {
+      _baseKey = baseKey;
+      final every = {for (final e in items) SourcesLogic.languageKey(e.lang)};
+      _base = SourcesLogic.lists(items, tab: active, languages: _narrow.languagesForLists(languages, every));
+      _yoursLists = _narrow.language.isYours ? _base : SourcesLogic.lists(items, tab: active, languages: languages);
+      _ofKind = [for (final i in items) if (active == null || i.tabs.contains(active)) i];
+      _listsKey = null;
+    }
+    final listsKey = (_baseKey, _narrow);
+    if (_listsKey != listsKey) {
+      _listsKey = listsKey;
+      _lists = _narrow.apply(_base);
+    }
+    final lists = _lists;
     final notifier = ref.read(installQueueProvider.notifier);
     final name = repo?.name ?? (Uri.tryParse(widget.url) == null ? widget.url : repositoryLabel(Uri.parse(widget.url)));
     final secondary = secondaryLabel(context);
-    Widget card(List<Widget> rows) => Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: SourcesCard(
-            dividers: false,
-            children: [
-              for (var i = 0; i < rows.length; i++) ...[if (i > 0) const SourcesDivider(), rows[i]],
-            ],
-          ),
-        );
+    final l10n = context.l10n;
     return CupertinoPageScaffold(
       backgroundColor: palette.background,
       navigationBar: YorinNavigationBar(backgroundColor: palette.background.withValues(alpha: 0.92), border: null),
@@ -82,81 +122,268 @@ class _RepositoryPageState extends ConsumerState<RepositoryPage> {
         bottom: false,
         child: CustomScrollView(
           slivers: [
-            SliverList.list(
-              children: [
-                _header(context, name, kinds, repo),
-                _actions(context, lists, languages, notifier),
-                if (kinds.length > 1)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-                    child: CupertinoSlidingSegmentedControl<Object>(
-                      groupValue: active ?? _All.all,
-                      onValueChanged: (value) => setState(() => _filter = value is SourcesTab ? value : null),
-                      children: {_All.all: Text(context.l10n.browseAllCount(items.length)), for (final (tab, count) in kinds) tab: Text('${tab.title} $count')},
-                    ),
+            SliverToBoxAdapter(
+              child: Column(
+                children: [
+                  // iOS `.searchable(prompt: "Search extensions")`.
+                  SearchFieldRow(
+                    controller: _query,
+                    placeholder: l10n.browseRepoSearchPrompt,
+                    onChanged: (text) => _setNarrow(_narrow.copyWith(query: text)),
                   ),
-                if (lists.installed.isNotEmpty) ...[
-                  SourcesSectionLabel(context.l10n.browseInstalledHeader(lists.installed.length)),
-                  card([
-                    for (final e in lists.installed)
-                      _row(
-                        context,
-                        e,
-                        // iOS `onTapGesture { detail = current }`: the source's sheet.
-                        onTap: installedById[e.id] == null ? null : () => showInstalledSourceSheet(context, installedById[e.id]!),
-                        subtitle: SourcesLogic.versionLine(e, installedVersion: installedVersions[e.id]),
-                        trailing: e.hasUpdate
-                            ? SourceGetControl(state: queue.stateOf(e.id), title: context.l10n.browseActionUpdate, onPressed: () => notifier.enqueue([e]))
-                            : Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(CupertinoIcons.checkmark, size: 13, weight: 700, color: secondary),
-                                  const SizedBox(width: 4),
-                                  Text(context.l10n.browseInstalled, style: IosType.footnote.semibold.copyWith(color: secondary)),
-                                ],
-                              ),
+                  _header(context, name, kinds, repo),
+                  _actions(context, _yoursLists, languages, notifier),
+                  if (kinds.length > 1)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                      child: CupertinoSlidingSegmentedControl<Object>(
+                        groupValue: active ?? _All.all,
+                        onValueChanged: (value) => setState(() => _filter = value is SourcesTab ? value : null),
+                        children: {_All.all: Text(l10n.browseAllCount(items.length)), for (final (tab, count) in kinds) tab: Text('${tab.title} $count')},
                       ),
-                  ]),
+                    ),
+                  if (items.isNotEmpty) _chips(context, _ofKind, languages),
+                  if (lists.installed.isNotEmpty) SourcesSectionLabel(l10n.browseInstalledHeader(lists.installed.length)),
                 ],
-                if (lists.notInstalled.isNotEmpty) ...[
-                  SourcesSectionLabel(context.l10n.browseNotInstalledHeader(lists.notInstalled.length)),
-                  card([
-                    for (final e in lists.notInstalled)
-                      _row(
-                          context,
-                          e,
-                          dimmed: true,
-                          subtitle: '${languageName(e.lang)}${e.nsfw ? ' · 18+' : ''}${e.unverified ? ' · ${context.l10n.browseUnverified}' : ''}',
-                          warn: e.unverified,
-                          trailing: SourceGetControl(
-                            state: queue.stateOf(e.id),
-                            onPressed: () => e.unverified ? _confirmUnverified([e]) : notifier.enqueue([e]),
+              ),
+            ),
+            if (lists.installed.isNotEmpty)
+              _cardSliver(
+                lists.installed.length,
+                (context, i) {
+                  final e = lists.installed[i];
+                  return _row(
+                    context,
+                    e,
+                    // iOS `onTapGesture { detail = current }`: the source's sheet.
+                    onTap: installedById[e.id] == null ? null : () => showInstalledSourceSheet(context, installedById[e.id]!),
+                    subtitle: SourcesLogic.versionLine(e, installedVersion: installedVersions[e.id]),
+                    trailing: e.hasUpdate
+                        ? _GetControl(id: e.id, title: l10n.browseActionUpdate, onPressed: () => notifier.enqueue([e]))
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(CupertinoIcons.checkmark, size: 13, weight: 700, color: secondary),
+                              const SizedBox(width: 4),
+                              Text(l10n.browseInstalled, style: IosType.footnote.semibold.copyWith(color: secondary)),
+                            ],
                           ),
-                        ),
-                  ]),
-                ] else if (items.isEmpty && repo != null)
-                  Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Text(context.l10n.browseRepoNoSourcesYet, style: IosType.subheadline.copyWith(color: secondary)),
-                  ),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => showSourcesLanguagesSheet(context),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-                    child: Text(
-                      context.l10n.browseOnlyYourLanguages,
-                      style: IosType.footnote.copyWith(color: secondary),
+                  );
+                },
+              ),
+            if (lists.notInstalled.isNotEmpty) ...[
+              SliverToBoxAdapter(child: SourcesSectionLabel(l10n.browseNotInstalledHeader(lists.notInstalled.length))),
+              _cardSliver(
+                lists.notInstalled.length,
+                (context, i) {
+                  final e = lists.notInstalled[i];
+                  return _row(
+                    context,
+                    e,
+                    dimmed: true,
+                    subtitle: '${languageName(e.lang)}${e.nsfw ? ' · 18+' : ''}${e.unverified ? ' · ${l10n.browseUnverified}' : ''}',
+                    warn: e.unverified,
+                    trailing: _GetControl(id: e.id, onPressed: () => e.unverified ? _confirmUnverified([e]) : notifier.enqueue([e])),
+                  );
+                },
+              ),
+            ] else if (items.isEmpty && repo != null)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Text(l10n.browseRepoNoSourcesYet, style: IosType.subheadline.copyWith(color: secondary)),
+                ),
+              ),
+            SliverToBoxAdapter(
+              child: Column(
+                children: [
+                  if (lists.installed.isEmpty && lists.notInstalled.isEmpty && items.isNotEmpty)
+                    _emptyResult(context, hiddenByLanguage: _narrow.language.isYours && _ofKind.isNotEmpty),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => showSourcesLanguagesSheet(context),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(l10n.browseOnlyYourLanguages, style: IosType.footnote.copyWith(color: secondary)),
+                      ),
                     ),
                   ),
-                ),
-                // iOS `removeSection` is always there; without a stored repository the confirmation does nothing.
-                _remove(context, name, repo),
-                SizedBox(height: MediaQuery.paddingOf(context).bottom + 32),
-              ],
+                  // iOS `removeSection` is always there; without a stored repository the confirmation does nothing.
+                  _remove(context, name, repo),
+                  SizedBox(height: MediaQuery.paddingOf(context).bottom + 32),
+                ],
+              ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// One lazy card: rows built as they scroll in, the first and last rounded.
+  Widget _cardSliver(int count, Widget Function(BuildContext, int) row) {
+    final cardColor = context.palette.card(dark: context.isDark);
+    const r = SourcesCard.radius;
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      sliver: SliverList.builder(
+        itemCount: count,
+        itemBuilder: (context, i) {
+          final shape = RoundedSuperellipseBorder(
+            borderRadius: BorderRadius.vertical(
+              top: Radius.circular(i == 0 ? r : 0),
+              bottom: Radius.circular(i == count - 1 ? r : 0),
+            ),
+          );
+          return ClipPath(
+            clipper: ShapeBorderClipper(shape: shape),
+            child: ColoredBox(
+              color: cardColor,
+              child: Column(children: [if (i > 0) const SourcesDivider(), row(context, i)]),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  String _statusTitle(BuildContext context, RepositoryStatus status) => switch (status) {
+        RepositoryStatus.all => context.l10n.browseRepoStatusAll,
+        RepositoryStatus.installed => context.l10n.browseInstalled,
+        RepositoryStatus.updates => context.l10n.browseRepoStatusUpdates,
+        RepositoryStatus.notInstalled => context.l10n.browseRepoStatusNotInstalled,
+      };
+
+  /// iOS `chips(ofKind:yours:)`: Status and Language menus and the 18+ toggle.
+  Widget _chips(BuildContext context, List<CatalogEntry> ofKind, Set<String> yours) {
+    final l10n = context.l10n;
+    final counts = <String, int>{};
+    for (final item in ofKind) {
+      counts.update(SourcesLogic.languageKey(item.lang), (n) => n + 1, ifAbsent: () => 1);
+    }
+    final codes = sortedLanguages(counts.keys);
+    final language = _narrow.language;
+    final languageTitle = switch (language.kind) {
+      RepositoryLanguageKind.yours => l10n.browseRepoYourLanguages,
+      RepositoryLanguageKind.all => l10n.browseRepoAllLanguagesChip,
+      RepositoryLanguageKind.only => languageName(language.code!),
+    };
+    final statusTitle = _statusTitle(context, _narrow.status);
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
+          children: [
+            Builder(
+              builder: (chip) => Semantics(
+                label: l10n.browseRepoStatusLabel(statusTitle),
+                button: true,
+                excludeSemantics: true,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => showYorinMenu(chip, [
+                    for (final status in RepositoryStatus.values)
+                      YorinMenuAction(
+                        label: _statusTitle(chip, status),
+                        selected: _narrow.status == status,
+                        onTap: () => _setNarrow(_narrow.copyWith(status: status)),
+                      ),
+                  ]),
+                  child: RepositoryFilterChip(title: statusTitle, menu: true, active: _narrow.status != RepositoryStatus.all),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Builder(
+              builder: (chip) => Semantics(
+                label: l10n.browseRepoLanguageLabel(languageTitle),
+                button: true,
+                excludeSemantics: true,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => showYorinMenu(chip, [
+                    YorinMenuAction(
+                      label: l10n.browseRepoYourLanguages,
+                      selected: language.isYours,
+                      onTap: () => _setNarrow(_narrow.copyWith(language: const RepositoryLanguage.yours())),
+                    ),
+                    YorinMenuAction(
+                      label: l10n.browseRepoAllLanguagesCount(ofKind.length),
+                      selected: language.kind == RepositoryLanguageKind.all,
+                      onTap: () => _setNarrow(_narrow.copyWith(language: const RepositoryLanguage.all())),
+                    ),
+                    for (final code in codes)
+                      YorinMenuAction(
+                        label: l10n.browseRepoLanguageCount(languageName(code), counts[code] ?? 0),
+                        selected: language.kind == RepositoryLanguageKind.only && language.code == code,
+                        onTap: () => _setNarrow(_narrow.copyWith(language: RepositoryLanguage.only(code))),
+                      ),
+                    const YorinMenuDivider(),
+                    YorinMenuAction(
+                      label: l10n.browseRepoChooseYourLanguages,
+                      icon: CupertinoIcons.globe,
+                      onTap: () => showSourcesLanguagesSheet(context),
+                    ),
+                  ]),
+                  child: RepositoryFilterChip(title: languageTitle, menu: true, active: !language.isYours),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Semantics(
+              label: _narrow.showsAdult ? l10n.browseRepoAdultShown : l10n.browseRepoAdultHidden,
+              button: true,
+              toggled: _narrow.showsAdult,
+              excludeSemantics: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  _setNarrow(_narrow.copyWith(showsAdult: !_narrow.showsAdult));
+                },
+                child: RepositoryFilterChip(
+                  title: '18+',
+                  icon: _narrow.showsAdult ? CupertinoIcons.eye : CupertinoIcons.eye_slash,
+                  active: _narrow.showsAdult,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _emptyResult(BuildContext context, {required bool hiddenByLanguage}) {
+    final l10n = context.l10n;
+    final secondary = secondaryLabel(context);
+    final byLanguage = hiddenByLanguage && _narrow.query.isEmpty && _narrow.status == RepositoryStatus.all;
+    return Padding(
+      padding: const EdgeInsets.only(top: 24),
+      child: Column(
+        children: [
+          Text(byLanguage ? l10n.browseRepoNothingInLanguages : l10n.browseRepoNoMatch, style: IosType.subheadline.copyWith(color: secondary)),
+          CupertinoButton(
+            padding: EdgeInsets.zero,
+            minimumSize: const Size(44, 44),
+            onPressed: () {
+              if (byLanguage) {
+                _setNarrow(_narrow.copyWith(language: const RepositoryLanguage.all()));
+              } else {
+                _query.clear();
+                _setNarrow(const RepositoryFilter());
+              }
+            },
+            child: Text(
+              byLanguage ? l10n.browseRepoShowAllLanguages : l10n.browseRepoClearFilters,
+              style: IosType.subheadline.semibold.copyWith(color: context.palette.primary),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -360,5 +587,54 @@ class _RepositoryPageState extends ConsumerState<RepositoryPage> {
       ),
     );
     if (install == true) ref.read(installQueueProvider.notifier).enqueue(entries);
+  }
+}
+
+/// A row's Install/Update control: reads only its own extension's install state, so a running install rebuilds one row.
+class _GetControl extends ConsumerWidget {
+  const _GetControl({required this.id, this.title, required this.onPressed});
+  final String id;
+  final String? title;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      SourceGetControl(state: ref.watch(installQueueProvider.select((s) => s.stateOf(id))), title: title, onPressed: onPressed);
+}
+
+/// iOS `FilterChip`: a capsule for the repository page's filters with a label, an optional icon and chevron, filled
+/// when it narrows the list. The hit area is 44 points tall.
+class RepositoryFilterChip extends StatelessWidget {
+  const RepositoryFilterChip({super.key, required this.title, this.icon, this.menu = false, this.active = false});
+  final String title;
+  final IconData? icon;
+  final bool menu;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final color = active ? palette.onPrimary : palette.readableAccent(palette.background);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 44),
+      child: Center(
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 34),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: ShapeDecoration(
+            color: active ? palette.primary : palette.primary.withValues(alpha: 0.14),
+            shape: const StadiumBorder(),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[Icon(icon, size: 12, weight: 600, color: color), const SizedBox(width: 4)],
+              Text(title, maxLines: 1, style: IosType.subheadline.semibold.copyWith(color: color)),
+              if (menu) ...[const SizedBox(width: 4), Icon(CupertinoIcons.chevron_down, size: 9, weight: 700, color: color)],
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
