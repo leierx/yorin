@@ -31,6 +31,7 @@ import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import mihon.app.di.appGraph
 import mihon.feature.media.cloudstream.ui.CloudStreamInstallSheet
+import mihon.feature.media.cloudstream.ui.CloudStreamUpdateGate
 import mihon.feature.media.jellyfin.ui.AddServerSheet
 import mihon.feature.media.jellyfin.ui.SERVER_KIND_SUWAYOMI
 import mihon.feature.novels.ui.AddOpdsServerSheet
@@ -60,6 +61,7 @@ fun SourcesAddHost(vm: SourcesViewModel, state: AddState, languages: List<String
             startKind = if (state.kind == SourceLinkKind.SUWAYOMI_SERVER) SERVER_KIND_SUWAYOMI else 0,
             startAddress = state.link,
         )
+        state is AddState.CloudStreamUpdate -> CloudStreamUpdateGate(onLeave = vm::dismissAdd)
         state is AddState.CloudStream -> CloudStreamInstallSheet(
             info = state.info,
             install = state.install,
@@ -134,7 +136,7 @@ private fun AddBody(vm: SourcesViewModel, state: AddState, languages: List<Strin
         }
         is AddState.Repo -> RepoBody(vm, state, languages)
         is AddState.YorinRepo -> YorinRepoBody(vm, state)
-        AddState.Closed, is AddState.Server, is AddState.CloudStream -> Unit
+        AddState.Closed, is AddState.Server, is AddState.CloudStream, is AddState.CloudStreamUpdate -> Unit
     }
 }
 

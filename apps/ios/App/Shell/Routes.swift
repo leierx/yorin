@@ -86,6 +86,8 @@ enum Route: Hashable {
     case accountFriends
     /// Settings → About (screenshots: `-uitest-about`).
     case about
+    /// Settings → Discord (screenshots: `-uitest-discord`).
+    case discordSettings
     /// Sources (manga: repositories and installed sources, Suwayomi servers; media: the Sources hub and one of its
     /// sections), pushed on the tab like any page so what they open stacks in front of them.
     case mangaSources
@@ -155,6 +157,7 @@ private struct RouteDestination: View {
              .discoverGrid, .schedule, .tvCatalog, .stremioAddon, .stremioAddonBrowse, .mediaServer, .mediaShare:
             MediaRouteDestination(route: route)
         case .watchingSettings: WatchingSettingsView()
+        case .discordSettings: DiscordSettingsView()
         case .mediaPlugins: NuvioPluginsView()
         case let .cloudStreamRepo(serverID, url): CloudStreamRepoPage(serverID: serverID, url: url)
         case .videoDownloads: MediaDownloadsView()

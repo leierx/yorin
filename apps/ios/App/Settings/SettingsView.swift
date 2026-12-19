@@ -42,7 +42,7 @@ struct SettingsView: View {
             case .downloads: "arrow.down.circle.fill"
             case .browse: "safari.fill"
             case .tracking: "arrow.triangle.2.circlepath"
-            case .discord: "bubble.left.and.bubble.right.fill"
+            case .discord: SettingsIcon.assetPrefix + "DiscordMark"
             case .sync: "arrow.triangle.2.circlepath.icloud.fill"
             case .backup: "externaldrive.fill"
             case .security: "lock.fill"
@@ -129,7 +129,7 @@ struct SettingsView: View {
                     "Extension repositories", "Languages",
                 ]
             case .tracking: TrackerID.mangaTrackers.map(\.name) + ["Movies & TV"] + TrackerID.tvTrackers.map(\.name)
-                + ["Books", "Hardcover", "API token"]
+                + ["Books", "Hardcover", "API token", "Novel sites", "Novel Updates", "NovelList"]
             case .discord: [
                     "Discord status", "Show on Discord", "Rich Presence", "Connect Discord", "Show titles",
                     "Show covers", "Hide 18+ titles", "View on AniList button",

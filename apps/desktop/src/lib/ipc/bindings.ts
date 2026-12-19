@@ -2220,7 +2220,9 @@ export type LoginKind =
 /**  A code shown in the app, entered on the tracker's site (Simkl). */
 "pin" | 
 /**  A personal API token pasted in the app (Hardcover). */
-"token";
+"token" | 
+/**  The site's own login page in a window; the session cookie or token it leaves is kept (Novel Updates, NovelList). */
+"web";
 
 export type LoginStart = LoginStart_Serialize | LoginStart_Deserialize;
 
@@ -5500,7 +5502,9 @@ export type Track_Serialize = {
 /**  Tracker ids as stored in `manga_sync.sync_id`, `media_track.tracker_id` and backups (iOS `TrackerID`). */
 export type TrackerId = "myanimelist" | "anilist" | "kitsu" | "mangaupdates" | "simkl" | "trakt" | 
 /**  Books (`novel_track` only): a personal API token the user pastes, no OAuth. */
-"hardcover";
+"hardcover" | 
+/**  Websites without an api (`novel_track` only), logged in through the site's own page in a window. */
+"novelupdates" | "novellist";
 
 export type TrackerInfo = TrackerInfo_Serialize | TrackerInfo_Deserialize;
 

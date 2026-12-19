@@ -44,6 +44,7 @@ import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -58,6 +59,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Book
 import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.FilterList
+import mihon.icons.materialsymbols.rounded.Public
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.GroupedDivider
 import tachiyomi.presentation.core.components.GroupedRow
@@ -119,6 +121,15 @@ class NovelSourceScreen(private val sourceId: Long) : Screen() {
                                         icon = MaterialSymbols.Rounded.FilterList,
                                         badge = state.activeFilters > 0,
                                         onClick = { filtering = true },
+                                    ),
+                                )
+                            }
+                            if (state.site.isNotBlank()) {
+                                add(
+                                    AppBar.OverflowAction(
+                                        title = stringResource(MR.strings.action_open_in_web_view),
+                                        icon = MaterialSymbols.Rounded.Public,
+                                        onClick = { navigator.push(WebViewScreen(state.site, state.name)) },
                                     ),
                                 )
                             }

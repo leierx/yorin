@@ -16,6 +16,51 @@
           "feature": "discord-presence"
         }
       ]
+    },
+    {
+      "id": "nginxl",
+      "name": "NginxL",
+      "handle": "NginxL",
+      "platform": "github",
+      "url": "https://github.com/NginxL",
+      "avatar": "https://avatars.githubusercontent.com/u/8777777?v=4",
+      "since": "2026-12-05",
+      "contributions": [
+        {
+          "text": "Removed an unused Android preference",
+          "kind": "code"
+        }
+      ]
+    },
+    {
+      "id": "leierx",
+      "name": "Lars Smith Eier",
+      "handle": "leierx",
+      "platform": "github",
+      "url": "https://github.com/leierx",
+      "avatar": "https://avatars.githubusercontent.com/u/226544450?v=4",
+      "since": "2026-12-14",
+      "contributions": [
+        {
+          "text": "Fixed crashes on Android 8 to 12",
+          "kind": "code"
+        }
+      ]
+    },
+    {
+      "id": "kanalia7355",
+      "name": "金糸雀",
+      "handle": "kanalia7355",
+      "platform": "github",
+      "url": "https://github.com/kanalia7355",
+      "avatar": "https://avatars.githubusercontent.com/u/176662401?v=4",
+      "since": "2026-12-16",
+      "contributions": [
+        {
+          "text": "A preview image for every yorin.app page",
+          "kind": "code"
+        }
+      ]
     }
   ]
 }

@@ -608,7 +608,7 @@ class SourcesViewModel(
         }
         if (cloudStream.state.value.installed) {
             cloudStream.addRepository(info.url)
-            return AddState.Closed
+            return if (cloudStream.state.value.updateRequired) AddState.CloudStreamUpdate(link) else AddState.Closed
         }
         return AddState.CloudStream(link, info)
     }

@@ -8724,6 +8724,7 @@ version = "0.1.19"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.3.4",
+ "regex",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -8732,6 +8733,7 @@ dependencies = [
  "tokio",
  "url",
  "yorin-core",
+ "yorin-html",
  "yorin-media-core",
 ]
 

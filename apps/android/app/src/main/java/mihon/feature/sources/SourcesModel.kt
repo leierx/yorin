@@ -97,6 +97,9 @@ sealed interface AddState {
         val error: String? = null,
     ) : AddState
 
+    /** A CloudStream repository (kept) while the installed add-on must be updated first. */
+    data class CloudStreamUpdate(val link: String) : AddState
+
     data class Server(val link: String, val kind: SourceLinkKind) : AddState
 
     /** A Mihon or CloudStream repository while a Yorin server that can run it is connected. */

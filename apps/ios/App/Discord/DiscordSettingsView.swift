@@ -53,6 +53,7 @@ struct DiscordSettingsView: View {
         }
         .navigationTitle("Discord")
         .navigationBarTitleDisplayMode(.inline)
+        .themedBackground()
     }
 
     private func accountSection(_ discord: DiscordPresenceCenter) -> some View {

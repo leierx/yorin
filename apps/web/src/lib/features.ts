@@ -427,7 +427,7 @@ export const areas: Area[] = [
       {
         id: 'novel-tracking',
         name: 'Book tracking',
-        text: 'Track light novels on AniList and MyAnimeList and books on Hardcover, and import your lists.',
+        text: 'Track light novels on AniList, MyAnimeList, Novel Updates and NovelList, and books on Hardcover, and import your lists.',
         on: { ios: Y, android: Y, tv: N, desktop: Y },
       },
       {

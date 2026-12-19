@@ -1,4 +1,5 @@
 import Foundation
+import MangaCore
 import Observation
 import os
 import SourceRuntime
@@ -34,6 +35,8 @@ final class LocalRuntimeDownload {
 
     private(set) var state: State = .idle
     private(set) var installed: Installed?
+    /// The version just installed over an older one and not yet announced (RootView's alert).
+    private(set) var pendingUpdateNotice: Int?
     /// The size the manifest announces, once read (for the switch's "about 20 MB").
     private(set) var announcedBytes: Int64?
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -42,6 +45,7 @@ final class LocalRuntimeDownload {
     @ObservationIgnored private var startedAt = Date()
     private static let logger = Logger(subsystem: "Tachiyomi", category: "local-extensions")
     static let overrideKey = "manga.localExtensions.runtimeURL"
+    static let announcedKey = "manga.localExtensions.announcedRuntimeVersion"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -131,6 +135,19 @@ final class LocalRuntimeDownload {
         }
     }
 
+    /// The alert was answered: this version is announced for good.
+    func acknowledgeUpdateNotice() {
+        if let version = pendingUpdateNotice {
+            defaults.set(version, forKey: Self.announcedKey)
+        }
+        pendingUpdateNotice = nil
+    }
+
+    /// A runtime is on this iPhone but older than `minimumVersion` (it downloads again by itself).
+    var isOutdated: Bool {
+        installed == nil && (Self.readMarker().flatMap { Int($0.version) } ?? Int.max) < Self.minimumVersion
+    }
+
     func cancel() {
         download?.cancel()
         task?.cancel()
@@ -146,6 +163,7 @@ final class LocalRuntimeDownload {
 
     private func run(manifestURL: URL, key: Data) async throws {
         let (manifest, _) = try await fetchManifest(manifestURL, key: key)
+        let previous = Self.readMarker().flatMap { Int($0.version) }
         let archive = try manifest.archive(for: Self.target)
         announcedBytes = archive.size
         guard let archiveURL = LocalRuntimeManifest.url(of: archive, manifestURL: manifestURL) else {
@@ -183,6 +201,14 @@ final class LocalRuntimeDownload {
             try? FileManager.default.removeItem(at: item)
         }
         installed = record
+        if let new = Int(manifest.version) {
+            let last = defaults.object(forKey: Self.announcedKey) as? Int
+            if RuntimeUpdateNotice.shouldAnnounce(old: previous, new: new, lastAnnounced: last) {
+                pendingUpdateNotice = new
+            } else if last == nil || (last ?? 0) < new, previous == nil {
+                defaults.set(new, forKey: Self.announcedKey)
+            }
+        }
         Self.logger.info("Runtime \(manifest.version, privacy: .public) installed: \(bytes) bytes")
     }
 
@@ -230,9 +256,13 @@ final class LocalRuntimeDownload {
     /// The oldest runtime this build runs: 2 has Yorin Server's CloudStream engine. An older one is downloaded again.
     nonisolated static let minimumVersion = 5
 
+    private static func readMarker() -> Installed? {
+        guard let data = try? Data(contentsOf: marker) else { return nil }
+        return try? JSONDecoder().decode(Installed.self, from: data)
+    }
+
     private static func readInstalled() -> Installed? {
-        guard let data = try? Data(contentsOf: marker),
-              let record = try? JSONDecoder().decode(Installed.self, from: data),
+        guard let record = readMarker(),
               FileManager.default.fileExists(atPath: record.directory.appendingPathComponent("home/lib/modules").path),
               (Int(record.version) ?? 0) >= minimumVersion
         else { return nil }

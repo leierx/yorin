@@ -182,8 +182,8 @@ struct AboutView: View {
                 }
                 link(
                     "Discord",
-                    systemImage: "bubble.left.and.bubble.right.fill",
-                    color: .indigo,
+                    systemImage: SettingsIcon.assetPrefix + "DiscordMark",
+                    color: Color(red: 0.345, green: 0.396, blue: 0.949),
                     url: "https://discord.gg/T8rUAeHfu2"
                 )
                 link(

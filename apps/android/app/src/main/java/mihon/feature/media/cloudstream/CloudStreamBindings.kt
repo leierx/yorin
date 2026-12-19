@@ -13,6 +13,7 @@ import eu.kanade.tachiyomi.util.system.isNightlyBuildType
 import kotlinx.coroutines.CoroutineScope
 import mihon.core.metro.AppCoroutineScope
 import mihon.feature.media.stremio.StremioAddonManager
+import tachiyomi.core.common.preference.PreferenceStore
 import java.io.File
 
 @ContributesTo(AppScope::class)
@@ -31,6 +32,7 @@ object CloudStreamBindings {
         addons: StremioAddonManager,
         extensions: ExtensionManager,
         @AppCoroutineScope scope: CoroutineScope,
+        preferences: PreferenceStore,
     ): CloudStreamCompanion = CloudStreamCompanion(
         context = context,
         client = network.client,
@@ -39,5 +41,6 @@ object CloudStreamBindings {
         scope = scope,
         directory = File(context.filesDir, "cloudstream"),
         nightly = BuildConfig.YORIN_NIGHTLY || isNightlyBuildType,
+        preferences = preferences,
     )
 }

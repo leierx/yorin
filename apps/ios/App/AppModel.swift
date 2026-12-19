@@ -106,6 +106,7 @@ final class AppModel {
             await self?.media.refresh()
         }
         media.localSources = { [weak self] in self?.localExtensions.animeSources() ?? [] }
+        localExtensions.resumeRuntimeUpdate()
         #if DEBUG
             localExtensions.onDemo = { [weak self] arguments in await self?.openLocalExtensionDemo(arguments) }
             if ProcessInfo.processInfo.arguments.contains("-addons-check") {

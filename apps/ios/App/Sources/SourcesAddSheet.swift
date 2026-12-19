@@ -658,6 +658,10 @@ struct SourcesAddSheet: View {
                 kind = probe
             }
         }
+        // A CloudStream repository shows its card at once; the engine that runs it starts meanwhile.
+        if kind == .skystreamRepo, await offerCloudStream(text) {
+            return
+        }
         do {
             try await open(kind, text: target?.absoluteString ?? text, address: target)
             await loadYorinOffer(text)
@@ -667,9 +671,42 @@ struct SourcesAddSheet: View {
         } catch is CancellationError {
             stage = .input
         } catch {
-            stage = .message(error.localizedDescription)
+            // Keep the spinner while a Yorin server (this iPhone's engine takes a few seconds to start) is asked:
+            // a CloudStream link must not say "can't add" first and show its card later.
+            let original = error.localizedDescription
+            stage = .detecting
             await loadYorinOffer(text)
+            if case .detecting = stage {
+                stage = .message(original)
+            }
         }
+    }
+
+    /// Shows a CloudStream repository's card without waiting for an engine: a connected server that runs
+    /// CloudStream takes it, else this iPhone's engine, which starts now in the background (Add waits for it).
+    /// False when the link isn't a CloudStream repository (a SkyStream one goes the usual way).
+    private func offerCloudStream(_ text: String) async -> Bool {
+        guard let found = await app.yorinServer.classifyRepository(text), found.kind == .cloudstream else {
+            return false
+        }
+        var offer = app.yorinServer.quickCloudStreamOffer(url: found.url)
+        if offer?.serverID == YorinServerHub.thisIPhonePending, !app.localExtensions.enabled {
+            offer = nil
+        }
+        guard let offer else {
+            stage = app.localExtensions.enabled ? .message(Self.cloudStreamUnavailable(app.localExtensions))
+                : .needsExtensions("This is a CloudStream repository. Its extensions run on this iPhone, "
+                    + "with Run extensions on this iPhone turned on.")
+            return true
+        }
+        yorinOffer = offer
+        stage = .message("")
+        if offer.serverID == YorinServerHub.thisIPhonePending {
+            let hub = app.yorinServer
+            Task { _ = await hub.connectOnThisIPhone() }
+        }
+        yorinPreview = await YorinServerHub.cloudStreamPreview(found.url)
+        return true
     }
 
     private func loadYorinOffer(_ text: String) async {
@@ -678,13 +715,42 @@ struct SourcesAddSheet: View {
             yorinPreview = await YorinServerHub.cloudStreamPreview(offer.url)
         }
         yorinOffer = offer
+        if offer == nil, case .detecting = stage,
+           let found = await app.yorinServer.classifyRepository(text), found.kind == .cloudstream {
+            stage = .message(Self.cloudStreamUnavailable(app.localExtensions))
+        }
+    }
+
+    /// Why a CloudStream repository can't be added here: the beta is off, the runtime isn't ready, or the engine
+    /// failed to start (with its reason).
+    static func cloudStreamUnavailable(_ hub: LocalExtensionsHub) -> String {
+        guard hub.enabled else {
+            return "CloudStream repositories run on this iPhone: turn on Run extensions on this iPhone in "
+                + "Settings \u{203A} Sources \u{203A} Manga, then add the link again."
+        }
+        if hub.download.isBusy {
+            return "Updating extensions on this iPhone…"
+        }
+        if let error = hub.cloudStreamError {
+            return "Extensions on this iPhone couldn't start the CloudStream engine (\(error)). Close the app "
+                + "fully and open it again, then add the link again."
+        }
+        switch hub.runtime {
+        case let .failed(error):
+            return "The extension runtime on this iPhone couldn't start (\(error))."
+        case .running:
+            return "The CloudStream engine on this iPhone didn't answer. Try again in a moment."
+        default:
+            return "The extension runtime is still getting ready on this iPhone. Try again in a moment."
+        }
     }
 
     /// The pasted Mihon or CloudStream repository, and the Yorin server that runs its extensions (this iPhone's
     /// CloudStream engine, or a connected server): what it is, what's in it, where it runs, Add, then Open.
     private func yorinOfferCard(_ offer: YorinServerHub.RepoOffer) -> some View {
         let engine = offer.kind == .mihon ? "Mihon" : "CloudStream"
-        let onThisIPhone = app.yorinServer.server(offer.serverID)?.isOnThisIPhone == true
+        let onThisIPhone = offer.serverID == YorinServerHub.thisIPhonePending
+            || app.yorinServer.server(offer.serverID)?.isOnThisIPhone == true
         let name = yorinPreview?.name ?? "\(engine) repository"
         let count = yorinPreview.map { "\($0.extensions.count) extension\($0.extensions.count == 1 ? "" : "s")" }
         let names = yorinPreview.map { preview in
@@ -743,7 +809,9 @@ struct SourcesAddSheet: View {
             } else if yorinAdding {
                 HStack(spacing: 8) {
                     ProgressView()
-                    Text("Adding…").font(.subheadline).foregroundStyle(.secondary)
+                    Text(offer.serverID == YorinServerHub.thisIPhonePending
+                        ? "Starting CloudStream on this iPhone…" : "Adding…")
+                        .font(.subheadline).foregroundStyle(.secondary)
                 }
             } else {
                 Button("Add repository") { Task { await addToYorinServer(offer) } }
@@ -761,12 +829,13 @@ struct SourcesAddSheet: View {
         yorinAdding = true
         defer { yorinAdding = false }
         do {
-            try await app.yorinServer.add(offer)
+            yorinOffer = try await app.yorinServer.add(offer)
             yorinAdded = true
             error = nil
             onChanged()
         } catch {
-            self.error = error.localizedDescription
+            self.error = offer.serverID == YorinServerHub.thisIPhonePending
+                ? Self.cloudStreamUnavailable(app.localExtensions) : error.localizedDescription
         }
     }
 

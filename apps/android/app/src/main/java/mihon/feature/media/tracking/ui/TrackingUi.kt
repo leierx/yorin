@@ -73,6 +73,7 @@ import eu.kanade.presentation.track.TrackStatusSelector
 import eu.kanade.tachiyomi.data.track.anime.AnimeSearchResult
 import eu.kanade.tachiyomi.data.track.anime.AnimeStatus
 import eu.kanade.tachiyomi.data.track.anime.AnimeTrackers
+import eu.kanade.tachiyomi.data.track.novel.NovelTrackers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import mihon.app.di.appGraph
@@ -295,7 +296,9 @@ fun TrackingSheet(
     }
     removing?.let { row ->
         var alsoRemote by remember { mutableStateOf(false) }
-        val name = row.api?.name ?: AnimeTrackers.initial(row.track.trackerId)
+        val name = row.api?.name
+            ?: slots.firstOrNull { it.trackerId == row.track.trackerId }?.name
+            ?: NovelTrackers.name(row.track.trackerId)
         AlertDialog(
             onDismissRequest = { removing = null },
             title = { Text(stringResource(MR.strings.media_track_remove)) },
@@ -462,10 +465,23 @@ internal fun TrackerLogo(trackerId: Long, name: String, onClick: (() -> Unit)? =
         Image(painterResource(logo), contentDescription = name, modifier = modifier)
     } else {
         Box(
-            modifier.background(if (trackerId == AnimeTrackers.TRAKT) TraktRed else SimklDark),
+            modifier.background(
+                when (trackerId) {
+                    AnimeTrackers.TRAKT -> TraktRed
+                    NovelTrackers.HARDCOVER, NovelTrackers.NOVEL_UPDATES, NovelTrackers.NOVELLIST ->
+                        Color(NovelTrackers.brandColor(trackerId))
+                    else -> SimklDark
+                },
+            ),
             contentAlignment = Alignment.Center,
         ) {
-            Text(AnimeTrackers.initial(trackerId), color = Color.White, fontWeight = FontWeight.Bold)
+            Text(
+                NovelTrackers.initial(trackerId).takeIf {
+                    it != "?"
+                } ?: AnimeTrackers.initial(trackerId),
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+            )
         }
     }
 }

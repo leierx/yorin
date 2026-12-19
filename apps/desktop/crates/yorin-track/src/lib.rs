@@ -16,11 +16,14 @@ pub mod kitsu;
 pub mod mal;
 pub mod mangaupdates;
 pub mod model;
+pub mod novellist;
+pub mod novelupdates;
 pub mod oauth;
 pub mod rules;
 pub mod simkl;
 pub mod titles;
 pub mod trakt;
+pub mod websites;
 
 pub use model::{Kind, SearchHit, Session, TrackEntry, TrackError, TrackerId};
 
@@ -62,6 +65,8 @@ pub async fn search(
         TrackerId::Trakt => trakt::search(ctx, session, kind, query).await,
         TrackerId::Simkl => simkl::search(ctx, session, kind, query).await,
         TrackerId::Hardcover => hardcover::search(ctx, session, kind, query).await,
+        TrackerId::NovelUpdates => novelupdates::search(ctx, session, kind, query).await,
+        TrackerId::NovelList => novellist::search(ctx, session, kind, query).await,
     }
 }
 
@@ -80,6 +85,8 @@ pub async fn bind(
         TrackerId::Trakt => trakt::bind(ctx, session, kind, hit).await,
         TrackerId::Simkl => simkl::bind(ctx, session, kind, hit).await,
         TrackerId::Hardcover => hardcover::bind(ctx, session, kind, hit).await,
+        TrackerId::NovelUpdates => novelupdates::bind(ctx, session, kind, hit).await,
+        TrackerId::NovelList => novellist::bind(ctx, session, kind, hit).await,
     }
 }
 
@@ -98,6 +105,8 @@ pub async fn pull(
         TrackerId::Trakt => trakt::pull(ctx, session, kind, entry).await,
         TrackerId::Simkl => simkl::pull(ctx, session, kind, entry).await,
         TrackerId::Hardcover => hardcover::pull(ctx, session, kind, entry).await,
+        TrackerId::NovelUpdates => novelupdates::pull(ctx, session, kind, entry).await,
+        TrackerId::NovelList => novellist::pull(ctx, session, kind, entry).await,
     }
 }
 
@@ -119,6 +128,8 @@ pub async fn push(
         TrackerId::Trakt => trakt::push(ctx, session, kind, entry, previous).await,
         TrackerId::Simkl => simkl::push(ctx, session, kind, entry, previous).await,
         TrackerId::Hardcover => hardcover::push(ctx, session, kind, entry, previous).await,
+        TrackerId::NovelUpdates => novelupdates::push(ctx, session, kind, entry, previous).await,
+        TrackerId::NovelList => novellist::push(ctx, session, kind, entry, previous).await,
     }
 }
 
@@ -137,6 +148,8 @@ pub async fn remove(
         TrackerId::Trakt => trakt::remove(ctx, session, kind, entry).await,
         TrackerId::Simkl => simkl::remove(ctx, session, kind, entry).await,
         TrackerId::Hardcover => hardcover::remove(ctx, session, kind, entry).await,
+        TrackerId::NovelUpdates => novelupdates::remove(ctx, session, kind, entry).await,
+        TrackerId::NovelList => novellist::remove(ctx, session, kind, entry).await,
     }
 }
 
@@ -149,6 +162,8 @@ pub async fn list(ctx: &Ctx<'_>, tracker: TrackerId, session: &Session, kind: Ki
         TrackerId::Trakt => trakt::list(ctx, session, kind).await,
         TrackerId::Simkl => simkl::list(ctx, session, kind).await,
         TrackerId::Hardcover => hardcover::list(ctx, session, kind).await,
+        TrackerId::NovelUpdates => novelupdates::list(ctx, session, kind).await,
+        TrackerId::NovelList => novellist::list(ctx, session, kind).await,
     }
 }
 

@@ -135,6 +135,20 @@ final class YorinServerHub {
 
     /// The CloudStream engine on this iPhone as a connected server ("This iPhone"): started and paired on first use.
     func connectOnThisIPhone() async -> YorinServerRecord? {
+        // The add sheet starts the engine as soon as a CloudStream link is recognised and Add waits for the same
+        // start: one start, however many ask.
+        if let connectingThisIPhone {
+            return await connectingThisIPhone.value
+        }
+        let task = Task { await self.startAndConnectOnThisIPhone() }
+        connectingThisIPhone = task
+        defer { connectingThisIPhone = nil }
+        return await task.value
+    }
+
+    @ObservationIgnored private var connectingThisIPhone: Task<YorinServerRecord?, Never>?
+
+    private func startAndConnectOnThisIPhone() async -> YorinServerRecord? {
         guard let startOnThisIPhone, let started = await startOnThisIPhone() else { return nil }
         do {
             return try await connect(baseUrl: started.url, token: started.token, remoteID: nil)
@@ -567,12 +581,24 @@ final class YorinServerHub {
     nonisolated static func cloudStreamPreview(_ url: String) async -> RepoPreview? {
         guard let body = await fetch(url), let data = body.data(using: .utf8),
               let repo = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        var names: [String] = []
-        for list in (repo["pluginLists"] as? [String] ?? []).prefix(8) {
-            guard let text = await fetch(list), let listData = text.data(using: .utf8),
-                  let plugins = try? JSONSerialization.jsonObject(with: listData) as? [[String: Any]] else { continue }
-            names += plugins.compactMap { ($0["name"] as? String) ?? ($0["internalName"] as? String) }
+        // The plugin lists load together, kept in the repository's order.
+        let lists = Array((repo["pluginLists"] as? [String] ?? []).prefix(8))
+        let found = await withTaskGroup(of: (Int, [String]).self) { group in
+            for (index, list) in lists.enumerated() {
+                group.addTask {
+                    guard let text = await fetch(list), let listData = text.data(using: .utf8),
+                          let plugins = try? JSONSerialization.jsonObject(with: listData) as? [[String: Any]]
+                    else { return (index, []) }
+                    return (index, plugins.compactMap { ($0["name"] as? String) ?? ($0["internalName"] as? String) })
+                }
+            }
+            var byIndex: [Int: [String]] = [:]
+            for await (index, names) in group {
+                byIndex[index] = names
+            }
+            return byIndex
         }
+        let names = lists.indices.flatMap { found[$0] ?? [] }
         let name = (repo["name"] as? String).flatMap { $0.isEmpty ? nil : $0 }
             ?? URL(string: url)?.host ?? "CloudStream repository"
         let description = (repo["description"] as? String).flatMap { $0.isEmpty ? nil : $0 }
@@ -594,9 +620,31 @@ final class YorinServerHub {
         return RepoOffer(serverID: server.serverID, serverName: server.name, kind: found.kind, url: found.url)
     }
 
+    /// The server id of a CloudStream offer for this iPhone's engine before the engine has started (`add` starts
+    /// it and uses the real record).
+    static let thisIPhonePending: Int64 = -1
+
+    /// Where a recognised CloudStream repository goes, without waiting for any engine: a connected server that runs
+    /// CloudStream, else this iPhone's engine (`thisIPhonePending`; the caller checks the beta is on).
+    func quickCloudStreamOffer(url: String) -> RepoOffer? {
+        if let server = servers.first(where: {
+            $0.parsedState == .connected && $0.engines.contains(YorinServerRules.cloudstream)
+        }) {
+            return RepoOffer(serverID: server.serverID, serverName: server.name, kind: .cloudstream, url: url)
+        }
+        guard startOnThisIPhone != nil else { return nil }
+        return RepoOffer(serverID: Self.thisIPhonePending, serverName: "this iPhone", kind: .cloudstream, url: url)
+    }
+
     /// Adds the repository to the server: Mihon through Suwayomi's settings (then its extension list is re-read),
-    /// CloudStream through the Bridge.
-    func add(_ offer: RepoOffer) async throws {
+    /// CloudStream through the Bridge. Returns the offer as added (a pending iPhone offer gets the engine's record).
+    @discardableResult
+    func add(_ offer: RepoOffer) async throws -> RepoOffer {
+        var offer = offer
+        if offer.serverID == Self.thisIPhonePending {
+            guard let started = await connectOnThisIPhone() else { throw YorinServerConnectError.state(.unreachable) }
+            offer = RepoOffer(serverID: started.serverID, serverName: started.name, kind: offer.kind, url: offer.url)
+        }
         guard let record = server(offer.serverID) else { throw YorinServerConnectError.state(.unreachable) }
         switch offer.kind {
         case .mihon:
@@ -610,6 +658,7 @@ final class YorinServerHub {
             try await addRepo(record, url: offer.url)
             _ = try? await repos(record)
         }
+        return offer
     }
 
     /// The Mihon repository links the server's Suwayomi reads.

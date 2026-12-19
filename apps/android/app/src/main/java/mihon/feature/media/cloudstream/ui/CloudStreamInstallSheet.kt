@@ -220,6 +220,10 @@ fun CloudStreamLinkHost(link: String, onDone: () -> Unit) {
     val failed = stringResource(MR.strings.cs_add_failed)
     var info by remember(link) { mutableStateOf<CloudStreamRepoInfo?>(null) }
     var error by remember(link) { mutableStateOf<String?>(null) }
+    if (state.updateRequired) {
+        CloudStreamUpdateGate(onLeave = onDone)
+        return
+    }
     LaunchedEffect(link) {
         val read = companion.readLink(link)
         when {

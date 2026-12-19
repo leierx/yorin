@@ -911,8 +911,8 @@
               icon="list-checks"
               onclick={() => (trackingOpen = true)}
               title={isBook
-                ? 'Track this book on Hardcover, AniList or MyAnimeList'
-                : 'Track this novel on AniList, MyAnimeList or Hardcover'}
+                ? 'Track this book on Hardcover, AniList, MyAnimeList, Novel Updates or NovelList'
+                : 'Track this novel on AniList, MyAnimeList, Hardcover, Novel Updates or NovelList'}
             >
               {trackedOn > 0 ? `Tracking · ${trackedOn}` : 'Track'}
             </Button>

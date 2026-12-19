@@ -169,6 +169,29 @@ jobs:
       - name: Fetch the extension runtime libraries
         run: tools/ios-runtime/fetch.sh device
 
+      # Discord presence (docs/discord-presence.md) needs the proprietary Discord Social SDK, which is never in this
+      # repository: it is a release asset of the private yorin-private repository, read with DISCORD_SDK_TOKEN (a
+      # fine-grained token with read-only Contents on yorin-private). Without the token or the file the apps build
+      # without Discord presence, as before, with a warning.
+      - name: Fetch the Discord Social SDK
+        env:
+          GH_TOKEN: ${{ secrets.DISCORD_SDK_TOKEN }}
+          SDK_TAG: discord-sdk-1.11.25595
+          SDK_ZIP: discord-social-sdk-ios-1.11.25595.zip
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::warning::no DISCORD_SDK_TOKEN secret: Discord presence is compiled out"
+            exit 0
+          fi
+          dir="$RUNNER_TEMP/discord-sdk"
+          mkdir -p "$dir"
+          if gh release download "$SDK_TAG" --repo yorinapp/yorin-private --pattern "$SDK_ZIP" --dir "$dir"; then
+            unzip -q "$dir/$SDK_ZIP" -d "$dir"
+            echo "YORIN_DISCORD_SDK=$dir/discord_social_sdk" >> "$GITHUB_ENV"
+          else
+            echo "::warning::could not download the Discord Social SDK: Discord presence is compiled out"
+          fi
+
       # Unsigned (CODE_SIGNING_ALLOWED=NO); fails if Yorin.ipa doesn't pass apps/ios/scripts/leak-guard.sh.
       - name: Build the IPAs
         env:

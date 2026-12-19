@@ -8,6 +8,7 @@ import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.IBinder
+import android.widget.Toast
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.InstallStep
 import eu.kanade.tachiyomi.extension.util.ExtensionLoader
@@ -33,7 +34,10 @@ import mihon.feature.media.stremio.StremioAddonManager
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.i18n.MR
 import java.io.File
 
 /** Where the add-on's own install stands. */
@@ -56,7 +60,15 @@ data class CloudStreamState(
     /** By `<repo url>#<internalName>`. */
     val steps: Map<String, ExtensionStep> = emptyMap(),
     val loaded: Boolean = false,
+    /** The installed add-on's version code (null when it isn't installed) and name. */
+    val versionCode: Long? = null,
+    val versionName: String = "",
+    /** The version code Yorin needs. */
+    val requiredVersionCode: Long = CloudStreamContract.MIN_ADDON_VERSION_CODE,
 ) {
+    /** The installed add-on is older than Yorin needs: every CloudStream entry point asks for the update first. */
+    val updateRequired: Boolean get() = CloudStreamRequirement.updateRequired(versionCode, requiredVersionCode)
+
     /** Extensions of repositories added here that can't run without the add-on. */
     val paused: Int get() = if (installed && connected) 0 else repos.sumOf { it.installedCount }
 }
@@ -76,7 +88,13 @@ class CloudStreamCompanion(
     private val scope: CoroutineScope,
     private val directory: File,
     private val nightly: Boolean,
+    preferences: PreferenceStore,
 ) {
+    private val remoteCode = preferences.getLong("cloudstream_addon_remote_code", 0)
+    private val remoteFetchedAt = preferences.getLong("cloudstream_addon_remote_fetched_at", 0)
+    private val awaitingUpdate = preferences.getBoolean("cloudstream_addon_awaiting_update", false)
+    private var fetchedThisRun = false
+
     private val packageName = CloudStreamContract.packageName(nightly)
     private val mutex = Mutex()
     private val flow = MutableStateFlow(CloudStreamState())
@@ -120,6 +138,10 @@ class CloudStreamCompanion(
         refreshInstalled()
         bindIfWanted()
         reconcile()
+        val before = flow.value.requiredVersionCode
+        refreshRequirement()
+        refreshInstalled()
+        if (flow.value.requiredVersionCode != before) reconcile()
     }
 
     /** The app went to the background: the bind is let go after a while, so a short switch away keeps the server. */
@@ -145,13 +167,58 @@ class CloudStreamCompanion(
     // Detection and install
 
     private fun refreshInstalled() {
-        val present = try {
+        val info = try {
             context.packageManager.getPackageInfo(packageName, 0)
-            true
         } catch (_: PackageManager.NameNotFoundException) {
-            false
+            null
         }
-        flow.update { it.copy(installed = present, connected = it.connected && present) }
+        val present = info != null
+        val code = info?.let {
+            if (Build.VERSION.SDK_INT >=
+                Build.VERSION_CODES.P
+            ) {
+                it.longVersionCode
+            } else {
+                @Suppress("DEPRECATION")
+                it.versionCode.toLong()
+            }
+        }
+        val required = CloudStreamRequirement.required(nightly, remoteCode.get().takeIf { it > 0 })
+        val outdated = CloudStreamRequirement.updateRequired(code, required)
+        val name = info?.versionName.orEmpty()
+        flow.update {
+            it.copy(
+                installed = present,
+                connected = it.connected && present && !outdated,
+                versionCode = code,
+                versionName = name,
+                requiredVersionCode = required,
+            )
+        }
+        if (outdated) {
+            awaitingUpdate.set(true)
+        } else if (present && awaitingUpdate.get()) {
+            awaitingUpdate.set(false)
+            scope.launch(Dispatchers.Main) {
+                Toast.makeText(
+                    context,
+                    context.stringResource(MR.strings.cs_update_done, name),
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+    }
+
+    /** Reads the release manifest's add-on version code at most once per app start and every six hours. */
+    private suspend fun refreshRequirement() {
+        if (nightly) return
+        val now = System.currentTimeMillis()
+        if (!CloudStreamRequirement.shouldFetch(now, remoteFetchedAt.get(), fetchedThisRun)) return
+        fetchedThisRun = true
+        val body = fetchText(CloudStreamContract.MANIFEST_URL) ?: return
+        remoteFetchedAt.set(now)
+        // A manifest without the field resets to the hardcoded minimum
+        remoteCode.set(CloudStreamRequirement.parseManifest(body) ?: 0)
     }
 
     private fun readHandshake(): Handshake? = try {
@@ -271,7 +338,8 @@ class CloudStreamCompanion(
     suspend fun reconcile() = mutex.withLock {
         val saved = load()
         if (!flow.value.loaded) flow.update { it.copy(repos = saved) }
-        if (!flow.value.installed) {
+        if (!flow.value.installed || flow.value.updateRequired) {
+            // Without the add-on, or with one that must be updated first, nothing is asked of it
             flow.update { it.copy(connected = false, loaded = true) }
             addons.syncCloudStream(null)
             return@withLock
@@ -336,6 +404,7 @@ class CloudStreamCompanion(
     }
 
     private suspend fun syncAddons() {
+        if (flow.value.updateRequired) return
         addons.syncCloudStream(bridge.addons())
     }
 
@@ -353,7 +422,7 @@ class CloudStreamCompanion(
             }
             flow.update { it.copy(repos = load()) }
         }
-        if (!flow.value.installed) return
+        if (!flow.value.installed || flow.value.updateRequired) return
         try {
             bridge.connect()
             bridge.addRepo(url)
@@ -398,7 +467,7 @@ class CloudStreamCompanion(
     }
 
     suspend fun removeRepository(url: String) {
-        if (flow.value.installed) runCatching { bridge.removeRepo(url) }
+        if (flow.value.installed && !flow.value.updateRequired) runCatching { bridge.removeRepo(url) }
         mutex.withLock { save(load().filterNot { it.url == url }) }
         reconcile()
     }
@@ -420,6 +489,7 @@ class CloudStreamCompanion(
     }
 
     private suspend fun act(repoUrl: String, internalName: String, call: suspend () -> Unit) {
+        if (flow.value.updateRequired) return
         val key = stepKey(repoUrl, internalName)
         flow.update { it.copy(steps = it.steps + (key to ExtensionStep.Working)) }
         try {

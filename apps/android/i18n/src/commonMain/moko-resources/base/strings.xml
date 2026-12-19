@@ -705,6 +705,9 @@
     <string name="version">Version</string>
     <string name="whats_new">What\'s new</string>
     <string name="contributors">Contributors</string>
+    <string name="contributors_core">Core team</string>
+    <string name="contributors_core_name">Yorin core team</string>
+    <string name="contributors_core_text">The main app, the server and the website</string>
     <string name="contributors_code">Code</string>
     <string name="contributors_ideas">Ideas and reports</string>
     <string name="contributors_footer">Want to be listed? Send a pull request on GitHub, or an idea on Discord or Reddit.</string>
@@ -4368,6 +4371,10 @@
     <string name="cs_open_source">Open source (GPL-3.0) · Not affiliated with CloudStream</string>
     <string name="cs_installing_addon">Installing the add-on…</string>
     <string name="cs_install_failed">The add-on couldn\'t be installed. Check your connection and try again.</string>
+    <string name="cs_update_title">Update the CloudStream add-on</string>
+    <string name="cs_update_body">Yorin needs a newer CloudStream add-on to run these extensions. Update it to continue.</string>
+    <string name="cs_update">Update add-on</string>
+    <string name="cs_update_done">CloudStream add-on updated to %1$s</string>
     <string name="cs_badge">CLOUDSTREAM</string>
     <string name="cs_paused">Paused</string>
     <string name="cs_paused_long">The CloudStream add-on isn\'t installed, so this add-on is paused. Your library and progress are kept.</string>

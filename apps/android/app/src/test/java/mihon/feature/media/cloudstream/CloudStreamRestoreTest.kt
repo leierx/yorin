@@ -1,6 +1,7 @@
 package mihon.feature.media.cloudstream
 
 import android.content.Context
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.database.Cursor
 import android.net.Uri
@@ -53,7 +54,12 @@ class CloudStreamRestoreTest {
     private fun companion(installed: Boolean, port: Int = 0): CloudStreamCompanion {
         val manager = mockk<PackageManager>()
         if (installed) {
-            every { manager.getPackageInfo(any<String>(), any<Int>()) } returns mockk(relaxed = true)
+            every { manager.getPackageInfo(any<String>(), any<Int>()) } returns
+                PackageInfo().apply {
+                    // Unit tests run with SDK_INT 0, where the add-on's version is read from the field
+                    @Suppress("DEPRECATION")
+                    versionCode = 5
+                }
         } else {
             every { manager.getPackageInfo(any<String>(), any<Int>()) } throws PackageManager.NameNotFoundException()
         }
@@ -76,6 +82,7 @@ class CloudStreamRestoreTest {
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
             directory = directory,
             nightly = false,
+            preferences = tachiyomi.core.common.preference.InMemoryPreferenceStore(),
         )
     }
 

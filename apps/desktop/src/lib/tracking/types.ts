@@ -1,10 +1,18 @@
 /** Tracking and Discover shapes (the Rust side is `src-tauri/src/tracking`). */
 
 export type TrackerId =
-  'anilist' | 'myanimelist' | 'kitsu' | 'mangaupdates' | 'trakt' | 'simkl' | 'hardcover';
+  | 'anilist'
+  | 'myanimelist'
+  | 'kitsu'
+  | 'mangaupdates'
+  | 'trakt'
+  | 'simkl'
+  | 'hardcover'
+  | 'novelupdates'
+  | 'novellist';
 export type TrackKind = 'manga' | 'anime' | 'tv' | 'movie' | 'novel';
-/** `token`: a personal API token pasted in the app (Hardcover). */
-export type LoginKind = 'browser' | 'password' | 'pin' | 'token';
+/** `token`: a personal API token pasted in the app (Hardcover). `web`: the site's own login page in a window (Novel Updates, NovelList). */
+export type LoginKind = 'browser' | 'password' | 'pin' | 'token' | 'web';
 
 /** A cached English title of a library series (`title_alias`), keyed by the normalised title and kind. */
 export interface TitleAlias {

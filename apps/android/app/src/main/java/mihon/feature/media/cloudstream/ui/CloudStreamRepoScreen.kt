@@ -79,6 +79,8 @@ class CloudStreamRepoScreen(private val url: String) : Screen() {
         var removing by remember { mutableStateOf(false) }
         var uninstalling by remember { mutableStateOf<CloudStreamExtension?>(null) }
 
+        if (state.updateRequired) CloudStreamUpdateGate(onLeave = navigator::pop)
+
         Scaffold(
             topBar = {
                 AppBar(

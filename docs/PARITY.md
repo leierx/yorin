@@ -135,6 +135,7 @@ Web novels (LNReader plugins), light novels and books (EPUB, PDF, OPDS, Project 
 | Library updates, chapter downloads | – | ✅ `App/Novels/NovelRefresher.swift` | ✅ `mihon/feature/novels/update` | ✅ `src-tauri/src/novels` | ➖ | |
 | AniList / MyAnimeList novel tracking and import | – | ✅ `App/Novels/NovelTrackingManager.swift` | ✅ `mihon/feature/novels/tracking` | ✅ `crates/yorin-track` | ➖ | |
 | Hardcover tracker (books) | – | ✅ `App/Tracking/HardcoverTracker.swift` | ✅ `eu/kanade/tachiyomi/data/track/hardcover` | ✅ `crates/yorin-track/src/hardcover.rs` | ➖ | Personal token for now |
+| Novel Updates / NovelList novel tracking | – | ✅ `App/Tracking/NovelSiteTrackers.swift` | ✅ `eu/kanade/tachiyomi/data/track/novelupdates`, `.../novellist` | ✅ `crates/yorin-track/src/novelupdates.rs`, `novellist.rs` | ➖ | Web login (cookies), tracker ids 7710/7711, one request at a time and only when a chapter is read |
 | Books in backups (7701–7703, reader settings) | `backup/novels_small` | ✅ | ✅ | ✅ | ➖ | |
 | Books in account sync | `sync/novel-merge-cases.json` | ✅ | ✅ | ✅ | ➖ | Server migration `novel` kind to deploy |
 | Books in folder sync | `docs/media-sync.md` | ✅ | ✅ `yorin/sync/NovelModel.kt` (`:feature-sync`) | ✅ | ➖ | |

@@ -12,7 +12,9 @@ export function statusIcon(label: string): string {
 }
 
 /** Trakt and Simkl keep no start or finish dates (iOS hides them too). */
-export const keepsDates = (t: TrackerId) => t !== 'trakt' && t !== 'simkl';
+/** Novel Updates and NovelList keep no start or finish date. */
+export const keepsDates = (t: TrackerId) =>
+  t !== 'trakt' && t !== 'simkl' && t !== 'novelupdates' && t !== 'novellist';
 
 export const unitFor = (kind: TrackKind) => (kind === 'manga' || kind === 'novel' ? 'chapters' : 'episodes');
 

@@ -19,6 +19,7 @@
         { href: '/privacy', label: 'Privacy' },
         { href: '/legal', label: 'Legal' },
         { href: '/credits', label: 'Credits' },
+        { href: '/contributors', label: 'Contributors' },
       ],
     },
     {

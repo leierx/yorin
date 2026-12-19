@@ -82,6 +82,11 @@ class StremioAddonScreen(private val addonKey: String) : Screen() {
         val gone = addons != null && addon == null
         LaunchedEffect(gone) { if (gone) navigator.pop() }
 
+        val cloud by graph.cloudStreamCompanion.state.collectAsState()
+        if (cloud.updateRequired && addon?.managed == true) {
+            mihon.feature.media.cloudstream.ui.CloudStreamUpdateGate(onLeave = navigator::pop)
+        }
+
         Scaffold(
             topBar = { AppBar(title = addon?.name.orEmpty(), navigateUp = navigator::pop) },
         ) { padding ->

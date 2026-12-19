@@ -77,6 +77,7 @@ import mihon.feature.media.cloudstream.CompanionInstall
 import mihon.feature.media.cloudstream.ui.CloudStreamBadge
 import mihon.feature.media.cloudstream.ui.CloudStreamBanner
 import mihon.feature.media.cloudstream.ui.CloudStreamRepoScreen
+import mihon.feature.media.cloudstream.ui.CloudStreamUpdateGate
 import mihon.feature.media.stremio.ui.StremioAddonScreen
 import mihon.feature.media.ui.MediaMode
 import mihon.feature.media.ui.label
@@ -136,6 +137,8 @@ class SourcesScreen(
 
         var search by rememberSaveable { mutableStateOf(query) }
         var opened by remember { mutableStateOf<ManagedItem?>(null) }
+        var updateGate by remember { mutableStateOf(false) }
+        if (updateGate && cloud.updateRequired) CloudStreamUpdateGate(onLeave = { updateGate = false })
         var removing by remember { mutableStateOf<RemovalPlan?>(null) }
         var uninstalling by remember { mutableStateOf<ManagedItem?>(null) }
         var menu by remember { mutableStateOf(false) }
@@ -278,7 +281,13 @@ class SourcesScreen(
                                 },
                                 onItem = { opened = it },
                                 onRemoveServer = { removing = manage.plan(listOf(it)) },
-                                onAddon = { navigator.push(StremioAddonScreen(it)) },
+                                onAddon = { key ->
+                                    if (cloud.updateRequired && addons.orEmpty().any { it.key == key && it.managed }) {
+                                        updateGate = true
+                                    } else {
+                                        navigator.push(StremioAddonScreen(key))
+                                    }
+                                },
                                 onToggle = { addon, on ->
                                     scope.launch { context.appGraph.stremioAddonManager.setEnabled(addon, on) }
                                 },

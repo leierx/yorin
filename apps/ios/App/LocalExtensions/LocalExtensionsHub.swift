@@ -229,6 +229,14 @@ final class LocalExtensionsHub {
         await onChange?()
     }
 
+    /// At launch: with the beta on, a runtime older than the minimum downloads again without waiting for a source.
+    func resumeRuntimeUpdate() {
+        guard enabled, isInBuild, LocalExtensionJVM.bundledFiles == nil, download.isConfigured,
+              download.isOutdated, !download.isBusy else { return }
+        runtime = .needsRuntime
+        downloadRuntime()
+    }
+
     /// Downloads the runtime (the switch, Retry, or "Download the runtime again").
     func downloadRuntime() {
         download.start { [weak self] in
@@ -351,8 +359,19 @@ final class LocalExtensionsHub {
     /// Why the on-iPhone CloudStream engine last failed to start, if it did.
     private(set) var cloudStreamError: String?
 
-    /// The fixed port of the on-iPhone CloudStream engine, so its add-on links stay the same between launches.
-    nonisolated static let cloudStreamPort = 46104
+    /// The fixed port of the on-iPhone CloudStream engine, so its add-on links stay the same between launches. Each
+    /// app has its own: Yorin, Yorin Friends and Yorin Dev can be on one phone, and a second engine on a port in use
+    /// fails with "Address already in use".
+    nonisolated static let cloudStreamPort = port(forBundle: Bundle.main.bundleIdentifier)
+
+    nonisolated static func port(forBundle id: String?) -> Int {
+        switch id {
+        case "app.yorin.ios.friends": 46105
+        case let id? where id.hasPrefix("app.yorin.ios.dev"): 46106
+        default: 46104
+        }
+    }
+
     nonisolated static let cloudStreamURL = "http://127.0.0.1:\(cloudStreamPort)"
 
     /// A source call started the runtime (the first use).

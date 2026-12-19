@@ -50,6 +50,8 @@ struct ContributorsView: View {
     var body: some View {
         let groups = Contributors.group(store.people)
         List {
+            Section("Core team") { CoreTeamRow() }
+                .themedRows()
             if !groups.code.isEmpty {
                 Section("Code") { ForEach(groups.code) { ContributorRow(person: $0) } }
                     .themedRows()
@@ -66,6 +68,26 @@ struct ContributorsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .themedBackground()
         .task { await store.refresh() }
+    }
+}
+
+/// The people who make Yorin itself: the app's icon and a link to the source.
+private struct CoreTeamRow: View {
+    var body: some View {
+        Link(destination: URL(string: "https://github.com/yorinapp/yorin")!) {
+            HStack(spacing: 12) {
+                YorinIcon(size: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Yorin core team").font(.body)
+                    Text("yorinapp · GitHub").font(.footnote).foregroundStyle(.secondary)
+                    Text("The main app, the server and the website").font(.footnote).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "arrow.up.right").font(.footnote).foregroundStyle(.tertiary)
+            }
+            .accessibilityElement(children: .combine)
+        }
+        .foregroundStyle(.primary)
     }
 }
 

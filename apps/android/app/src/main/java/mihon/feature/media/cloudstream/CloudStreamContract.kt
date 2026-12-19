@@ -19,6 +19,12 @@ object CloudStreamContract {
     const val APK_URL_NIGHTLY =
         "https://github.com/yorinapp/yorin-server/releases/download/addon-nightly/Yorin-CloudStream-Nightly.apk"
 
+    /** The oldest add-on version code Yorin works with; a newer one can come from the release manifest. */
+    const val MIN_ADDON_VERSION_CODE = 2L
+
+    /** The latest Yorin Server release's manifest; its `addon.versionCode` can raise the minimum. */
+    const val MANIFEST_URL = "https://github.com/yorinapp/yorin-server/releases/latest/download/manifest.json"
+
     fun packageName(nightly: Boolean) = if (nightly) PACKAGE_NIGHTLY else PACKAGE
 
     fun apkUrl(nightly: Boolean) = if (nightly) APK_URL_NIGHTLY else APK_URL
