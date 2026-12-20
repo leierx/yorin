@@ -3403,6 +3403,12 @@
     <string name="whats_new_88_install">The add-on was published with the wrong signature; the fixed add-on is out now. When an install fails, Yorin says why, with an Open settings or Remove old add-on button when that helps.</string>
     <string name="whats_new_88_remove_title">Remove works without the add-on</string>
     <string name="whats_new_88_remove">Remove repository on a CloudStream repository works right away, even without the add-on, and so does removing a single extension.</string>
+    <string name="whats_new_89_update_title">Add-on update no longer sticks</string>
+    <string name="whats_new_89_update">Updating the CloudStream add-on no longer gets stuck on Installing the add-on. If the install fails, Yorin says why, and leaving the screen no longer stops it.</string>
+    <string name="whats_new_89_old_title">Old add-on recognised</string>
+    <string name="whats_new_89_old">An old add-on that can\'t be updated, such as a test build, is recognised right away, with a Remove old add-on button.</string>
+    <string name="whats_new_89_sync_title">More CloudStream extensions load</string>
+    <string name="whats_new_89_sync">Extensions that use CloudStream\'s account sync, plugin list or plugin events, such as some big all-in-one extensions, load now with the updated add-on.</string>
     <string name="whats_new_83_cloudstream_title">CloudStream extensions</string>
     <string name="whats_new_83_cloudstream">Add a CloudStream repository and Yorin offers to install the Yorin CloudStream add-on. Backups keep your CloudStream repositories and extensions.</string>
     <string name="whats_new_83_stremio_title">Import from Stremio</string>

@@ -94,6 +94,8 @@ class PackageInstallerInstaller(private val service: Service) : Installer(servic
     @Volatile
     private var activeSession: Pair<Entry, Int>? = null
 
+    override fun sessionDownloadId(): Long? = activeSession?.first?.downloadId
+
     // Always ready
     override var ready = true
 

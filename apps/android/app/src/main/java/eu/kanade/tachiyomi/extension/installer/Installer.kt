@@ -80,8 +80,14 @@ abstract class Installer(private val service: Service) {
         if (completedEntry != null) {
             extensionManager.updateInstallStep(completedEntry.downloadId, resultStep)
             checkQueue()
+        } else {
+            // The queue lost track of the entry (cancelled or restarted) but a session still reports back
+            sessionDownloadId()?.let { extensionManager.updateInstallStep(it, resultStep) }
         }
     }
+
+    /** The download id of the install session still running when no entry is waiting; null when unknown. */
+    protected open fun sessionDownloadId(): Long? = null
 
     /**
      * Checks the queue. The provided service will be stopped if the queue is empty.

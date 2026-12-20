@@ -94,3 +94,21 @@ object InstallFailures {
 
     fun take(downloadId: Long): CompanionFailure? = noted.remove(downloadId)
 }
+
+/**
+ * Whether the installed add-on, with [installed] signing certificates, can't be updated by a build signed with
+ * [own]: it exists and none of its certificates is Yorin's. Android would refuse such an update, so the install
+ * fails at once with [CompanionFailure.OLD_ADDON_CONFLICT] instead of downloading first.
+ */
+fun isForeignAddon(installed: Set<String>?, own: Set<String>): Boolean =
+    installed != null && installed.isNotEmpty() && installed.none { it in own }
+
+/**
+ * The failure to show when an install run ends while [state] still says it is busy (it was cancelled or threw past
+ * its own handling); null when the state is already settled. [cancelled] is a run stopped from outside.
+ */
+fun failureOfStuckInstall(state: CompanionInstall, cancelled: Boolean): CompanionFailure? = when (state) {
+    CompanionInstall.DOWNLOADING, CompanionInstall.INSTALLING ->
+        if (cancelled) CompanionFailure.CANCELLED else CompanionFailure.OTHER
+    CompanionInstall.IDLE, CompanionInstall.FAILED -> null
+}

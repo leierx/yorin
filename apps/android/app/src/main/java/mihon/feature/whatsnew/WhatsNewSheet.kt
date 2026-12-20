@@ -853,6 +853,26 @@ internal val notesByVersion: List<Pair<Int, List<Highlight>>> = listOf(
             MR.strings.whats_new_88_remove,
         ),
     ),
+    89 to listOf(
+        Highlight(
+            MaterialSymbols.Rounded.Download,
+            Color(0xFFAF52DE),
+            MR.strings.whats_new_89_update_title,
+            MR.strings.whats_new_89_update,
+        ),
+        Highlight(
+            MaterialSymbols.Rounded.Storage,
+            Color(0xFF007AFF),
+            MR.strings.whats_new_89_old_title,
+            MR.strings.whats_new_89_old,
+        ),
+        Highlight(
+            MaterialSymbols.Rounded.Movie,
+            Color(0xFFFF9500),
+            MR.strings.whats_new_89_sync_title,
+            MR.strings.whats_new_89_sync,
+        ),
+    ),
 )
 
 /** The notes to show: every release after [sinceVersion] (so a skipped update isn't missed), else the latest. */

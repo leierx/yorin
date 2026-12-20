@@ -52,4 +52,21 @@ class CloudStreamFailureTest {
             resolveFailure(CompanionFailure.SIGNATURE, closedByUser = false, canInstall = false),
         )
     }
+
+    @Test
+    fun `an add-on signed with another key conflicts before any download`() {
+        val own = setOf("own")
+        assertEquals(true, isForeignAddon(setOf("old"), own))
+        assertEquals(false, isForeignAddon(setOf("old", "own"), own))
+        assertEquals(false, isForeignAddon(null, own))
+        assertEquals(false, isForeignAddon(emptySet(), own))
+    }
+
+    @Test
+    fun `a run that ends busy settles as failed, never stays busy`() {
+        assertEquals(CompanionFailure.CANCELLED, failureOfStuckInstall(CompanionInstall.DOWNLOADING, cancelled = true))
+        assertEquals(CompanionFailure.OTHER, failureOfStuckInstall(CompanionInstall.INSTALLING, cancelled = false))
+        assertNull(failureOfStuckInstall(CompanionInstall.FAILED, cancelled = true))
+        assertNull(failureOfStuckInstall(CompanionInstall.IDLE, cancelled = false))
+    }
 }

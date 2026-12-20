@@ -15,8 +15,11 @@ import eu.kanade.tachiyomi.extension.util.ExtensionLoader
 import eu.kanade.tachiyomi.network.await
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -290,9 +293,49 @@ class CloudStreamCompanion(
      * extension. Returns whether it ended installed; the repositories waiting are added then.
      */
     suspend fun installCompanion(): Boolean {
-        if (flow.value.companion != CompanionInstall.IDLE && flow.value.companion != CompanionInstall.FAILED) {
-            return false
+        // Runs in the app's scope, so a sheet leaving the screen never cancels it; a second caller joins the run
+        val run = synchronized(installLock) {
+            installRun ?: scope.async(Dispatchers.IO, start = CoroutineStart.LAZY) { runInstall() }.also { job ->
+                installRun = job
+                job.invokeOnCompletion { synchronized(installLock) { if (installRun === job) installRun = null } }
+                job.start()
+            }
         }
+        return run.await()
+    }
+
+    private val installLock = Any()
+    private var installRun: Deferred<Boolean>? = null
+
+    /** The signing certificates of the installed add-on; null when it isn't installed. */
+    private fun installedAddonKeys(): Set<String>? = try {
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            @Suppress("DEPRECATION")
+            PackageManager.GET_SIGNATURES
+        }
+        ExtensionLoader.getSignatures(context.packageManager.getPackageInfo(packageName, flags)).orEmpty().toSet()
+    } catch (_: PackageManager.NameNotFoundException) {
+        null
+    }
+
+    private suspend fun runInstall(): Boolean {
+        var cancelled = false
+        try {
+            return doInstall()
+        } catch (e: CancellationException) {
+            cancelled = true
+            throw e
+        } finally {
+            failureOfStuckInstall(flow.value.companion, cancelled)?.let { failure ->
+                logcat(LogPriority.WARN) { "The CloudStream add-on install ended while still busy: $failure" }
+                flow.update { it.copy(companion = CompanionInstall.FAILED, failure = failure) }
+            }
+        }
+    }
+
+    private suspend fun doInstall(): Boolean {
         val wasInstalled = flow.value.installed
         flow.update { it.copy(companion = CompanionInstall.DOWNLOADING, failure = null) }
         var last: InstallStep = InstallStep.Idle
@@ -300,6 +343,12 @@ class CloudStreamCompanion(
         InstallFailures.take(downloadId)
         try {
             val own = ownSigningKeys()
+            if (isForeignAddon(installedAddonKeys(), own)) {
+                throw CompanionFailureException(
+                    CompanionFailure.OLD_ADDON_CONFLICT,
+                    "The installed add-on is signed with another key",
+                )
+            }
             last = extensions.installAnimeExtension(
                 pkgName = packageName,
                 apkUrl = CloudStreamContract.apkUrl(nightly),
