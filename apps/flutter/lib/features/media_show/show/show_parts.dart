@@ -2,6 +2,7 @@
 /// description, genre chips.
 library;
 
+import 'package:yorin/design/widgets/glass.dart' show GlassBackdrop;
 import 'dart:ui' as ui;
 
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -264,7 +265,8 @@ class ShowSubDubToggle extends StatelessWidget {
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(30),
-      child: BackdropFilter(
+      child: GlassBackdrop(
+        solid: palette.background,
         filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
         child: Container(
           padding: const EdgeInsets.all(3),

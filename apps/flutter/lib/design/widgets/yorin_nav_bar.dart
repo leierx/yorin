@@ -337,7 +337,7 @@ class ScrollEdgeEffect extends StatelessWidget {
                     child: ClipRect(
                       // The bands share one read of the backdrop: they do not overlap, so each sees what it would
                       // alone, at the cost of one backdrop read instead of one per band.
-                      child: BackdropFilter.grouped(
+                      child: GlassBackdrop(grouped: true, 
                         filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
                         child: const SizedBox.expand(),
                       ),
@@ -371,7 +371,8 @@ class ScrollEdgeEffect extends StatelessWidget {
       child: SizedBox(
         height: height,
         child: ClipRect(
-          child: BackdropFilter(
+          child: GlassBackdrop(
+            solid: base,
             filter: ImageFilter.blur(
               sigmaX: GlassTokens.barBlurSigma,
               sigmaY: GlassTokens.barBlurSigma,

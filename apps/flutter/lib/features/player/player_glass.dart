@@ -1,4 +1,5 @@
 import 'dart:io' show Platform;
+import 'package:yorin/design/widgets/glass.dart' show GlassBackdrop;
 import 'dart:ui' show ImageFilter;
 
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -29,7 +30,7 @@ class PlayerGlass extends StatelessWidget {
         : const StadiumBorder(side: BorderSide(color: Color(0x1FFFFFFF)));
     return ClipPath(
       clipper: ShapeBorderClipper(shape: shape),
-      child: BackdropFilter(
+      child: GlassBackdrop(
         filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
         child: DecoratedBox(
           decoration: ShapeDecoration(

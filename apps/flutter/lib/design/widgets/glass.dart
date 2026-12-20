@@ -10,6 +10,57 @@ import 'package:flutter/widgets.dart';
 
 import '../theme.dart';
 
+/// Whether glass blurs. On (the default, and always on iOS) every glass surface blurs what is behind it; off (the
+/// Android default, Settings > Appearance > Glass effects) every one draws an opaque fill from the page colour under
+/// its tint and no [BackdropFilter] is in the tree. `glassEffectsProvider` keeps this in step with the setting.
+abstract final class GlassEffects {
+  static final GlassEffectsNotifier enabled = GlassEffectsNotifier();
+
+  /// With glass off: draw the tint translucent with no blur (true) instead of an opaque fill (false, the default).
+  static final GlassEffectsNotifier transparent = GlassEffectsNotifier(false);
+
+  /// How much of a surface's [GlassBackdrop.solid] page colour stays under its tint in the transparent style: mostly
+  /// the theme's colour, with the content behind showing faintly through.
+  static const transparentScrim = 0.8;
+}
+
+class GlassEffectsNotifier extends ValueNotifier<bool> {
+  GlassEffectsNotifier([super.value = true]);
+
+  /// Whether any glass surface is on screen to rebuild.
+  bool get isWatched => hasListeners;
+}
+
+/// The one place a backdrop blur is made. Off, it is [child] alone, or over a [solid] fill when one is given (surfaces
+/// that carry text over a busy page); on, a [BackdropFilter] (grouped when [grouped]) of [filter].
+class GlassBackdrop extends StatelessWidget {
+  const GlassBackdrop({super.key, required this.filter, this.child, this.grouped = false, this.solid});
+
+  final ImageFilter filter;
+  final Widget? child;
+  final bool grouped;
+
+  /// The opaque fill drawn under [child] instead of the blur; none when null (a scrim or a tint over an image).
+  final Color? solid;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([GlassEffects.enabled, GlassEffects.transparent]),
+    child: child,
+    builder: (context, child) {
+      if (!GlassEffects.enabled.value) {
+        if (GlassEffects.transparent.value) {
+          return solid == null
+              ? (child ?? const SizedBox.shrink())
+              : ColoredBox(color: solid!.withValues(alpha: solid!.a * GlassEffects.transparentScrim), child: child);
+        }
+        return solid == null ? (child ?? const SizedBox.shrink()) : ColoredBox(color: solid!, child: child);
+      }
+      return grouped ? BackdropFilter.grouped(filter: filter, child: child) : BackdropFilter(filter: filter, child: child);
+    },
+  );
+}
+
 /// The glass recipes, per appearance.
 abstract final class GlassTokens {
   /// Toolbars, the tab bar, round bar buttons.
@@ -123,7 +174,8 @@ class MenuGlass extends StatelessWidget {
         foregroundPainter: _SpecularRim(shape: shape, colors: GlassTokens.menuSpecular(dark: dark)),
         child: ClipRSuperellipse(
           borderRadius: radii,
-          child: BackdropFilter(
+          child: GlassBackdrop(
+            solid: context.palette.background,
             filter: GlassTokens.menuBackdrop,
             child: DecoratedBox(
               decoration: ShapeDecoration(color: GlassTokens.menuMaterial(context.palette.background, dark: dark), shape: shape),
@@ -250,21 +302,15 @@ class LiquidGlass extends StatelessWidget {
       decoration: ShapeDecoration(shape: outlineShape, shadows: shadowed ? GlassTokens.shadow(dark: dark) : null),
       child: _clip(
         shape,
-        grouped || GlassGroup.of(context)
-            ? BackdropFilter.grouped(
-                filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-                child: DecoratedBox(
-                  decoration: ShapeDecoration(color: fill ?? GlassTokens.fill(dark: dark), shape: edgeShape),
-                  child: child,
-                ),
-              )
-            : BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-                child: DecoratedBox(
-                  decoration: ShapeDecoration(color: fill ?? GlassTokens.fill(dark: dark), shape: edgeShape),
-                  child: child,
-                ),
-              ),
+        GlassBackdrop(
+          grouped: grouped || GlassGroup.of(context),
+          solid: context.palette.background,
+          filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+          child: DecoratedBox(
+            decoration: ShapeDecoration(color: fill ?? GlassTokens.fill(dark: dark), shape: edgeShape),
+            child: child,
+          ),
+        ),
       ),
     );
     if (!edge || thick) return _MenuSource(child: glass);

@@ -7198,6 +7198,11 @@ class L10nEn extends L10n {
   String get detailsWebView => 'WebView';
 
   @override
+  String dockModeLabel(String name) {
+    return 'Mode: $name, double-tap to change';
+  }
+
+  @override
   String get downloadsActions => 'Download actions';
 
   @override
@@ -18761,6 +18766,13 @@ class L10nEn extends L10n {
   String get settingsAdvancedCoverCacheCleared => 'Cover cache cleared.';
 
   @override
+  String get settingsAdvancedDebugging => 'Debugging';
+
+  @override
+  String get settingsAdvancedDebuggingFooter =>
+      'FPS, UI and raster times and slow frames, drawn over every screen. Off costs nothing.';
+
+  @override
   String get settingsAdvancedExtensionsHeader => 'Extensions';
 
   @override
@@ -18788,6 +18800,12 @@ class L10nEn extends L10n {
 
   @override
   String get settingsAdvancedRevokeTrust => 'Revoke trusted unknown extensions';
+
+  @override
+  String get settingsAdvancedShowFps => 'Show FPS';
+
+  @override
+  String get settingsAdvancedShowPerfGraphs => 'Show performance graphs';
 
   @override
   String get settingsAppIcon => 'App icon';
@@ -18820,6 +18838,22 @@ class L10nEn extends L10n {
   String get settingsAppearanceFollowSystem => 'Follow system';
 
   @override
+  String get settingsAppearanceGlassEffects => 'Glass effects';
+
+  @override
+  String get settingsAppearanceGlassEffectsFooter =>
+      'Frosted blur behind bars and menus. Off is smoother on slower phones.';
+
+  @override
+  String get settingsAppearanceGlassOff => 'When off';
+
+  @override
+  String get settingsAppearanceGlassOffSolid => 'Solid';
+
+  @override
+  String get settingsAppearanceGlassOffTransparent => 'Transparent';
+
+  @override
   String get settingsAppearanceLight => 'Light';
 
   @override
@@ -18833,7 +18867,7 @@ class L10nEn extends L10n {
 
   @override
   String get settingsAppearanceTabBarFooter =>
-      'Floating is an experiment: glass tabs with a mode button beside them. The tabs draw in to their icons while you scroll down. Tab icons: iOS shows the filled symbols of the iPhone app, Outlined their outlines.';
+      'Floating is an experiment: glass tabs with a mode button beside them. Dock is one glass capsule with the mode orb in it: tap it for the menu, swipe it to change mode. The tabs draw in to their icons while you scroll down. Tab icons: iOS shows the filled symbols of the iPhone app, Outlined their outlines.';
 
   @override
   String get settingsAppearanceTabIcons => 'Tab icons';
@@ -20510,6 +20544,9 @@ class L10nEn extends L10n {
 
   @override
   String get settingsSubtitleWeight => 'Weight';
+
+  @override
+  String get settingsTabBarDock => 'Dock';
 
   @override
   String get settingsTabBarFloating => 'Floating';

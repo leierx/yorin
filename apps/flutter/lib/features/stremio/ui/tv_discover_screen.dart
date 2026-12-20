@@ -2,6 +2,7 @@
 /// row is one quiet line with Retry, empty rows are left out (port of `TVDiscoverView.swift`).
 library;
 
+import 'package:yorin/design/widgets/glass.dart' show GlassBackdrop;
 import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
@@ -402,7 +403,7 @@ class TvHeroCard extends ConsumerWidget {
                           // `.glassBackground(.ultraThinMaterial, solid: .black.opacity(0.5), in: Circle())` with a
                           // white 0.35 stroke and a body-semibold plus.
                           child: ClipOval(
-                            child: BackdropFilter(
+                            child: GlassBackdrop(
                               filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
                               child: Container(
                                 width: 40,

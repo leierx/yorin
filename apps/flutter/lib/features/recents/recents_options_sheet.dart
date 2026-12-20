@@ -1,5 +1,6 @@
 import 'dart:ui' show ImageFilter;
 
+import 'package:yorin/design/widgets/glass.dart' show GlassBackdrop;
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -162,7 +163,8 @@ class _DetentSheetState extends State<DetentSheet> {
               children: [
                 if (widget.glass && !_large)
                   Positioned.fill(
-                    child: BackdropFilter(
+                    child: GlassBackdrop(
+                      solid: context.palette.background,
                       filter: ImageFilter.blur(sigmaX: DetentSheet.glassBlur, sigmaY: DetentSheet.glassBlur),
                       child: const SizedBox.expand(),
                     ),

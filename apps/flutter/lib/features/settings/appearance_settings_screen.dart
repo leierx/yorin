@@ -3,9 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../design/theme.dart';
 import 'app_icon.dart';
-import 'settings_providers.dart' show appInfoProvider;
+import 'settings_providers.dart' show appInfoProvider, stringSettingProvider;
 import 'settings_destinations.dart';
 import 'tab_bar_style.dart';
+import 'glass_effects.dart';
+import 'settings_keys.dart';
+import '../../data/settings/settings_providers.dart' show boolSettingProvider;
 import 'widgets/settings_controls.dart';
 import 'widgets/settings_group.dart';
 import 'widgets/settings_page.dart';
@@ -84,6 +87,25 @@ class AppearanceSettingsScreen extends ConsumerWidget {
             ),
           ],
         ),
+        if (glassEffectsConfigurable)
+          SettingsGroup(
+            footer: l10n.settingsAppearanceGlassEffectsFooter,
+            hasLeading: false,
+            children: [
+              SettingsSwitchRow(
+                title: l10n.settingsAppearanceGlassEffects,
+                value: ref.watch(glassEffectsProvider),
+                onChanged: (on) => ref.read(boolSettingProvider(AppSettingKeys.glassEffects).notifier).set(on),
+              ),
+              if (!ref.watch(glassEffectsProvider))
+                SettingsPickerRow<String>(
+                  title: l10n.settingsAppearanceGlassOff,
+                  value: ref.watch(stringSettingProvider(AppSettingKeys.glassOffStyle)),
+                  options: [('solid', l10n.settingsAppearanceGlassOffSolid), ('transparent', l10n.settingsAppearanceGlassOffTransparent)],
+                  onChanged: (v) => ref.read(stringSettingProvider(AppSettingKeys.glassOffStyle).notifier).set(v),
+                ),
+            ],
+          ),
         SettingsGroup(
           footer: l10n.settingsAppearanceTitlePagesFooter,
           hasLeading: false,

@@ -9,6 +9,7 @@ import 'package:yorin_native_chrome/yorin_native_chrome.dart';
 import '../data/downloads/download_providers.dart' show chapterDownloadQueueProvider;
 import '../data/settings/settings_providers.dart';
 import '../design/theme.dart';
+import '../design/widgets/dock_tab_bar.dart';
 import '../design/widgets/floating_tab_bar.dart';
 import '../design/widgets/glass_tab_bar.dart';
 import '../features/browse/browse_mode_stacks.dart';
@@ -179,6 +180,9 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   /// The tab bar style is Floating.
   bool _floating = false;
 
+  /// The tab bar style is Dock (which also draws in on scroll, so [_floating] is set with it).
+  bool _dock = false;
+
   /// How far a list has gone one way since it last turned: the dock reacts only to a deliberate scroll, not to a
   /// thumb settling on the glass.
   double _travel = 0;
@@ -348,13 +352,20 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     final startupError = ref.watch(startupErrorProvider);
     // Settings › Appearance › Tab bar: Floating draws Yorin's own dock (tabs and a mode button) everywhere, the native
     // bar on iOS included.
-    _floating = ref.watch(tabBarStyleProvider) == TabBarStyle.floating;
+    final tabBarStyle = ref.watch(tabBarStyleProvider);
+    _dock = tabBarStyle == TabBarStyle.dock;
+    _floating = tabBarStyle == TabBarStyle.floating || _dock;
     // The dock's mode button: the modes that are on, switched as the mode chip switches them.
     final modes = ref.watch(modeProvider);
     final dockModes = modes.switchable
         ? [
             for (final m in modes.visible)
-              FloatingDockMode(label: m.title, icon: modeIcon(m), selected: m == modes.mode),
+              FloatingDockMode(
+                label: m.title,
+                icon: modeIcon(m),
+                selected: m == modes.mode,
+                color: m.tint(palette, dark: context.isDark),
+              ),
           ]
         : const <FloatingDockMode>[];
     // Settings › Appearance › Tab icons: the iPhone app's filled SF Symbols, or outlines.
@@ -395,8 +406,26 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
           native: !_floating,
           // Off iOS the same floating glass bar, drawn by Flutter, over the content with the same inset; or the
           // floating dock everywhere when picked.
-          fallbackInset: _floating ? FloatingTabBar.insetFor : GlassTabBar.insetFor,
-          fallbackBar: _floating
+          fallbackInset: _dock
+              ? DockTabBar.insetFor
+              : _floating
+                  ? FloatingTabBar.insetFor
+                  : GlassTabBar.insetFor,
+          fallbackBar: _dock
+              ? ValueListenableBuilder<bool>(
+                  valueListenable: _collapsed,
+                  builder: (context, collapsed, _) => DockTabBar(
+                    currentIndex: selected,
+                    tint: palette.primary,
+                    onTap: onSelect,
+                    collapsed: collapsed,
+                    items: barItems,
+                    modes: dockModes,
+                    outlinedIcons: outlined,
+                    onModeSelected: (i) => ref.read(modeProvider.notifier).switchTo(modes.visible[i]),
+                  ),
+                )
+              : _floating
               ? ValueListenableBuilder<bool>(
                   valueListenable: _collapsed,
                   builder: (context, collapsed, _) => FloatingTabBar(

@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/db/providers.dart';
 import '../../data/settings/setting_keys.dart';
+import '../../data/settings/settings_providers.dart' show boolSettingProvider;
+import 'settings_keys.dart';
 import 'settings_providers.dart' show stringSettingProvider;
 import '../../sources/mihon/mihon_sources.dart' show mihonEnabledProvider, mihonExtensionsProvider;
 import 'storage_service.dart';
@@ -86,6 +88,23 @@ class _AdvancedSettingsScreenState extends ConsumerState<AdvancedSettingsScreen>
               SettingsButtonRow(title: context.l10n.settingsAdvancedRevokeTrust, onTap: _revokeTrust),
             ],
           ),
+        SettingsGroup(
+          header: context.l10n.settingsAdvancedDebugging,
+          footer: context.l10n.settingsAdvancedDebuggingFooter,
+          hasLeading: false,
+          children: [
+            SettingsSwitchRow(
+              title: context.l10n.settingsAdvancedShowFps,
+              value: ref.watch(boolSettingProvider(AppSettingKeys.showFps)),
+              onChanged: (on) => ref.read(boolSettingProvider(AppSettingKeys.showFps).notifier).set(on),
+            ),
+            SettingsSwitchRow(
+              title: context.l10n.settingsAdvancedShowPerfGraphs,
+              value: ref.watch(boolSettingProvider(AppSettingKeys.showPerfGraphs)),
+              onChanged: (on) => ref.read(boolSettingProvider(AppSettingKeys.showPerfGraphs).notifier).set(on),
+            ),
+          ],
+        ),
         // The result is its own section: a `Label` with checkmark.circle.fill, in secondary.
         if (_message != null)
           SettingsGroup(

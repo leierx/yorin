@@ -367,7 +367,7 @@ class LibraryScrollEdge extends StatelessWidget {
           height: bandHeight,
           child: ClipRect(
             // One shared backdrop read for the four bands (they do not overlap; see [BackdropGroup]).
-            child: BackdropFilter.grouped(
+            child: GlassBackdrop(grouped: true, 
               filter: libraryGlassFilter(color, sigma: sigma, wash: wash, saturation: saturation),
               child: const SizedBox.expand(),
             ),

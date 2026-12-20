@@ -53,6 +53,14 @@ abstract final class AppSettingKeys {
   /// Flutter). Yorin's own setting, not in the iPhone app.
   static const tabBarStyle = StringKey('tab_bar_style', SettingKind.string, 'native', synced: false);
 
+  /// Frosted blur behind bars, menus and sheets, off by default (Android; iOS is always on). Yorin's own setting.
+  /// With Glass effects off: 'solid' (opaque fill) or 'transparent' (the tint, no blur).
+  static const glassOffStyle = StringKey('glass_off_style', SettingKind.string, 'solid', synced: false);
+  /// Settings > Advanced > Debugging: the FPS overlay, and Flutter's raster/UI graphs.
+  static const showFps = BoolKey('debug_show_fps', SettingKind.bool, false, synced: false);
+  static const showPerfGraphs = BoolKey('debug_show_perf_graphs', SettingKind.bool, false, synced: false);
+  static const glassEffects = BoolKey('glass_effects', SettingKind.bool, false, synced: false);
+
   /// The tab icons the Flutter-drawn bars use (`TabBarIcons.name`): `native` (the iPhone app's filled SF Symbols) or
   /// `outlined` (the Cupertino outlines). Yorin's own setting.
   static const tabBarIcons = StringKey('tab_bar_icons', SettingKind.string, 'native', synced: false);

@@ -1,5 +1,6 @@
 import 'dart:ui' show ImageFilter;
 
+import 'package:yorin/design/widgets/glass.dart' show GlassBackdrop;
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -440,7 +441,8 @@ class _UpdateBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     return ClipRect(
-      child: BackdropFilter(
+      child: GlassBackdrop(
+        solid: palette.background,
         filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
         child: Container(
           decoration: BoxDecoration(

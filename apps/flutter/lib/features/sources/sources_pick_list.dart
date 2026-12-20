@@ -3,6 +3,7 @@
 /// Popular, A–Z, Newest and Not installed; "Install N" and "Clear" at the bottom.
 library;
 
+import 'package:yorin/design/widgets/glass.dart' show GlassBackdrop;
 import 'dart:ui' show ImageFilter;
 
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -473,7 +474,8 @@ class SourcesBottomBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     return ClipRect(
-      child: BackdropFilter(
+      child: GlassBackdrop(
+        solid: palette.background,
         filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
         child: Container(
           decoration: BoxDecoration(

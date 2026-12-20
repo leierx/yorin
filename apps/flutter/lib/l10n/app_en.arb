@@ -10005,6 +10005,15 @@
   "@detailsWebView": {
     "description": "Series page: button that opens the series web page in the app browser."
   },
+  "dockModeLabel": "Mode: {name}, double-tap to change",
+  "@dockModeLabel": {
+    "description": "Accessibility label of the Dock tab bar's mode orb.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "downloadsActions": "Download actions",
   "@downloadsActions": {
     "description": "Video downloads page: accessibility label of a download row menu button."
@@ -26377,6 +26386,14 @@
   "@settingsAdvancedCoverCacheCleared": {
     "description": "Settings › Advanced: result shown after Clear cover cache."
   },
+  "settingsAdvancedDebugging": "Debugging",
+  "@settingsAdvancedDebugging": {
+    "description": "Settings › Advanced: group header for the debugging switches."
+  },
+  "settingsAdvancedDebuggingFooter": "FPS, UI and raster times and slow frames, drawn over every screen. Off costs nothing.",
+  "@settingsAdvancedDebuggingFooter": {
+    "description": "Settings › Advanced › Debugging: footer."
+  },
   "settingsAdvancedExtensionsHeader": "Extensions",
   "@settingsAdvancedExtensionsHeader": {
     "description": "Settings › Advanced (Android): header of the group with the extension actions."
@@ -26409,6 +26426,14 @@
   "settingsAdvancedRevokeTrust": "Revoke trusted unknown extensions",
   "@settingsAdvancedRevokeTrust": {
     "description": "Settings › Advanced (Android): button row that forgets every extension the user chose to trust."
+  },
+  "settingsAdvancedShowFps": "Show FPS",
+  "@settingsAdvancedShowFps": {
+    "description": "Settings › Advanced › Debugging: switch for the frame rate overlay."
+  },
+  "settingsAdvancedShowPerfGraphs": "Show performance graphs",
+  "@settingsAdvancedShowPerfGraphs": {
+    "description": "Settings › Advanced › Debugging: switch for Flutter's UI and raster time graphs."
   },
   "settingsAppIcon": "App icon",
   "@settingsAppIcon": {
@@ -26452,6 +26477,26 @@
   "@settingsAppearanceFollowSystem": {
     "description": "Settings › Appearance: night mode segment that follows the system light or dark mode."
   },
+  "settingsAppearanceGlassEffects": "Glass effects",
+  "@settingsAppearanceGlassEffects": {
+    "description": "Settings › Appearance: switch row for the frosted blur behind bars, menus and sheets (Android and desktop only)."
+  },
+  "settingsAppearanceGlassEffectsFooter": "Frosted blur behind bars and menus. Off is smoother on slower phones.",
+  "@settingsAppearanceGlassEffectsFooter": {
+    "description": "Settings › Appearance: footer under the Glass effects switch."
+  },
+  "settingsAppearanceGlassOff": "When off",
+  "@settingsAppearanceGlassOff": {
+    "description": "Settings › Appearance: picker row, what glass surfaces draw while Glass effects is off."
+  },
+  "settingsAppearanceGlassOffSolid": "Solid",
+  "@settingsAppearanceGlassOffSolid": {
+    "description": "Settings › Appearance › When off: opaque bars and menus."
+  },
+  "settingsAppearanceGlassOffTransparent": "Transparent",
+  "@settingsAppearanceGlassOffTransparent": {
+    "description": "Settings › Appearance › When off: translucent bars and menus with no blur, content shows through."
+  },
   "settingsAppearanceLight": "Light",
   "@settingsAppearanceLight": {
     "description": "Settings › Appearance: night mode segment, always light."
@@ -26468,7 +26513,7 @@
   "@settingsAppearanceTabBar": {
     "description": "Settings › Appearance: picker row for the tab bar style (Native or Floating)."
   },
-  "settingsAppearanceTabBarFooter": "Floating is an experiment: glass tabs with a mode button beside them. The tabs draw in to their icons while you scroll down. Tab icons: iOS shows the filled symbols of the iPhone app, Outlined their outlines.",
+  "settingsAppearanceTabBarFooter": "Floating is an experiment: glass tabs with a mode button beside them. Dock is one glass capsule with the mode orb in it: tap it for the menu, swipe it to change mode. The tabs draw in to their icons while you scroll down. Tab icons: iOS shows the filled symbols of the iPhone app, Outlined their outlines.",
   "@settingsAppearanceTabBarFooter": {
     "description": "Settings › Appearance: footer under Tab bar and Tab icons. \"Floating\", \"iOS\" and \"Outlined\" are the picker values (settingsTabBarFloating, settingsTabIconsOutlined; iOS is a name)."
   },
@@ -28547,6 +28592,10 @@
   "settingsSubtitleWeight": "Weight",
   "@settingsSubtitleWeight": {
     "description": "Settings › Watching › Subtitle style: label above the font weight choices (shown in capitals)."
+  },
+  "settingsTabBarDock": "Dock",
+  "@settingsTabBarDock": {
+    "description": "Settings › Appearance › Tab bar choice: one floating glass capsule with the mode orb and icon tabs."
   },
   "settingsTabBarFloating": "Floating",
   "@settingsTabBarFloating": {

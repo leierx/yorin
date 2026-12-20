@@ -330,3 +330,17 @@ Android: not run yet (no emulator was running and there was not enough free memo
 builds). To do: native debug build and the Flutter build with one test applicationId and the debug key, seed,
 install over, dump (the debug build also reads `files/yorin-migration-dump.request`), and save
 `contracts/fixtures/migration/android`.
+
+## Native work on main since the split (18 Dec, merge-base 5df88b817 .. 89b3310fa, releases 0.22.25–0.22.28)
+
+Not in Flutter yet; port in three batches:
+1. Anime/CloudStream sources: CloudStream extensions by type in Anime and Movies & TV, Watching from and Play
+   following the chosen extension (fixture `cloudstream-anime`, moves in one transaction), episodes grouped into
+   seasons with the seasons picker (fixture `episode-seasons`), source icon + kind badge in Watching from, Where to
+   watch, the Play sheet, Playing from and the player's sources.
+2. Novels: Novel Updates and NovelList trackers (7710, 7711, web login), lettered tracker logos; Android novel reader
+   follows the app theme.
+3. Robustness: CloudStream add-on mandatory updates, install failure reasons, Remove repository without the add-on,
+   Update all; 25 s per-source search timeout with per-add-on results; iOS runtime 6 self-update at launch and Install
+   on this iPhone waiting for the engine; downloads with a numeric id in brackets; check the iOS sync-after-remove and
+   background update/download crash fixes.

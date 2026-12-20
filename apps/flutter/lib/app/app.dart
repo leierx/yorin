@@ -15,7 +15,10 @@ import '../features/media_tracking/media_tracking_providers.dart';
 import '../features/onboarding/onboarding_host.dart';
 import '../features/stremio/data/stremio_hub.dart' show stremioHubProvider;
 import '../l10n/l10n.dart';
+import '../data/settings/settings_providers.dart' show boolSettingProvider;
+import '../features/settings/settings_keys.dart' show AppSettingKeys;
 import 'app_startup.dart';
+import 'fps_overlay.dart';
 import 'content_back_swipe.dart';
 import 'router.dart';
 import 'routes.dart';
@@ -23,6 +26,7 @@ import 'shell_navigation.dart';
 import 'services/app_lock.dart';
 import 'services/launch_intro.dart';
 import 'services/plugins/app_links_source.dart';
+import '../features/settings/glass_effects.dart';
 import 'services/quick_actions.dart';
 import 'tv/is_television.dart';
 
@@ -33,6 +37,9 @@ class YorinApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Menus opened from a page's context come out of the touched spot.
     ensureMenuAnchorTracking();
+    ref.watch(glassEffectsProvider);
+    final showFps = ref.watch(boolSettingProvider(AppSettingKeys.showFps));
+    final showGraphs = ref.watch(boolSettingProvider(AppSettingKeys.showPerfGraphs));
     final settings = ref.watch(themeSettingsProvider);
     final router = ref.watch(routerProvider);
     final systemDark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
@@ -49,6 +56,7 @@ class YorinApp extends ConsumerWidget {
       child: CupertinoApp.router(
         title: 'Yorin',
         debugShowCheckedModeBanner: false,
+        showPerformanceOverlay: showGraphs,
         theme: cupertinoTheme(palette, dark: dark),
         // The device's language when Weblate has it (lib/l10n/README.md), English otherwise.
         localizationsDelegates: l10nDelegates,
@@ -85,6 +93,7 @@ class YorinApp extends ConsumerWidget {
                         ),
                         // Tracking toasts over the tabs and the player (iOS `MediaTrackToastOverlay`).
                         const Positioned.fill(child: SafeArea(child: _MediaTrackToasts())),
+                        if (showFps) const FpsOverlay(),
                       ],
                     ),
                   ),

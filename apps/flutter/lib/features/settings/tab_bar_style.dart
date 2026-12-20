@@ -11,12 +11,14 @@ import 'settings_providers.dart';
 
 enum TabBarStyle {
   native,
-  floating;
+  floating,
+  dock;
 
   /// The picker's title.
   String titleIn(L10n l10n) => switch (this) {
     native => l10n.settingsTabBarNative,
     floating => l10n.settingsTabBarFloating,
+    dock => l10n.settingsTabBarDock,
   };
 
   /// [titleIn] in the device's language.

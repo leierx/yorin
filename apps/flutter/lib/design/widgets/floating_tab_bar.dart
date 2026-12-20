@@ -19,13 +19,16 @@ import '../../l10n/l10n.dart';
 
 /// One row of the dock's mode menu.
 class FloatingDockMode {
-  const FloatingDockMode({required this.label, required this.icon, required this.selected});
+  const FloatingDockMode({required this.label, required this.icon, required this.selected, this.color});
 
   final String label;
   final IconData icon;
 
   /// The app's current mode: a check and a tinted row.
   final bool selected;
+
+  /// The mode's accent (the Dock's mode orb); the theme's primary when null.
+  final Color? color;
 }
 
 class FloatingTabBar extends StatefulWidget {
@@ -250,7 +253,7 @@ class _FloatingTabBarState extends State<FloatingTabBar> {
                 opacity: v,
                 child: Transform.scale(scale: 0.86 + 0.14 * v, alignment: Alignment.bottomRight, child: child),
               ),
-              child: _ModeMenu(
+              child: FloatingModeMenu(
                 modes: widget.modes,
                 onSelected: (i) {
                   _closeMenu();
@@ -419,8 +422,8 @@ class _DockTab extends StatelessWidget {
 }
 
 /// The mode button's popover: a row per mode, the current one checked.
-class _ModeMenu extends StatelessWidget {
-  const _ModeMenu({required this.modes, required this.onSelected});
+class FloatingModeMenu extends StatelessWidget {
+  const FloatingModeMenu({super.key, required this.modes, required this.onSelected});
 
   final List<FloatingDockMode> modes;
   final ValueChanged<int> onSelected;

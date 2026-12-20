@@ -4,6 +4,7 @@
 /// and registers the rest of [booksWiring] (see the report's wiring notes).
 library;
 
+import 'package:yorin/design/widgets/glass.dart' show GlassBackdrop;
 import 'dart:io';
 import 'dart:ui' show ImageFilter;
 
@@ -263,7 +264,8 @@ class BookImportingCard extends StatelessWidget {
         liveRegion: true,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(14),
-          child: BackdropFilter(
+          child: GlassBackdrop(
+            solid: palette.background,
             filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
             child: Container(
               padding: const EdgeInsets.all(20),

@@ -3,6 +3,7 @@
 /// line shows.
 library;
 
+import 'package:yorin/design/widgets/glass.dart' show GlassBackdrop;
 import 'dart:async';
 import 'dart:io' show Platform;
 import 'dart:ui' show ImageFilter;
@@ -511,7 +512,8 @@ class _NovelWebReaderScreenState extends ConsumerState<NovelWebReaderScreen> {
         liveRegion: true,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(100),
-          child: BackdropFilter(
+          child: GlassBackdrop(
+            solid: context.palette.background,
             filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -527,7 +529,8 @@ class _NovelWebReaderScreenState extends ConsumerState<NovelWebReaderScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(16),
-          child: BackdropFilter(
+          child: GlassBackdrop(
+            solid: context.palette.background,
             filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),

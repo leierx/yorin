@@ -106,7 +106,7 @@ class ShotView extends StatelessWidget {
                     bottom: 14,
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(_ShotChip.radius),
-                      child: BackdropFilter(
+                      child: GlassBackdrop(
                         filter: ui.ImageFilter.blur(sigmaX: 9, sigmaY: 9),
                         child: _ShotChip(info: info, cover: cover, tint: tint),
                       ),

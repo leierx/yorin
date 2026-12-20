@@ -14,6 +14,7 @@ import 'package:yorin/app/tv/is_television.dart';
 import 'package:yorin/data/settings/settings_backend.dart';
 import 'package:yorin/data/settings/settings_providers.dart';
 import 'package:yorin/data/settings/settings_store.dart';
+import 'package:yorin/design/widgets/dock_tab_bar.dart';
 import 'package:yorin/design/widgets/floating_tab_bar.dart';
 import 'package:yorin/design/widgets/glass_tab_bar.dart';
 import 'package:yorin/design/widgets/sf_symbol.dart';
@@ -322,7 +323,11 @@ void main() {
     Finder symbols(Type bar) => find.descendant(of: find.byType(bar), matching: find.byType(SfSymbol));
 
     for (final style in TabBarStyle.values) {
-      final bar = style == TabBarStyle.floating ? FloatingTabBar : GlassTabBar;
+      final bar = switch (style) {
+        TabBarStyle.floating => FloatingTabBar,
+        TabBarStyle.dock => DockTabBar,
+        TabBarStyle.native => GlassTabBar,
+      };
       testWidgets('${style.title}: the iPhone app\'s filled symbols by default, the outlines when picked', (tester) async {
         final store = await pumpShell(tester, style: style);
         expect(
@@ -336,7 +341,8 @@ void main() {
         expect(symbols(bar), findsNothing);
         // The selected tab (Library) filled, the others outlined.
         Finder icon(IconData data) => find.descendant(of: find.byType(bar), matching: find.byIcon(data));
-        expect(icon(CupertinoIcons.book_fill), findsOneWidget);
+        // The Dock's mode orb shows the manga icon too.
+        expect(icon(CupertinoIcons.book_fill), style == TabBarStyle.dock ? findsNWidgets(2) : findsOneWidget);
         expect(icon(CupertinoIcons.clock), findsOneWidget);
         expect(icon(CupertinoIcons.gear_alt), findsOneWidget);
         expect(icon(CupertinoIcons.clock_fill), findsNothing);

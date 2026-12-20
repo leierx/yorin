@@ -4,6 +4,7 @@
 /// `design-reference/ios/reader-*-menu-*.png`.
 library;
 
+import 'package:yorin/design/widgets/glass.dart' show GlassBackdrop;
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
@@ -60,7 +61,7 @@ class ReaderGlass extends StatelessWidget {
                   decoration: BoxDecoration(color: solid, borderRadius: radius, border: border),
                   child: Padding(padding: padding, child: child),
                 )
-              : BackdropFilter(
+              : GlassBackdrop(
                   filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
                   child: DecoratedBox(
                     // The material in the dark scheme every reader control uses (`.environment(colorScheme, .dark)`):

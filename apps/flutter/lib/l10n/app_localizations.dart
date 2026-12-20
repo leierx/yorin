@@ -11001,6 +11001,12 @@ abstract class L10n {
   /// **'WebView'**
   String get detailsWebView;
 
+  /// Accessibility label of the Dock tab bar's mode orb.
+  ///
+  /// In en, this message translates to:
+  /// **'Mode: {name}, double-tap to change'**
+  String dockModeLabel(String name);
+
   /// Video downloads page: accessibility label of a download row menu button.
   ///
   /// In en, this message translates to:
@@ -29320,6 +29326,18 @@ abstract class L10n {
   /// **'Cover cache cleared.'**
   String get settingsAdvancedCoverCacheCleared;
 
+  /// Settings › Advanced: group header for the debugging switches.
+  ///
+  /// In en, this message translates to:
+  /// **'Debugging'**
+  String get settingsAdvancedDebugging;
+
+  /// Settings › Advanced › Debugging: footer.
+  ///
+  /// In en, this message translates to:
+  /// **'FPS, UI and raster times and slow frames, drawn over every screen. Off costs nothing.'**
+  String get settingsAdvancedDebuggingFooter;
+
   /// Settings › Advanced (Android): header of the group with the extension actions.
   ///
   /// In en, this message translates to:
@@ -29361,6 +29379,18 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'Revoke trusted unknown extensions'**
   String get settingsAdvancedRevokeTrust;
+
+  /// Settings › Advanced › Debugging: switch for the frame rate overlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Show FPS'**
+  String get settingsAdvancedShowFps;
+
+  /// Settings › Advanced › Debugging: switch for Flutter's UI and raster time graphs.
+  ///
+  /// In en, this message translates to:
+  /// **'Show performance graphs'**
+  String get settingsAdvancedShowPerfGraphs;
 
   /// Settings › Appearance: header of the app icon picker. Also a settings search term.
   ///
@@ -29416,6 +29446,36 @@ abstract class L10n {
   /// **'Follow system'**
   String get settingsAppearanceFollowSystem;
 
+  /// Settings › Appearance: switch row for the frosted blur behind bars, menus and sheets (Android and desktop only).
+  ///
+  /// In en, this message translates to:
+  /// **'Glass effects'**
+  String get settingsAppearanceGlassEffects;
+
+  /// Settings › Appearance: footer under the Glass effects switch.
+  ///
+  /// In en, this message translates to:
+  /// **'Frosted blur behind bars and menus. Off is smoother on slower phones.'**
+  String get settingsAppearanceGlassEffectsFooter;
+
+  /// Settings › Appearance: picker row, what glass surfaces draw while Glass effects is off.
+  ///
+  /// In en, this message translates to:
+  /// **'When off'**
+  String get settingsAppearanceGlassOff;
+
+  /// Settings › Appearance › When off: opaque bars and menus.
+  ///
+  /// In en, this message translates to:
+  /// **'Solid'**
+  String get settingsAppearanceGlassOffSolid;
+
+  /// Settings › Appearance › When off: translucent bars and menus with no blur, content shows through.
+  ///
+  /// In en, this message translates to:
+  /// **'Transparent'**
+  String get settingsAppearanceGlassOffTransparent;
+
   /// Settings › Appearance: night mode segment, always light.
   ///
   /// In en, this message translates to:
@@ -29443,7 +29503,7 @@ abstract class L10n {
   /// Settings › Appearance: footer under Tab bar and Tab icons. "Floating", "iOS" and "Outlined" are the picker values (settingsTabBarFloating, settingsTabIconsOutlined; iOS is a name).
   ///
   /// In en, this message translates to:
-  /// **'Floating is an experiment: glass tabs with a mode button beside them. The tabs draw in to their icons while you scroll down. Tab icons: iOS shows the filled symbols of the iPhone app, Outlined their outlines.'**
+  /// **'Floating is an experiment: glass tabs with a mode button beside them. Dock is one glass capsule with the mode orb in it: tap it for the menu, swipe it to change mode. The tabs draw in to their icons while you scroll down. Tab icons: iOS shows the filled symbols of the iPhone app, Outlined their outlines.'**
   String get settingsAppearanceTabBarFooter;
 
   /// Settings › Appearance: picker row for the tab bar icon set (iOS or Outlined).
@@ -31977,6 +32037,12 @@ abstract class L10n {
   /// In en, this message translates to:
   /// **'Weight'**
   String get settingsSubtitleWeight;
+
+  /// Settings › Appearance › Tab bar choice: one floating glass capsule with the mode orb and icon tabs.
+  ///
+  /// In en, this message translates to:
+  /// **'Dock'**
+  String get settingsTabBarDock;
 
   /// Settings › Appearance › Tab bar choice: the experimental floating glass dock.
   ///

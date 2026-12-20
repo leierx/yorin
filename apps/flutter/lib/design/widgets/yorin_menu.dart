@@ -607,7 +607,7 @@ class _MenuOverlayState extends State<_MenuOverlay> {
           child: FadeTransition(
             opacity: fade,
             child: contextMenu
-                ? BackdropFilter(
+                ? GlassBackdrop(
                     filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
                     child: ColoredBox(color: Color(context.isDark ? 0x66000000 : 0x33000000)),
                   )

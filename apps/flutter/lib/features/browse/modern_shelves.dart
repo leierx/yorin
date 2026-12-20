@@ -3,6 +3,7 @@
 /// sizes, the featured carousel, and the source tiles of the pinned strip and the all-sources grid.
 library;
 
+import 'package:yorin/design/widgets/glass.dart' show GlassBackdrop;
 import 'dart:async';
 import 'dart:ui' show FontFeature, ImageFilter;
 
@@ -842,7 +843,7 @@ class ModernHeroCard extends StatelessWidget {
                   child: GestureDetector(
                     onTap: entry.onSecondary,
                     child: ClipOval(
-                      child: BackdropFilter(
+                      child: GlassBackdrop(
                         filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
                         child: Container(
                           width: 38,

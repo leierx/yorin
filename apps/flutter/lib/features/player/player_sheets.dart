@@ -291,7 +291,8 @@ class _SheetMaterial extends StatelessWidget {
     final shape = RoundedSuperellipseBorder(borderRadius: radius, side: const BorderSide(color: Color(0x1FFFFFFF), width: 0.5));
     return ClipPath(
       clipper: ShapeBorderClipper(shape: shape),
-      child: BackdropFilter(
+      child: GlassBackdrop(
+        solid: const Color(0xFF1C1C1E),
         filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
         child: DecoratedBox(
           decoration: ShapeDecoration(shape: shape, color: const Color(0x8C1C1C1E)),
