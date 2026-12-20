@@ -408,6 +408,7 @@ final class MediaDetailModel {
         session.playsAsMovie = showKind == .animeFilm || (isAnime && episodes.count <= 1)
         session.offersSubAndDub = isAnime && hasSubAndDub
         session.sourceSwitch = playerSourceSwitch(app: app, incognito: incognito)
+        session.knownSources = MediaSourceSwitcher.infos(app: app)
         session.pinnedStreamURL = override?.first?.url
         let database = app.database
         session.callbacks.onClose = { [weak self] in

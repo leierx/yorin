@@ -1,5 +1,6 @@
 package shiori.data.media
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.nulls.shouldBeNull
@@ -16,6 +17,7 @@ import shiori.domain.media.model.MediaSourceRepo
 import shiori.domain.media.model.MediaSources
 import shiori.domain.media.model.MediaTrack
 import shiori.domain.media.model.StremioAddon
+import shiori.domain.media.repository.MediaEpisodeMove
 import io.kotest.matchers.maps.shouldBeEmpty as shouldBeEmptyMap
 
 class MediaRepositoriesTest {
@@ -183,5 +185,61 @@ class MediaRepositoriesTest {
     fun `stremio source id is made like an extension's`() {
         MediaSources.STREMIO_ID shouldBe MediaSources.sourceId("stremio/all/1")
         (MediaSources.STREMIO_ID > 0) shouldBe true
+    }
+
+    private suspend fun seeded(db: MediaDatabase, urls: List<String>): Pair<Long, List<MediaEpisode>> {
+        val id = MediaRepositoryImpl(db).insert(Media.create(9, "/a", "A"))
+        val episodes = MediaEpisodeRepositoryImpl(db)
+        episodes.insert(
+            urls.mapIndexed { i, url ->
+                MediaEpisode.create(url, "E")
+                    .copy(mediaId = id, episodeNumber = (i + 1).toDouble(), sourceOrder = i.toLong())
+            },
+        )
+        return id to episodes.getByMediaId(id)
+    }
+
+    @Test
+    fun `a move whose urls overlap the stored ones does not collide`() = runTest {
+        val db = inMemoryMediaDatabase()
+        val (id, rows) = seeded(db, listOf("u/1", "u/2", "u/3"))
+        val episodes = MediaEpisodeRepositoryImpl(db)
+        // The new list reuses stored urls in another order: rows swap addresses.
+        episodes.move(
+            MediaEpisodeMove(
+                mediaId = id,
+                sourceId = 7,
+                url = "/b",
+                deletes = listOf(rows[2].id),
+                updates = listOf(rows[0].copy(url = "u/2"), rows[1].copy(url = "u/1")),
+                inserts = listOf(MediaEpisode.create("u/4", "N").copy(mediaId = id, episodeNumber = 3.0)),
+            ),
+        )
+        val after = episodes.getByMediaId(id)
+        after.map { it.url }.toSet() shouldBe setOf("u/2", "u/1", "u/4")
+        after.first { it.id == rows[0].id }.url shouldBe "u/2"
+        MediaRepositoryImpl(db).getByUrlAndSourceId("/b", 7)?.id shouldBe id
+    }
+
+    @Test
+    fun `a failure mid-switch leaves the old source`() = runTest {
+        val db = inMemoryMediaDatabase()
+        val (id, rows) = seeded(db, listOf("/a/1", "/a/2"))
+        val episodes = MediaEpisodeRepositoryImpl(db)
+        shouldThrow<IllegalStateException> {
+            episodes.move(
+                MediaEpisodeMove(
+                    mediaId = id,
+                    sourceId = 7,
+                    url = "/b",
+                    deletes = listOf(rows[1].id),
+                    updates = listOf(rows[0].copy(url = "/b/1")),
+                ),
+                beforeCommit = { throw IllegalStateException("boom") },
+            )
+        }
+        MediaRepositoryImpl(db).getByUrlAndSourceId("/a", 9)?.id shouldBe id
+        MediaRepositoryImpl(db).getByUrlAndSourceId("/b", 7).shouldBeNull()
+        episodes.getByMediaId(id).map { it.url } shouldBe listOf("/a/1", "/a/2")
     }
 }

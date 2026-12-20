@@ -8,6 +8,7 @@
 //! - [`models`]: catalog / meta / stream / subtitle responses.
 //! - [`streams`]: what streams become (playable, trailers, external links, torrents), merging, subtitles.
 //! - [`library`]: library mapping (source id, `type/id` urls, episodes, external ids, web links).
+//! - [`browse`]: an add-on opened as a source: its shelves (catalogs), paging with `skip`, search extras.
 //! - [`bridge`]: anime → Stremio ids (`kitsu:`, `mal:`, `tt…:S:E`) for an entry episode.
 //! - [`anime`]: AniList/MAL → Kitsu (Kitsu mappings) and IMDb (ani.zip), anime-capable add-ons (all of them are asked).
 //! - [`defaults`]: the bundled Cinemeta and OpenSubtitles v3 manifests.
@@ -22,6 +23,7 @@
 pub mod addons;
 pub mod anime;
 pub mod bridge;
+pub mod browse;
 pub mod client;
 pub mod defaults;
 pub mod fixture;

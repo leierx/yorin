@@ -47,7 +47,7 @@ describe('layout settings', () => {
   it('sanitises each list on its own', () => {
     const l = sanitizeLayout({ quickFilters: [{ id: 'tracked', on: true }], videoPanels: 3 });
     expect(l.quickFilters[0]).toEqual({ id: 'tracked', on: true });
-    expect(l.quickFilters).toHaveLength(6);
+    expect(l.quickFilters).toHaveLength(7);
     expect(l.videoPanels).toEqual(layoutDefaults.videoPanels);
   });
 

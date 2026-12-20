@@ -12,6 +12,7 @@ use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension};
 
+pub mod custom_info;
 pub mod downloads;
 pub mod manga;
 pub mod media;

@@ -31,6 +31,7 @@ const entry = (id: number, over: Partial<LibraryEntry> = {}): LibraryEntry => ({
   id,
   sourceId: 's1',
   sourceName: 'Source One',
+  url: `/title-${id}`,
   title: `Title ${id}`,
   author: null,
   thumbnailUrl: null,
@@ -70,6 +71,23 @@ describe('library filters', () => {
     expect(filterEntries(es, { ...f, completed: 1 }).map((e) => e.id)).toEqual([2, 4]);
     expect(filterEntries(es, { ...f, bookmarked: 1 }).map((e) => e.id)).toEqual([3]);
     expect(activeFilterCount({ ...f, unread: 1, completed: 2 })).toBe(2);
+  });
+
+  it('filters stalled series only while stalled series are on', () => {
+    const now = 100 * 86_400_000;
+    const day = 86_400_000;
+    const stalled = [
+      entry(1, { unread: 3, lastRead: now - 40 * day }),
+      entry(2, { unread: 3, lastRead: now - 2 * day }),
+      entry(3, { unread: 0, lastRead: now - 40 * day }),
+      entry(4, { unread: 3, lastRead: 0 }),
+    ];
+    const on = { stalledDays: 30, now };
+    expect(filterEntries(stalled, { ...f, stalled: 1 }, on).map((e) => e.id)).toEqual([1]);
+    expect(filterEntries(stalled, { ...f, stalled: 2 }, on).map((e) => e.id)).toEqual([2, 3, 4]);
+    // Off (no threshold): the filter does nothing.
+    expect(filterEntries(stalled, { ...f, stalled: 1 })).toHaveLength(4);
+    expect(activeFilterCount({ ...f, stalled: 1 })).toBe(1);
   });
 
   it('hides sources', () => {

@@ -126,7 +126,10 @@ final class LocalExtensionJVM: LocalExtensionHost, @unchecked Sendable {
             let home = files.bundled ? "" : files.home.path
             let agent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
                 + "Version/18.0 Mobile/15E148 Safari/604.1"
-            let failure = startFunction(home, classPath, Self.dataDirectory.path, NSTemporaryDirectory(), agent, 160)
+            let failure = startFunction(
+                home, classPath, Self.dataDirectory.path, NSTemporaryDirectory(), agent,
+                Self.heapMegabytes(physicalMemory: ProcessInfo.processInfo.physicalMemory)
+            )
             if let failure {
                 let message = String(cString: failure)
                 free(failure)
@@ -173,5 +176,16 @@ final class LocalExtensionJVM: LocalExtensionHost, @unchecked Sendable {
             total += Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
         }
         return total
+    }
+}
+
+extension LocalExtensionJVM {
+    /// The VM's heap: large extensions (and converting them the first time) need more than 256 MB, and iOS lets an app
+    /// use about half the device's memory, so a 6 GB iPhone gets 768 MB and a 4 GB one 512 MB.
+    nonisolated static func heapMegabytes(physicalMemory: UInt64) -> Int64 {
+        // Reported memory is a little under the label (a 6 GB iPhone says about 5.6 GB).
+        if physicalMemory >= 5_000_000_000 { return 768 }
+        if physicalMemory >= 3_500_000_000 { return 512 }
+        return 256
     }
 }

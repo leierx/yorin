@@ -647,6 +647,44 @@ let addons: StremioAddon[] = [
     anime: 'none',
   },
   {
+    key: 'https://ext.example.invalid/animehub/manifest.json',
+    manifestId: 'org.example.animehub',
+    name: 'AnimeHub',
+    version: '1.2.0',
+    description: 'An example CloudStream extension for anime.',
+    logo: "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23e8590c'/%3E%3Ccircle cx='32' cy='32' r='14' fill='white'/%3E%3C/svg%3E",
+    host: 'ext.example.invalid',
+    types: ['movie', 'series'],
+    resources: ['catalog', 'stream'],
+    enabled: true,
+    builtIn: false,
+    configurable: false,
+    needsSetup: false,
+    position: 10,
+    returnsTorrents: false,
+    anime: 'kitsu',
+    cloudStream: { anime: true, moviesTV: false },
+  },
+  {
+    key: 'https://ext.example.invalid/mixedhub/manifest.json',
+    manifestId: 'org.example.mixedhub',
+    name: 'MixedHub',
+    version: '0.9.0',
+    description: 'An example CloudStream extension for movies, shows and anime.',
+    logo: null,
+    host: 'ext.example.invalid',
+    types: ['movie', 'series'],
+    resources: ['catalog', 'stream'],
+    enabled: true,
+    builtIn: false,
+    configurable: false,
+    needsSetup: false,
+    position: 11,
+    returnsTorrents: false,
+    anime: 'kitsu',
+    cloudStream: { anime: true, moviesTV: true },
+  },
+  {
     key: 'https://opensubtitles-v3.strem.io/manifest.json',
     manifestId: 'org.stremio.opensubtitlesv3',
     name: 'OpenSubtitles v3',
@@ -1217,7 +1255,13 @@ export const mockMediaApi: MediaApi = {
       .filter((r) => !q || r.seed.title.toLowerCase().includes(q))
       .map(card);
   },
-  async searchAll(mode, query) {
+  async searchProviders(mode) {
+    return mode === 'anime'
+      ? [{ id: 'source:7001', name: 'Open Movie Archive' }]
+      : [{ id: 'cinemeta', name: 'Stremio catalogs' }];
+  },
+  async searchOne(provider, _name, query) {
+    const mode = provider === 'source:7001' ? 'anime' : 'movies';
     await latency(300);
     const q = query.trim().toLowerCase();
     const hits = [...rows.values()].filter(
@@ -1225,18 +1269,10 @@ export const mockMediaApi: MediaApi = {
     );
     if (mode === 'anime')
       return hits.length
-        ? [{ id: 'source:7001', title: 'Open Movie Archive', caption: 'Anime', items: hits.map(card) }]
-        : [];
-    const movies = hits.filter((r) => r.seed.kind === 'movie').map(card);
-    const shows = hits.filter((r) => r.seed.kind === 'tv').map(card);
-    return [
-      ...(movies.length
-        ? [{ id: 'cinemeta/movie', title: 'Movies', caption: 'Movies · Cinemeta', items: movies }]
-        : []),
-      ...(shows.length
-        ? [{ id: 'cinemeta/series', title: 'Shows', caption: 'Shows · Cinemeta', items: shows }]
-        : []),
-    ];
+        ? { id: 'source:7001', title: 'Open Movie Archive', caption: 'Anime', items: hits.map(card) }
+        : null;
+    const items = hits.map(card);
+    return items.length ? { id: 'cinemeta', title: 'Stremio catalogs', caption: null, items } : null;
   },
 
   async addons() {
@@ -1306,8 +1342,11 @@ export const mockMediaApi: MediaApi = {
     await latency();
     return pluginRepos.map((r) => ({ ...r, providers: r.providers.map((p) => ({ ...p })) }));
   },
-  async linkText() {
+  async linkText(url?: string) {
     await latency(80);
+    // A sibling index beside the big repo, so the Add dialog shows its "also has N sources" note.
+    if (url === 'https://big-repo.example/media.json')
+      return JSON.stringify([1, 2, 3].map((n) => ({ kind: 'media', id: `m${n}`, name: `Media ${n}` })));
     return '';
   },
   async previewPluginRepo(link) {
@@ -1881,8 +1920,50 @@ export const mockMediaApi: MediaApi = {
   async moveToAnime() {
     await latency(60);
   },
-  async watchChoices() {
-    return { current: null, choices: [], anilistLinked: true };
+  async watchChoices(mediaId) {
+    // Anime titles offer the example sources, one of each kind (the badge and the icon fallbacks).
+    if (rows.get(mediaId)?.seed.kind !== 'anime') return { current: null, choices: [], anilistLinked: true };
+    return {
+      current: 'addon:https://ext.example.invalid/animehub/manifest.json',
+      choices: [
+        { key: 'addons', name: 'Stremio add-ons', iconUrl: null },
+        { key: 'addon:https://ext.example.invalid/animehub/manifest.json', name: 'AnimeHub', iconUrl: null },
+        { key: 'source:1', name: 'Test Anime', iconUrl: null },
+      ],
+      anilistLinked: true,
+    };
+  },
+  async addonBrowse(key) {
+    await latency(200);
+    const a = addons.find((x) => x.key === key);
+    if (!a) return fail({ kind: 'NotFound', message: 'Add-on removed' });
+    const all = [...rows.values()];
+    const pick = (kind: string) => all.filter((r) => r.seed.kind === kind).map(card);
+    return {
+      key,
+      name: a.name,
+      logo: a.logo,
+      searchable: true,
+      shelves: [
+        {
+          id: 'series/popular',
+          name: 'Popular',
+          type: 'series',
+          pages: true,
+          items: pick('anime').concat(pick('tv')),
+        },
+        { id: 'movie/latest', name: 'Latest', type: 'movie', pages: false, items: pick('movie') },
+      ],
+    };
+  },
+  async addonPage() {
+    await latency(150);
+    return [];
+  },
+  async addonSearch(_key, query) {
+    await latency(200);
+    const q = query.toLowerCase();
+    return [...rows.values()].filter((r) => r.seed.title.toLowerCase().includes(q)).map(card);
   },
   async switchSource() {
     await latency(200);

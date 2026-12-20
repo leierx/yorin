@@ -753,6 +753,126 @@ internal val notesByVersion: List<Pair<Int, List<Highlight>>> = listOf(
             MR.strings.whats_new_83_fixes,
         ),
     ),
+    84 to listOf(
+        Highlight(
+            MaterialSymbols.Rounded.Book,
+            Color(0xFFFF2D55),
+            MR.strings.whats_new_84_reader_title,
+            MR.strings.whats_new_84_reader,
+        ),
+        Highlight(
+            MaterialSymbols.Rounded.Tune,
+            Color(0xFFFF9500),
+            MR.strings.whats_new_84_selection_title,
+            MR.strings.whats_new_84_selection,
+        ),
+        Highlight(
+            MaterialSymbols.Rounded.Sync,
+            Color(0xFF007AFF),
+            MR.strings.whats_new_84_trackers_title,
+            MR.strings.whats_new_84_trackers,
+        ),
+        Highlight(
+            MaterialSymbols.Rounded.BugReport,
+            Color(0xFF34C759),
+            MR.strings.whats_new_84_fixes_title,
+            MR.strings.whats_new_84_fixes,
+        ),
+    ),
+    85 to listOf(
+        Highlight(
+            MaterialSymbols.Rounded.Autorenew,
+            Color(0xFF007AFF),
+            MR.strings.whats_new_85_addon_title,
+            MR.strings.whats_new_85_addon,
+        ),
+        Highlight(
+            MaterialSymbols.Rounded.Sync,
+            Color(0xFFFF9500),
+            MR.strings.whats_new_85_novels_title,
+            MR.strings.whats_new_85_novels,
+        ),
+        Highlight(
+            MaterialSymbols.Rounded.Public,
+            Color(0xFF34C759),
+            MR.strings.whats_new_85_webview_title,
+            MR.strings.whats_new_85_webview,
+        ),
+    ),
+    86 to listOf(
+        Highlight(
+            MaterialSymbols.Rounded.Storage,
+            Color(0xFF007AFF),
+            MR.strings.whats_new_86_kinds_title,
+            MR.strings.whats_new_86_kinds,
+        ),
+        Highlight(
+            MaterialSymbols.Rounded.Download,
+            Color(0xFFAF52DE),
+            MR.strings.whats_new_86_anime_title,
+            MR.strings.whats_new_86_anime,
+        ),
+        Highlight(
+            MaterialSymbols.Rounded.Sync,
+            Color(0xFFFF9500),
+            MR.strings.whats_new_86_fixes_title,
+            MR.strings.whats_new_86_fixes,
+        ),
+    ),
+    87 to listOf(
+        Highlight(
+            MaterialSymbols.Rounded.Storage,
+            Color(0xFF007AFF),
+            MR.strings.whats_new_87_theme_title,
+            MR.strings.whats_new_87_theme,
+        ),
+        Highlight(
+            MaterialSymbols.Rounded.Sync,
+            Color(0xFFFF9500),
+            MR.strings.whats_new_87_update_title,
+            MR.strings.whats_new_87_update,
+        ),
+        Highlight(
+            MaterialSymbols.Rounded.Download,
+            Color(0xFFAF52DE),
+            MR.strings.whats_new_87_addon_title,
+            MR.strings.whats_new_87_addon,
+        ),
+    ),
+    88 to listOf(
+        Highlight(
+            MaterialSymbols.Rounded.Download,
+            Color(0xFFAF52DE),
+            MR.strings.whats_new_88_install_title,
+            MR.strings.whats_new_88_install,
+        ),
+        Highlight(
+            MaterialSymbols.Rounded.Storage,
+            Color(0xFF007AFF),
+            MR.strings.whats_new_88_remove_title,
+            MR.strings.whats_new_88_remove,
+        ),
+    ),
+    89 to listOf(
+        Highlight(
+            MaterialSymbols.Rounded.Download,
+            Color(0xFFAF52DE),
+            MR.strings.whats_new_89_update_title,
+            MR.strings.whats_new_89_update,
+        ),
+        Highlight(
+            MaterialSymbols.Rounded.Storage,
+            Color(0xFF007AFF),
+            MR.strings.whats_new_89_old_title,
+            MR.strings.whats_new_89_old,
+        ),
+        Highlight(
+            MaterialSymbols.Rounded.Movie,
+            Color(0xFFFF9500),
+            MR.strings.whats_new_89_sync_title,
+            MR.strings.whats_new_89_sync,
+        ),
+    ),
 )
 
 /** The notes to show: every release after [sinceVersion] (so a skipped update isn't missed), else the latest. */

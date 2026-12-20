@@ -43,8 +43,11 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableStateFlow
 import mihon.app.di.FeatureRuntimeGraph
 import mihon.core.metro.GraphProvider
+import mihon.feature.media.stremio.InstalledAddon
+import mihon.feature.media.stremio.StremioAddonManager
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -81,6 +84,7 @@ class MobileTouchRuntimeTest {
     }
 
     @Test
+    @Config(application = ReaderApplication::class)
     fun mobileTouchPlayerControlsRenderAndDispatchActions() {
         val actions = mutableListOf<PlayerHudAction>()
         val system = object : PlayerSystemControls {
@@ -117,7 +121,11 @@ class MobileTouchRuntimeTest {
 
     class ReaderApplication : Application(), GraphProvider<FeatureRuntimeGraph> {
         override val graph by lazy {
+            val addonManager = mockk<StremioAddonManager> {
+                every { addons } returns MutableStateFlow<List<InstalledAddon>?>(emptyList())
+            }
             mockk<FeatureRuntimeGraph> {
+                every { stremioAddonManager } returns addonManager
                 every { readerHudRenderer } returns ReaderHudRenderer { state, action ->
                     TouchReaderOverlay(state, action)
                 }

@@ -278,6 +278,15 @@ that. Only streams that Stremio add-ons already return are played (`infoHash` + 
   (`progress_pages` of the read in progress; the novel's chapter count is the entry's `total`). A book with no page
   count keeps status and rating only. A book's sheet lists Hardcover first, any other novel AniList first; Import from
   trackers adds Hardcover shelves as `novel/tracker` books with url `hardcover:<book id>`.
+- **Novel Updates and NovelList** (`crates/yorin-track/src/{novelupdates,novellist}.rs`, ids 7710 and 7711, novels
+  only, as Android): websites without an api, logged in through the site's own page in a window
+  (`src-tauri/src/tracking/web_login.rs`, a private window; it reads only the session cookie and closes itself). The
+  session (NU: the cookie header, NL: the JWT) is kept in the keychain like every tracker's; requests go one at a
+  time with a 600 ms pause, only on search, link or a chapter read. NU keeps the list as status and the chapters in
+  the entry's notes (`total chapters read: N`, the rest of the notes and tags are sent back unchanged); NL's uuid
+  rides in the track url after `#`. No score or dates on NU, no removal call on either (unlinking is local). Settings
+  › Tracking › Novel sites shows only with Novels enabled; both show their name and lettered logo (NU `#1B6EA8`,
+  NL `#6D4AFF`).
 - **Behaviour = iOS:** the reader (a finished chapter) and the player (an episode or movie past the watched rule)
   move every logged-in link forward, never back, with the status rules (first → Reading/Watching + start date,
   last → Completed + finish date, after Completed → Rewatching); a toast says what changed, with Undo. Transient

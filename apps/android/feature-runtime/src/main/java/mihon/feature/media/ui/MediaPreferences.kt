@@ -160,6 +160,13 @@ class MediaPreferences(
     fun addonsOnly(mediaKey: String): Preference<Boolean> =
         preferenceStore.getBoolean("pref_media_addons_only_${mediaKey.hashCode()}", false)
 
+    /**
+     * The CloudStream extension (add-on key) an anime moved to by "Watching from", kept with the entry's key. App
+     * state: backups don't carry it.
+     */
+    fun watchExtension(mediaKey: String): Preference<String> =
+        preferenceStore.getString(Preference.appStateKey("pref_media_watch_extension_${mediaKey.hashCode()}"), "")
+
     /** The scope last searched in; Search opened from outside a section (TV Home, Library) starts there. */
     val searchScope: Preference<SearchScope> = preferenceStore.getEnum("pref_media_search_scope", SearchScope.ALL)
 

@@ -8,7 +8,8 @@ import type { MediaCard } from './types';
 /** Opens a search/browse result: stores the row (not in the library) when needed, then goes to its page. */
 export async function openCard(card: MediaCard) {
   try {
-    const id = card.mediaId ?? (await mediaApi.open(card));
+    // A card from an add-on's catalog is stored again so the title remembers the add-on it came from.
+    const id = card.mediaId != null && !card.originAddon ? card.mediaId : await mediaApi.open(card);
     await goto(mediaHref(card.kind, id));
   } catch (e) {
     ui.toast({ title: 'Could not open this title', detail: errorText(e), tone: 'danger' });
@@ -18,7 +19,7 @@ export async function openCard(card: MediaCard) {
 /** `onclickcapture` for a wrapper around a card link whose href is a placeholder. */
 export function interceptOpen(card: MediaCard) {
   return (e: MouseEvent) => {
-    if (card.mediaId != null) return;
+    if (card.mediaId != null && !card.originAddon) return;
     e.preventDefault();
     e.stopPropagation();
     void openCard(card);

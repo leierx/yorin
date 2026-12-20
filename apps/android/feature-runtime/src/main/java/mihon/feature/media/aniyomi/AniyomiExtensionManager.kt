@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -156,7 +157,10 @@ class AniyomiExtensionManager(
                 apkUrl = extension.apkUrl,
                 storeName = extension.storeName,
                 signingKeys = setOf(extension.signingKey),
-            ).collect { step ->
+            ).transformWhile { step ->
+                emit(step)
+                !step.isCompleted()
+            }.collect { step ->
                 last = step
                 steps.update { it + (extension.pkgName to step) }
                 if (step.isCompleted()) {

@@ -1,5 +1,6 @@
 import type { Category, LibraryEntry } from '$lib/api/types';
 import { decodeSmartCategories, type SmartCategory } from './smart';
+import { isStalled } from './surprise';
 
 /** Library display, sort and filter choices (persisted in the `library` settings group). */
 export type LibrarySort = 'title' | 'lastRead' | 'lastUpdated' | 'unread' | 'total' | 'dateAdded';
@@ -16,6 +17,8 @@ export type LibraryFilters = {
   downloaded: Tri;
   /** Titles on any tracker. */
   tracked: Tri;
+  /** Read before but left for a while, with chapters still unread (Library insights). */
+  stalled: Tri;
   /** Per tracker (`manga_sync.sync_id` as a string): only titles on it, or none of them. */
   trackers: Record<string, Tri>;
   /** Sources whose titles are hidden (so newly installed sources show by default). */
@@ -49,7 +52,17 @@ export type LibraryPrefs = {
    * preference: never synced, and no title's categories change.
    */
   hideCoveredDefault: boolean;
+  /** Library insights (iOS `LibraryInsightsSettings`): mark and filter series left unread for a while. On by default. */
+  stalledEnabled: boolean;
+  /** How long since the last read makes a series stalled, in days (14, 30, 60 or 90). */
+  stalledDays: number;
+  /** The tracker's status (completed, dropped, …) as a mark on covers. On by default. */
+  statusBadges: boolean;
+  /** Warn when adding a series whose title is already in the library (iOS `library_duplicate_warning`). On by default. */
+  warnDuplicates: boolean;
 };
+
+export const stalledDayChoices = [14, 30, 60, 90];
 
 /** What each category can remember for itself. */
 export type MangaView = { sort: LibrarySort; ascending: boolean; filters: LibraryFilters };
@@ -76,12 +89,17 @@ export const libraryDefaults: LibraryPrefs = {
     bookmarked: 0,
     downloaded: 0,
     tracked: 0,
+    stalled: 0,
     trackers: {},
     hiddenSources: [],
   },
   category: -1,
   smartCategories: [],
   hideCoveredDefault: false,
+  stalledEnabled: true,
+  stalledDays: 30,
+  statusBadges: true,
+  warnDuplicates: true,
 };
 
 export const sortOptions: { value: LibrarySort; label: string }[] = [
@@ -135,6 +153,11 @@ export function sanitizeLibraryPrefs(raw: unknown): LibraryPrefs {
   if (typeof v.category === 'number' && Number.isInteger(v.category)) out.category = v.category;
   out.smartCategories = decodeSmartCategories(v.smartCategories);
   if (typeof v.hideCoveredDefault === 'boolean') out.hideCoveredDefault = v.hideCoveredDefault;
+  if (typeof v.stalledEnabled === 'boolean') out.stalledEnabled = v.stalledEnabled;
+  if (typeof v.stalledDays === 'number' && stalledDayChoices.includes(v.stalledDays))
+    out.stalledDays = v.stalledDays;
+  if (typeof v.statusBadges === 'boolean') out.statusBadges = v.statusBadges;
+  if (typeof v.warnDuplicates === 'boolean') out.warnDuplicates = v.warnDuplicates;
   const f = v.filters;
   if (typeof f === 'object' && f !== null) out.filters = sanitizeFilters(f as Record<string, unknown>);
   return out;
@@ -159,7 +182,8 @@ function sanitizeFilters(fv: Record<string, unknown>): LibraryFilters {
 const pass = (tri: Tri, value: boolean) => tri === 0 || (tri === 1 ? value : !value);
 
 /** The library's own tri-state filters (Filter › Status and the quick filter chips). */
-export type TriFilterKey = 'unread' | 'started' | 'completed' | 'bookmarked' | 'downloaded' | 'tracked';
+export type TriFilterKey =
+  'unread' | 'started' | 'completed' | 'bookmarked' | 'downloaded' | 'tracked' | 'stalled';
 export const triFilterKeys: TriFilterKey[] = [
   'unread',
   'started',
@@ -167,13 +191,19 @@ export const triFilterKeys: TriFilterKey[] = [
   'bookmarked',
   'downloaded',
   'tracked',
+  'stalled',
 ];
 
 /** Completed or finished on the source. */
 export const isCompleted = (e: Pick<LibraryEntry, 'status'>) => e.status === 2 || e.status === 4;
 
 /** What the filters need beyond the entry: titles with downloaded chapters (without it, Downloaded is ignored). */
-export type FilterContext = { downloadedIds?: ReadonlySet<number> };
+export type FilterContext = {
+  downloadedIds?: ReadonlySet<number>;
+  /** Library insights: the days since the last read that make a series stalled; without it the filter is ignored. */
+  stalledDays?: number;
+  now?: number;
+};
 
 export function filterEntries(
   entries: LibraryEntry[],
@@ -192,6 +222,7 @@ export function filterEntries(
       pass(f.bookmarked, e.bookmarks > 0) &&
       (!downloaded || pass(f.downloaded ?? 0, downloaded.has(e.id))) &&
       pass(f.tracked ?? 0, (e.tracks ?? []).length > 0) &&
+      (!ctx.stalledDays || pass(f.stalled ?? 0, isStalled(e, ctx.stalledDays, ctx.now ?? Date.now()))) &&
       trackers.every(([id, t]) =>
         pass(
           t,

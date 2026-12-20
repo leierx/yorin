@@ -26,6 +26,7 @@
     type Tri,
     type TriFilterKey,
   } from './library';
+  import { isStalled } from './surprise';
   import { libraryPrefs, setLibraryPrefs } from './stores.svelte';
 
   /**
@@ -88,6 +89,7 @@
     bookmarked: (e) => e.bookmarks > 0,
     downloaded: (e) => downloadedIds.has(e.id),
     tracked: (e) => (e.tracks ?? []).length > 0,
+    stalled: (e) => prefs.stalledEnabled && isStalled(e, prefs.stalledDays, Date.now()),
   };
   const triCounts = $derived(
     Object.fromEntries(triFilterKeys.map((k) => [k, entries.filter(triTests[k]).length])) as Record<
@@ -124,7 +126,7 @@
       <section class="panel" aria-labelledby="lf-status">
         <div class="panel-head"><h3 id="lf-status">Status</h3></div>
         <div class="panel-body">
-          {#each triFilterKeys as k (k)}
+          {#each triFilterKeys.filter((k) => k !== 'stalled' || prefs.stalledEnabled) as k (k)}
             <div class="prow">
               <span class="lbl" class:struck={filters[k] === 2}>{quickFilterLabels[k]}</span>
               <span class="n">{triCounts[k]}</span>

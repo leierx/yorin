@@ -13,17 +13,22 @@ extension MediaDetailModel {
         loading = true
         defer { loading = false }
         let hub = app.media.stremio
-        guard let meta = await hub.meta(type: ref.type, id: ref.id) else {
+        guard let answer = await hub.metaAnswer(type: ref.type, id: ref.id) else {
             if media == nil || episodes.isEmpty {
-                error = hub.addons.contains { $0.ref.isUsable && $0.manifest.serves(resource: "meta") }
-                    ? "None of your add-ons has this title."
-                    : "No add-on gives show info. Add Cinemeta back in Sources."
+                error = hub.lastMetaFailure
+                    ?? (hub.addons.contains { $0.ref.isUsable && $0.manifest.serves(resource: "meta") }
+                        ? "None of your add-ons has this title." : nil)
+                    ?? "No add-on gives show info. Add Cinemeta back in Sources."
             }
             return
         }
+        let meta = answer.meta
         stremioMeta = CinemetaMeta(stremio: meta)
+        let types = answer.addonKey.flatMap { app.yorinServer.extensionTypes(forAddon: $0) }
         do {
-            let result = try await StremioEntryStore.store(meta, target: target, database: app.database)
+            let result = try await StremioEntryStore.store(
+                meta, target: target, database: app.database, extensionTypes: types
+            )
             media = result.media
             if let id = result.media.id {
                 episodes = try await app.database.episodes(mediaID: id)
@@ -68,8 +73,14 @@ extension MediaDetailModel {
         let loader: MediaPlaybackBuilder.StreamLoader = { url, _ in
             guard let ref = StremioRef.parse(url) else { return [] }
             return await Task { @MainActor in
-                let live = await playLookup(app: app, entryURL: entryURL, mediaID: mediaID, title: title,
-                                            tmdb: cinemetaTMDB, ref: ref)
+                let live = await playLookup(
+                    app: app,
+                    entryURL: entryURL,
+                    mediaID: mediaID,
+                    title: title,
+                    tmdb: cinemetaTMDB,
+                    ref: ref
+                )
                 await live.firstPlayable()
                 return await playStreams(
                     app: app,
@@ -83,8 +94,14 @@ extension MediaDetailModel {
         let rest: @Sendable (String) async -> [MediaStream] = { url in
             guard let ref = StremioRef.parse(url) else { return [] }
             return await Task { @MainActor in
-                let live = await playLookup(app: app, entryURL: entryURL, mediaID: mediaID, title: title,
-                                            tmdb: cinemetaTMDB, ref: ref)
+                let live = await playLookup(
+                    app: app,
+                    entryURL: entryURL,
+                    mediaID: mediaID,
+                    title: title,
+                    tmdb: cinemetaTMDB,
+                    ref: ref
+                )
                 await live.finished()
                 return await playStreams(
                     app: app,
@@ -119,7 +136,8 @@ extension MediaDetailModel {
                 mediaID: mediaID,
                 cinemetaTMDB: tmdb,
                 season: nil,
-                number: 1
+                number: 1,
+                entryURL: entryURL
             ) { tmdbID in
                 let imdb = ref.id.split(separator: ":").first.map(String.init)
                 return SkyStreamTitle(
@@ -167,9 +185,11 @@ enum StremioEntryStore {
         _ meta: StremioMeta,
         target: MediaTarget,
         database: AppDatabase,
-        now: Millis = .now
+        now: Millis = .now,
+        extensionTypes: [String]? = nil
     ) async throws -> MediaUpdateStore.Result {
-        let kind: MediaKind = meta.isMovie ? .movie : .tv
+        let isAnime = StremioAnimeKind.isAnime(id: meta.id, genres: meta.genres, extensionTypes: extensionTypes)
+        let kind: MediaKind = isAnime ? .anime : meta.isMovie ? .movie : .tv
         var record = MediaRecord(kind: kind, sourceID: MediaRecord.stremioSourceID, url: target.url, title: meta.name)
         record.thumbnailURL = meta.poster ?? target.coverURL
         var saved = try await database.networkToLocalMedia(record)
@@ -186,7 +206,14 @@ enum StremioEntryStore {
         guard let id = saved.id else { return MediaUpdateStore.Result(media: saved, added: 0) }
         let ids = Dictionary(StremioLibrary.externalIDs(meta).map { ($0.key, $0.value) }) { first, _ in first }
         try await database.setExternalIDs(mediaID: id, ids)
-        let records = StremioLibrary.episodes(meta).enumerated().map { index, episode in
+        let records = episodeRecords(meta, mediaID: id)
+        let added = try await database.syncEpisodes(records, mediaID: id, now: now)
+        return MediaUpdateStore.Result(media: saved, added: added)
+    }
+
+    /// The entry's episode rows for a Stremio meta (also used when "Watching from" moves an anime here).
+    static func episodeRecords(_ meta: StremioMeta, mediaID id: Int64) -> [MediaEpisodeRecord] {
+        StremioLibrary.episodes(meta).enumerated().map { index, episode in
             var row = MediaEpisodeRecord(
                 mediaID: id,
                 url: episode.url,
@@ -200,8 +227,6 @@ enum StremioEntryStore {
             row.dateUpload = episode.releasedMs ?? 0
             return row
         }
-        let added = try await database.syncEpisodes(records, mediaID: id, now: now)
-        return MediaUpdateStore.Result(media: saved, added: added)
     }
 }
 

@@ -6,6 +6,7 @@ pub mod commands;
 pub mod discover;
 pub mod import;
 pub mod titles;
+pub mod web_login;
 
 use std::{
     collections::HashMap,
@@ -374,10 +375,11 @@ impl TrackingState {
         order
     }
 
-    /// Hardcover counts pages, not chapters, so its `total` is the book's own chapter count (what `progress` is
-    /// measured in); the tracker module turns the fraction into pages. Other trackers keep their own totals.
+    /// Hardcover counts pages, not chapters, and the two novel websites no chapters, so their `total` is the novel's
+    /// own chapter count (what `progress` is measured in); Hardcover turns the fraction into pages. Other trackers
+    /// keep their own totals.
     pub fn fit_total(&self, owner: Owner, local_id: i64, t: TrackerId, row: &mut TrackRow) {
-        if t == TrackerId::Hardcover && owner == Owner::Novel {
+        if t.total_from_novel() && owner == Owner::Novel {
             row.total = self.novel_chapter_count(local_id);
         }
     }

@@ -134,3 +134,17 @@ async fn zangetsu_scripts_are_trusted_on_first_use() {
     ));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cached_catalog_lists_without_asking_the_repos() {
+    let dir = scratch("cached");
+    let (manager, _) = manager(&dir, Arc::new(MemorySettings::default()));
+    manager.add_repository(REPO).await.unwrap();
+    let cold = manager.catalog_cached();
+    assert!(
+        cold.available.is_empty() && cold.failures.is_empty(),
+        "a repo not answered yet is left out"
+    );
+    manager.catalog(false).await;
+    assert!(!manager.catalog_cached().available.is_empty());
+}

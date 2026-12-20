@@ -44,9 +44,13 @@ export const tauriMediaApi: MediaApi = {
     done(commands.mediaSourceSetSetting(sourceId, key, JSON.stringify(value ?? null))),
 
   sourceHome: (provider) => cast(commands.mediaSourceHome(provider)),
+  addonBrowse: (key) => cast(commands.mediaAddonBrowse(key)),
+  addonPage: (key, shelfId, skip) => cast(commands.mediaAddonPage(key, shelfId, skip)),
+  addonSearch: (key, query) => cast(commands.mediaAddonSearch(key, query)),
   catalogPage: (rowId, skip) => cast(commands.mediaCatalogPage(rowId, skip)),
   search: (provider, query, page) => cast(commands.mediaSearch(provider, query, page)),
-  searchAll: (mode, query) => cast(commands.mediaSearchAll(mode, query)),
+  searchProviders: (mode) => cast(commands.mediaSearchProviders(mode)),
+  searchOne: (provider, name, query) => cast(commands.mediaSearchOne(provider, name, query)),
 
   addons: () => cast(commands.stremioAddons()),
   previewAddon: (link) => cast(commands.stremioPreview(link)),
@@ -70,6 +74,7 @@ export const tauriMediaApi: MediaApi = {
       title: card.title,
       kind: card.kind,
       thumbnailUrl: card.thumbnailUrl,
+      originAddon: card.originAddon ?? null,
     }),
   details: (id) => cast(commands.mediaDetails(id)),
   refresh: (id) => commands.mediaRefresh(id),

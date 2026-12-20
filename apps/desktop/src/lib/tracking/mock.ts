@@ -96,6 +96,28 @@ const TRACKERS: Omit<TrackerInfo, 'loggedIn' | 'username'>[] = [
     redirect: '',
     setupHint: null,
   },
+  {
+    tracker: 'novelupdates',
+    name: 'Novel Updates',
+    short: 'NU',
+    color: '#1B6EA8',
+    loginKind: 'web',
+    kinds: ['novel'],
+    configured: true,
+    redirect: '',
+    setupHint: null,
+  },
+  {
+    tracker: 'novellist',
+    name: 'NovelList',
+    short: 'NL',
+    color: '#6D4AFF',
+    loginKind: 'web',
+    kinds: ['novel'],
+    configured: true,
+    redirect: '',
+    setupHint: null,
+  },
 ];
 const IDS: Record<TrackerId, number> = {
   myanimelist: 1,
@@ -105,6 +127,8 @@ const IDS: Record<TrackerId, number> = {
   simkl: 101,
   trakt: 7701,
   hardcover: 7702,
+  novelupdates: 7710,
+  novellist: 7711,
 };
 
 const logged = new Map<TrackerId, string>([

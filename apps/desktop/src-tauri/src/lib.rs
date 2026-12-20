@@ -10,6 +10,7 @@ mod desktop_settings;
 mod dev;
 mod downloads;
 mod jobs;
+mod live_text;
 mod manga;
 mod media;
 mod media_keys;
@@ -19,6 +20,7 @@ mod player;
 mod power;
 mod prefs;
 mod presence;
+mod send_to_tv;
 mod setup_sync;
 mod snapshot;
 mod sync;
@@ -65,7 +67,16 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         manga::commands::manga_update_schedule,
         manga::commands::manga_set_fetch_interval,
         manga::commands::manga_chapters,
+        manga::commands::library_update_preview::<tauri::Wry>,
+        manga::commands::manga_set_never_update::<tauri::Wry>,
+        manga::commands::library_release_dates,
+        manga::commands::library_stored_series,
         manga::commands::manga_set_favorite::<tauri::Wry>,
+        manga::commands::manga_source_info,
+        manga::commands::manga_edit_save::<tauri::Wry>,
+        manga::commands::manga_edit_reset::<tauri::Wry>,
+        manga::commands::cover_preview,
+        manga::commands::manga_set_excluded_scanlators::<tauri::Wry>,
         manga::commands::chapters_set_read::<tauri::Wry>,
         manga::commands::chapters_set_bookmark::<tauri::Wry>,
         manga::commands::chapters_mark_previous_read::<tauri::Wry>,
@@ -84,11 +95,27 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         manga::commands::reader_save_progress::<tauri::Wry>,
         manga::commands::reader_set_bookmarks,
         manga::commands::history_list,
+        manga::commands::stats_data,
+        manga::commands::plan_series,
+        manga::commands::plan_finishes,
+        manga::commands::series_reading,
+        manga::commands::reading_time_record,
+        manga::commands::cover_data_url,
+        manga::commands::habit_pin_exists,
+        manga::commands::habit_pin_set,
+        manga::commands::habit_pin_check,
+        manga::commands::habit_pin_clear,
         manga::commands::history_remove,
         manga::commands::history_clear,
         manga::commands::updates_list,
         manga::commands::library_update_status,
         manga::commands::library_update_start::<tauri::Wry>,
+        manga::commands::reading_pace_samples,
+        live_text::live_text_status,
+        live_text::live_text_download,
+        live_text::live_text_read,
+        send_to_tv::tv_invite,
+        send_to_tv::tv_send,
         manga::commands::backup_preview,
         manga::commands::backup_restore::<tauri::Wry>,
         manga::commands::backup_export::<tauri::Wry>,
@@ -96,6 +123,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         manga::commands::dialog_pick_file,
         manga::commands::dialog_pick_folder,
         manga::commands::dialog_save_file,
+        manga::commands::file_write_base64,
         manga::commands::open_external::<tauri::Wry>,
         manga::commands::challenge_open::<tauri::Wry>,
         media::commands::media_repos,
@@ -108,8 +136,12 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         media::commands::media_source_set_setting,
         media::commands::media_source_home,
         media::commands::media_catalog_page,
+        media::commands::media_addon_browse,
+        media::commands::media_addon_page,
+        media::commands::media_addon_search,
         media::commands::media_search,
-        media::commands::media_search_all::<tauri::Wry>,
+        media::commands::media_search_providers,
+        media::commands::media_search_one::<tauri::Wry>,
         media::commands::stremio_addons,
         media::commands::stremio_preview,
         media::commands::stremio_install,
@@ -310,6 +342,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         tracking::import::tracker_import_preview,
         tracking::import::tracker_import_run::<tauri::Wry>,
         tracking::discover::discover_rows,
+        tracking::discover::manga_recommendations,
         tracking::discover::discover_schedule,
         tracking::discover::discover_because,
         tracking::discover::discover_trending,
@@ -479,6 +512,7 @@ pub fn run() {
                 responder.respond(novels::protocol::handle(state, path, query).await);
             });
         })
+        .manage(std::sync::Arc::new(live_text::LiveTextState::default()))
         .manage(player::PlayerState::default())
         .manage(GlassState::default())
         .invoke_handler(builder.invoke_handler())

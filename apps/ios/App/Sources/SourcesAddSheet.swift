@@ -2,6 +2,7 @@
 import AixRuntime
 import MangaCore
 import MediaCore
+import SourceRuntime
 import SwiftUI
 
 /// "Add": one box for everything. A pasted link is detected (`SourceLinks.detectLink`) and gets the one step it
@@ -74,11 +75,23 @@ struct SourcesAddSheet: View {
     @State private var yorinOffer: YorinServerHub.RepoOffer?
     @State private var yorinAdded = false
     @State private var yorinAdding = false
+    /// The pasted CloudStream repository's name and extensions, shown on the offer card.
+    @State private var yorinPreview: YorinServerHub.RepoPreview?
     private var queue = SourceInstallQueue.shared
+    /// Opens a Yorin server's page (where its CloudStream extensions are installed); the sheet closes first.
+    private let openServer: ((Int64) -> Void)?
+    private let openRepo: ((Int64, String) -> Void)?
 
-    init(initialLink: String = "", onChanged: @escaping () -> Void = {}) {
+    init(
+        initialLink: String = "",
+        onChanged: @escaping () -> Void = {},
+        openServer: ((Int64) -> Void)? = nil,
+        openRepo: ((Int64, String) -> Void)? = nil
+    ) {
+        self.openRepo = openRepo
         self.initialLink = initialLink
         self.onChanged = onChanged
+        self.openServer = openServer
     }
 
     private var languages: [String] {
@@ -118,11 +131,14 @@ struct SourcesAddSheet: View {
                         .padding(.horizontal, 16)
                         .accessibilityIdentifier("sources.add.turnOnExtensions")
                     case let .message(text):
-                        Label(text, systemImage: "info.circle")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .padding(20)
-                        takes
+                        // A repository a Yorin server takes is described on its card instead.
+                        if yorinOffer == nil {
+                            Label(text, systemImage: "info.circle")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .padding(20)
+                            takes
+                        }
                     }
                     if let yorinOffer {
                         yorinOfferCard(yorinOffer)
@@ -612,6 +628,7 @@ struct SourcesAddSheet: View {
         pick = SourcePickState()
         yorinOffer = nil
         yorinAdded = false
+        yorinPreview = nil
         stage = .detecting
         let lower = text.lowercased()
         let special = lower.hasPrefix("stremio://") || lower.hasPrefix("cloudstreamrepo:")
@@ -642,47 +659,169 @@ struct SourcesAddSheet: View {
                 kind = probe
             }
         }
+        // A CloudStream repository shows its card at once; the engine that runs it starts meanwhile.
+        if kind == .skystreamRepo, await offerCloudStream(text) {
+            return
+        }
         do {
             try await open(kind, text: target?.absoluteString ?? text, address: target)
-            yorinOffer = await app.yorinServer.offer(for: text)
+            await loadYorinOffer(text)
             if !siblingCandidates.isEmpty, let target {
                 await attachSiblings(siblingCandidates, to: target)
             }
         } catch is CancellationError {
             stage = .input
         } catch {
-            stage = .message(error.localizedDescription)
-            yorinOffer = await app.yorinServer.offer(for: text)
+            // Keep the spinner while a Yorin server (this iPhone's engine takes a few seconds to start) is asked:
+            // a CloudStream link must not say "can't add" first and show its card later.
+            let original = error.localizedDescription
+            stage = .detecting
+            await loadYorinOffer(text)
+            if case .detecting = stage {
+                stage = .message(original)
+            }
         }
     }
 
-    /// "Add to Yorin server": the pasted Mihon or CloudStream repository goes to the connected server, which runs
-    /// its extensions (the on-iPhone path, when there is one, is the Add button above).
+    /// Shows a CloudStream repository's card without waiting for an engine: a connected server that runs
+    /// CloudStream takes it, else this iPhone's engine, which starts now in the background (Add waits for it).
+    /// False when the link isn't a CloudStream repository (a SkyStream one goes the usual way).
+    private func offerCloudStream(_ text: String) async -> Bool {
+        guard let found = await app.yorinServer.classifyRepository(text), found.kind == .cloudstream else {
+            return false
+        }
+        var offer = app.yorinServer.quickCloudStreamOffer(url: found.url)
+        if offer?.serverID == YorinServerHub.thisIPhonePending, !app.localExtensions.enabled {
+            offer = nil
+        }
+        guard let offer else {
+            stage = app.localExtensions.enabled ? .message(Self.cloudStreamUnavailable(app.localExtensions))
+                : .needsExtensions("This is a CloudStream repository. Its extensions run on this iPhone, "
+                    + "with Run extensions on this iPhone turned on.")
+            return true
+        }
+        yorinOffer = offer
+        stage = .message("")
+        if offer.serverID == YorinServerHub.thisIPhonePending {
+            let hub = app.yorinServer
+            Task { _ = await hub.connectOnThisIPhone() }
+        }
+        yorinPreview = await YorinServerHub.cloudStreamPreview(found.url)
+        return true
+    }
+
+    private func loadYorinOffer(_ text: String) async {
+        let offer = await app.yorinServer.offer(for: text)
+        if let offer, offer.kind == .cloudstream {
+            yorinPreview = await YorinServerHub.cloudStreamPreview(offer.url)
+        }
+        yorinOffer = offer
+        if offer == nil, case .detecting = stage,
+           let found = await app.yorinServer.classifyRepository(text), found.kind == .cloudstream {
+            stage = .message(Self.cloudStreamUnavailable(app.localExtensions))
+        }
+    }
+
+    /// Why a CloudStream repository can't be added here: the beta is off, the runtime isn't ready, or the engine
+    /// failed to start (with its reason).
+    static func cloudStreamUnavailable(_ hub: LocalExtensionsHub) -> String {
+        guard hub.enabled else {
+            return "CloudStream repositories run on this iPhone: turn on Run extensions on this iPhone in "
+                + "Settings \u{203A} Sources \u{203A} Manga, then add the link again."
+        }
+        if hub.download.isBusy {
+            return "Updating extensions on this iPhone…"
+        }
+        if let error = hub.cloudStreamError {
+            return "Extensions on this iPhone couldn't start the CloudStream engine (\(error)). Close the app "
+                + "fully and open it again, then add the link again."
+        }
+        switch hub.runtime {
+        case let .failed(error):
+            return "The extension runtime on this iPhone couldn't start (\(error))."
+        case .running:
+            return YorinServerNoAnswer.message(isOnThisIPhone: true, serverName: "This iPhone", engine: .running).text
+                + " Close the app fully and open it again, or try again in a moment."
+        default:
+            return "The extension runtime is still getting ready on this iPhone. Try again in a moment."
+        }
+    }
+
+    /// The pasted Mihon or CloudStream repository, and the Yorin server that runs its extensions (this iPhone's
+    /// CloudStream engine, or a connected server): what it is, what's in it, where it runs, Add, then Open.
     private func yorinOfferCard(_ offer: YorinServerHub.RepoOffer) -> some View {
         let engine = offer.kind == .mihon ? "Mihon" : "CloudStream"
-        return HStack(spacing: 12) {
-            Image(systemName: "server.rack")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(palette.readableAccent(on: palette.background))
-                .frame(width: 40, height: 40)
-                .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(yorinAdded ? "Added to \(offer.serverName)" : "Add to Yorin server").font(.body.weight(.semibold))
-                Text(yorinAdded ? "Install its \(engine) extensions on the server's page."
-                    : "\(offer.serverName) runs \(engine) extensions for this phone.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        let onThisIPhone = offer.serverID == YorinServerHub.thisIPhonePending
+            || app.yorinServer.server(offer.serverID)?.isOnThisIPhone == true
+        let name = yorinPreview?.name ?? "\(engine) repository"
+        let count = yorinPreview.map { "\($0.extensions.count) extension\($0.extensions.count == 1 ? "" : "s")" }
+        let names = yorinPreview.map { preview in
+            let shown = preview.extensions.prefix(4).joined(separator: ", ")
+            return preview.extensions.count > 4 ? shown + " and \(preview.extensions.count - 4) more" : shown
+        }
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                SourceIcon(name: name, size: 44)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(name).font(.headline).lineLimit(2)
+                    HStack(spacing: 6) {
+                        SourceKindBadge(text: engine.uppercased())
+                        Text(count.map { "Repository · \($0)" } ?? "Repository")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
-            Spacer(minLength: 4)
-            if yorinAdding {
-                ProgressView()
-            } else if !yorinAdded {
-                Button("Add") { Task { await addToYorinServer(offer) } }
-                    .buttonStyle(.borderedProminent)
+            if let description = yorinPreview?.description {
+                Text(description).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+            }
+            if let names, !names.isEmpty {
+                Text(names).font(.subheadline).lineLimit(3)
+            }
+            Label(
+                onThisIPhone ? "Its extensions run on this iPhone (beta)." :
+                    "Its extensions run on \(offer.serverName).",
+                systemImage: onThisIPhone ? "iphone" : "server.rack"
+            )
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            if yorinAdded {
+                Label(
+                    offer.kind == .cloudstream ? "Added. Install its extensions from its list."
+                        : "Added. Install its extensions on \(offer.serverName)'s page.",
+                    systemImage: "checkmark.circle.fill"
+                )
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.green)
+                if offer.kind == .cloudstream, let openRepo {
+                    Button("Open \(name)") {
+                        dismiss()
+                        openRepo(offer.serverID, offer.url)
+                    }
+                    .buttonStyle(SourcesPrimaryButtonStyle())
+                    .accessibilityIdentifier("sources.add.yorinServer.open")
+                } else if let openServer {
+                    Button("Open \(offer.serverName)") {
+                        dismiss()
+                        openServer(offer.serverID)
+                    }
+                    .buttonStyle(SourcesPrimaryButtonStyle())
+                    .accessibilityIdentifier("sources.add.yorinServer.open")
+                }
+            } else if yorinAdding {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text(offer.serverID == YorinServerHub.thisIPhonePending
+                        ? "Starting CloudStream on this iPhone…" : "Adding…")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+            } else {
+                Button("Add repository") { Task { await addToYorinServer(offer) } }
+                    .buttonStyle(SourcesPrimaryButtonStyle())
                     .accessibilityIdentifier("sources.add.yorinServer")
             }
         }
-        .padding(14)
+        .padding(16)
         .sourcesCard()
         .padding(.horizontal, 16)
         .padding(.top, 16)
@@ -692,12 +831,13 @@ struct SourcesAddSheet: View {
         yorinAdding = true
         defer { yorinAdding = false }
         do {
-            try await app.yorinServer.add(offer)
+            yorinOffer = try await app.yorinServer.add(offer)
             yorinAdded = true
             error = nil
             onChanged()
         } catch {
-            self.error = error.localizedDescription
+            self.error = offer.serverID == YorinServerHub.thisIPhonePending
+                ? Self.cloudStreamUnavailable(app.localExtensions) : error.localizedDescription
         }
     }
 

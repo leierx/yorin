@@ -1,0 +1,20 @@
+[package]
+name = "yorin-ocr"
+description = "Live text for the manga reader: offline OCR of a page image (ocrs on the rten engine, pure Rust), word and line boxes as fractions of the page."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ocrs = { version = "0.14", default-features = false, features = ["onnx"] }
+rten = { version = "0.28", default-features = false }
+rten-imageproc = "0.28"
+rten-tensor = "0.28"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+sha2 = "0.10"
+serde.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

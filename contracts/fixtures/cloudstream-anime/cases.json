@@ -1,0 +1,428 @@
+{
+  "about": "CloudStream extensions on a Yorin Server (managed Stremio add-ons) in Anime and in Movies & TV. 'modes': which Browse modes an extension serves from its tvTypes. A type is an anime type when, lowercased, it contains 'anime' or is 'ova' (Anime, AnimeMovie, OVA). All types anime: Anime only. Some anime, some not: both. No anime type, or types unknown (null or empty): Movies & TV only. Used by Browse, Customize Browse, the Sources page and search. 'matches': 'Watching from' an extension, which of its search results is the anime. Score = best TitleSimilarity (iOS TitleSimilarity, Android TitleMatcher.similarity, desktop titles::score) of the candidate's name against each of the anime's titles; a candidate is skipped when both years are known and differ by more than 1; the best score at or above 88 (AnimeMatch.accept) wins, the first wins a tie (the extension's order); none: null. 'expect' is the winning candidate's id.",
+  "modes": [
+    {
+      "name": "anime-only",
+      "types": [
+        "Anime",
+        "AnimeMovie",
+        "OVA"
+      ],
+      "anime": true,
+      "moviesTV": false
+    },
+    {
+      "name": "anime-movie-only",
+      "types": [
+        "AnimeMovie"
+      ],
+      "anime": true,
+      "moviesTV": false
+    },
+    {
+      "name": "ova-only",
+      "types": [
+        "OVA"
+      ],
+      "anime": true,
+      "moviesTV": false
+    },
+    {
+      "name": "lowercase-ova",
+      "types": [
+        "ova"
+      ],
+      "anime": true,
+      "moviesTV": false
+    },
+    {
+      "name": "movies-and-tv",
+      "types": [
+        "Movie",
+        "TvSeries"
+      ],
+      "anime": false,
+      "moviesTV": true
+    },
+    {
+      "name": "live-and-torrent",
+      "types": [
+        "Live",
+        "Torrent"
+      ],
+      "anime": false,
+      "moviesTV": true
+    },
+    {
+      "name": "cartoon-and-drama",
+      "types": [
+        "Cartoon",
+        "AsianDrama",
+        "Documentary"
+      ],
+      "anime": false,
+      "moviesTV": true
+    },
+    {
+      "name": "mixed",
+      "types": [
+        "Anime",
+        "Movie"
+      ],
+      "anime": true,
+      "moviesTV": true
+    },
+    {
+      "name": "mixed-ova-and-series",
+      "types": [
+        "OVA",
+        "TvSeries"
+      ],
+      "anime": true,
+      "moviesTV": true
+    },
+    {
+      "name": "empty",
+      "types": [],
+      "anime": false,
+      "moviesTV": true
+    },
+    {
+      "name": "unknown",
+      "types": null,
+      "anime": false,
+      "moviesTV": true
+    }
+  ],
+  "matches": [
+    {
+      "name": "exact-title-beats-earlier-close-one",
+      "titles": [
+        "Sousou no Frieren",
+        "Frieren: Beyond Journey's End"
+      ],
+      "year": 2023,
+      "candidates": [
+        {
+          "id": "a",
+          "type": "series",
+          "name": "Sousou no Frieren Movie",
+          "year": null
+        },
+        {
+          "id": "b",
+          "type": "series",
+          "name": "Frieren: Beyond Journey's End",
+          "year": 2023
+        }
+      ],
+      "expect": "b"
+    },
+    {
+      "name": "romaji-listing",
+      "titles": [
+        "Shingeki no Kyojin",
+        "Attack on Titan"
+      ],
+      "year": 2013,
+      "candidates": [
+        {
+          "id": "a",
+          "type": "series",
+          "name": "Shingeki no Kyojin",
+          "year": 2013
+        }
+      ],
+      "expect": "a"
+    },
+    {
+      "name": "season-ii-is-not-season-iii",
+      "titles": [
+        "Mob Psycho 100 II"
+      ],
+      "year": null,
+      "candidates": [
+        {
+          "id": "a",
+          "type": "series",
+          "name": "Mob Psycho 100 III"
+        }
+      ],
+      "expect": null
+    },
+    {
+      "name": "right-season-among-others",
+      "titles": [
+        "Mob Psycho 100 II"
+      ],
+      "year": null,
+      "candidates": [
+        {
+          "id": "a",
+          "type": "series",
+          "name": "Mob Psycho 100 III"
+        },
+        {
+          "id": "b",
+          "type": "series",
+          "name": "Mob Psycho 100 II"
+        }
+      ],
+      "expect": "b"
+    },
+    {
+      "name": "year-off-by-two-rejected",
+      "titles": [
+        "Death Note"
+      ],
+      "year": 2006,
+      "candidates": [
+        {
+          "id": "a",
+          "type": "series",
+          "name": "Death Note",
+          "year": 2008
+        }
+      ],
+      "expect": null
+    },
+    {
+      "name": "year-off-by-one-kept",
+      "titles": [
+        "Death Note"
+      ],
+      "year": 2006,
+      "candidates": [
+        {
+          "id": "a",
+          "type": "series",
+          "name": "Death Note",
+          "year": 2007
+        }
+      ],
+      "expect": "a"
+    },
+    {
+      "name": "far-year-rejected",
+      "titles": [
+        "Death Note"
+      ],
+      "year": 2006,
+      "candidates": [
+        {
+          "id": "a",
+          "type": "series",
+          "name": "Death Note",
+          "year": 2020
+        }
+      ],
+      "expect": null
+    },
+    {
+      "name": "unknown-year-ours",
+      "titles": [
+        "Death Note"
+      ],
+      "year": null,
+      "candidates": [
+        {
+          "id": "a",
+          "type": "series",
+          "name": "Death Note",
+          "year": 2020
+        }
+      ],
+      "expect": "a"
+    },
+    {
+      "name": "unknown-year-theirs",
+      "titles": [
+        "Death Note"
+      ],
+      "year": 2006,
+      "candidates": [
+        {
+          "id": "a",
+          "type": "series",
+          "name": "Death Note"
+        }
+      ],
+      "expect": "a"
+    },
+    {
+      "name": "close-but-different-title",
+      "titles": [
+        "Naruto"
+      ],
+      "year": null,
+      "candidates": [
+        {
+          "id": "a",
+          "type": "series",
+          "name": "Boruto"
+        }
+      ],
+      "expect": null
+    },
+    {
+      "name": "nothing-close",
+      "titles": [
+        "One Piece"
+      ],
+      "year": null,
+      "candidates": [
+        {
+          "id": "a",
+          "type": "movie",
+          "name": "Cars"
+        }
+      ],
+      "expect": null
+    },
+    {
+      "name": "tie-keeps-the-extensions-order",
+      "titles": [
+        "Death Note"
+      ],
+      "year": null,
+      "candidates": [
+        {
+          "id": "a",
+          "type": "series",
+          "name": "Death Note"
+        },
+        {
+          "id": "b",
+          "type": "series",
+          "name": "Death Note"
+        }
+      ],
+      "expect": "a"
+    },
+    {
+      "name": "no-candidates",
+      "titles": [
+        "Death Note"
+      ],
+      "year": null,
+      "candidates": [],
+      "expect": null
+    }
+  ],
+  "aboutMoves": "'moves': switching a title's source (Watching from) moves its stored episode rows to the new source's list in one transaction. 'stored' are the stored rows' urls (episode numbers 1, 2, 3 ... in order); 'incoming' the new source's episodes. A url listed twice keeps the first; rows that take each other's urls must not collide on the (media, url) key. 'expect' is the episode urls after the move in the new source's order, 'kept' which stored row (by its old url) carries on under which new url (its progress kept); stored rows not in 'kept' are gone.",
+  "moves": [
+    {
+      "name": "plain",
+      "stored": [
+        "/a/1",
+        "/a/2",
+        "/a/3"
+      ],
+      "incoming": [
+        {
+          "url": "/b/1",
+          "number": 1
+        },
+        {
+          "url": "/b/2",
+          "number": 2
+        }
+      ],
+      "expect": [
+        "/b/1",
+        "/b/2"
+      ],
+      "kept": {
+        "/a/1": "/b/1",
+        "/a/2": "/b/2"
+      }
+    },
+    {
+      "name": "duplicate-incoming-url-keeps-the-first",
+      "stored": [
+        "old/1"
+      ],
+      "incoming": [
+        {
+          "url": "x",
+          "number": 1
+        },
+        {
+          "url": "x",
+          "number": 2
+        },
+        {
+          "url": "y",
+          "number": 3
+        }
+      ],
+      "expect": [
+        "x",
+        "y"
+      ],
+      "kept": {
+        "old/1": "x"
+      }
+    },
+    {
+      "name": "overlapping-urls-in-another-order",
+      "stored": [
+        "u/1",
+        "u/2",
+        "u/3"
+      ],
+      "incoming": [
+        {
+          "url": "u/2",
+          "number": 1
+        },
+        {
+          "url": "u/1",
+          "number": 2
+        },
+        {
+          "url": "u/1",
+          "number": 3
+        },
+        {
+          "url": "u/4",
+          "number": 4
+        }
+      ],
+      "expect": [
+        "u/2",
+        "u/1",
+        "u/4"
+      ],
+      "kept": {
+        "u/1": "u/2",
+        "u/2": "u/1"
+      }
+    },
+    {
+      "name": "same-urls-new-source",
+      "stored": [
+        "e/1",
+        "e/2"
+      ],
+      "incoming": [
+        {
+          "url": "e/1",
+          "number": 1
+        },
+        {
+          "url": "e/2",
+          "number": 2
+        }
+      ],
+      "expect": [
+        "e/1",
+        "e/2"
+      ],
+      "kept": {
+        "e/1": "e/1",
+        "e/2": "e/2"
+      }
+    }
+  ]
+}

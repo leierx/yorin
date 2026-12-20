@@ -43,6 +43,7 @@ yorin-server-host = { path = "../crates/yorin-server-host" }
 yorin-torrent = { path = "../crates/yorin-torrent" }
 yorin-torbox = { path = "../crates/yorin-torbox" }
 yorin-track = { path = "../crates/yorin-track" }
+yorin-ocr = { path = "../crates/yorin-ocr" }
 yorin-presence = { path = "../crates/yorin-presence" }
 # Discord Rich Presence over the local IPC socket (no login, no secret).
 discord-rich-presence = "1"
@@ -53,8 +54,11 @@ futures-util = { version = "0.3", default-features = false, features = ["std", "
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
 keyring = { version = "3", features = ["apple-native", "windows-native", "linux-native"] }
 sha2 = "0.10"
-tokio = { version = "1", features = ["signal", "sync", "time", "rt", "fs", "macros", "io-util"] }
+tokio = { version = "1", features = ["signal", "sync", "time", "rt", "fs", "macros", "io-util", "net"] }
 base64 = "0.22"
+# Send to TV: the transfer is sealed with AES-256-GCM, as the Android TV app opens it.
+aes-gcm = "0.10"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 url = "2"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 rfd = { version = "0.15", default-features = false, features = ["tokio", "xdg-portal"] }

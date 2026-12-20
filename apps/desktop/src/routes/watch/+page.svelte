@@ -22,6 +22,8 @@
   import { isSubtitleFile } from '$lib/player/subtitle-langs';
   import { isTauri } from '$lib/platform';
   import { mediaApi } from '$lib/media';
+  import SourceMark from '$lib/media/SourceMark.svelte';
+  import { sourceOfChoice, sourceOfProvider } from '$lib/media/watch-source';
   import type { WatchChoices } from '$lib/media/types';
 
   /**
@@ -55,12 +57,21 @@
   let watch = $state<WatchChoices | null>(null);
   let switching = $state<string | null>(null);
   $effect(() => {
-    const id = p.session?.mediaId;
-    if (!sourcesOpen || id == null) return;
+    const id =
+      p.session?.mediaId ??
+      (page.url.searchParams.get('media') ? Number(page.url.searchParams.get('media')) : null);
+    if (id == null) return;
     void mediaApi
       .watchChoices(id)
       .then((w) => (watch = w))
       .catch(() => (watch = null));
+  });
+  /** The source the stream actually comes from (its provider), else, while one is still found, the title's choice. */
+  const playingFrom = $derived.by(() => {
+    const s = p.session?.stream;
+    if (s) return sourceOfProvider(s.providerId, s.providerName, watch?.choices ?? []);
+    const c = watch?.choices.find((x) => x.key === watch?.current);
+    return c ? sourceOfChoice(c) : null;
   });
 
   async function switchSource(key: string) {
@@ -184,7 +195,7 @@
   {model}
   title={p.seriesTitle || p.intro?.title || ''}
   loading={intro}
-  subtitle={p.fatal ? '' : p.subtitleLabel}
+  subtitle={p.fatal || !p.session || p.isMovie ? '' : (p.session.episodeLabel ?? '')}
   ontitle={isPopout ? undefined : openTitle}
   onclose={close}
   marks={p.marks}
@@ -193,6 +204,13 @@
   bind:statsOpen
   subtitleTools={p}
 >
+  {#snippet from()}
+    {#if playingFrom && !p.fatal}
+      <span>Playing from</span>
+      <SourceMark {...playingFrom} size={14} glass />
+    {/if}
+  {/snippet}
+
   {#snippet tools()}
     {#if isPopout}
       <button
@@ -262,7 +280,14 @@
         logoUrl={p.intro?.logoUrl}
         backdropUrl={p.intro?.backdropUrl}
         status={p.p2pLoading ?? p.p2pText}
-      />
+      >
+        {#snippet from()}
+          {#if playingFrom}
+            <span class="pf">Playing from</span>
+            <SourceMark {...playingFrom} size={16} glass />
+          {/if}
+        {/snippet}
+      </IntroScreen>
     {/if}
     {#if p.fatal}
       <div class="dead">
@@ -391,7 +416,7 @@
           disabled={switching != null}
           onclick={() => void switchSource(c.key)}
         >
-          <span>{c.name}</span>
+          <SourceMark {...sourceOfChoice(c)} size={18} glass />
           {#if switching === c.key}<span class="hint">
               Switching…
             </span>{:else if c.key === watch.current}<Check size={16} />{/if}

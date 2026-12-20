@@ -39,6 +39,10 @@ struct ReleaseNotes: Identifiable, Equatable {
     /// Newest first.
     static var all: [ReleaseNotes] {
         [
+            cloudStreamInstalls2026,
+            sourceKinds2026,
+            discordNovels2026,
+            iphoneExtensions2026,
             yorinServer2026,
             removeServers2026,
             browseSources2026,
@@ -625,9 +629,168 @@ extension ReleaseNotes {
 }
 
 extension ReleaseNotes {
+    /// 0.22.27: Install on this iPhone waits for the engine; extension runtime 6 accepts outdated repository checksums.
+    private static var cloudStreamInstalls2026: ReleaseNotes {
+        ReleaseNotes(
+            id: "2026-12-cloudstream-installs",
+            version: "0.22.27",
+            title: "CloudStream installs that work",
+            date: DateComponents(year: 2026, month: 12),
+            highlights: [
+                Highlight(
+                    systemImage: "arrow.down.circle.fill",
+                    color: .blue,
+                    title: "Install on this iPhone just works",
+                    detail: "Run extensions on this iPhone starts the engine and waits for it, so the first install "
+                        + "no longer needs Try again. A stopped engine restarts once, and you see clear messages with "
+                        + "a Restart button."
+                ),
+                Highlight(
+                    systemImage: "puzzlepiece.extension.fill",
+                    color: .purple,
+                    title: "More CloudStream extensions install",
+                    detail: "Extensions whose repository lists an outdated checksum install again. The app downloads "
+                        + "the new engine once at launch and keeps your extensions."
+                ),
+            ]
+        )
+    }
+}
+
+extension ReleaseNotes {
+    /// 0.22.26: source icons and kinds, CloudStream for anime, seasons, search per source, fewer crashes.
+    private static var sourceKinds2026: ReleaseNotes {
+        ReleaseNotes(
+            id: "2026-12-source-kinds",
+            version: "0.22.26",
+            title: "Sources you can tell apart",
+            date: DateComponents(year: 2026, month: 12),
+            highlights: [
+                Highlight(
+                    systemImage: "square.stack.3d.up.fill",
+                    color: .blue,
+                    title: "Source icons and kinds",
+                    detail: "Watching from, the player and Where to watch show each source's icon and a small "
+                        + "badge: Aniyomi, CloudStream, Stremio or Extension. A Playing from line says which one "
+                        + "you are using."
+                ),
+                Highlight(
+                    systemImage: "play.rectangle.fill",
+                    color: .purple,
+                    title: "CloudStream for anime",
+                    detail: "CloudStream extensions made for anime show up in Browse \u{203A} Anime, in search and "
+                        + "in Watching from. Play uses the source you chose."
+                ),
+                Highlight(
+                    systemImage: "list.number",
+                    color: .orange,
+                    title: "Seasons for anime sources",
+                    detail: "An anime source that lists one long episode list now opens with the seasons picker."
+                ),
+                Highlight(
+                    systemImage: "magnifyingglass",
+                    color: .indigo,
+                    title: "Search by source",
+                    detail: "Movies & TV and Anime show each source and add-on catalog as it answers, and a "
+                        + "source that hangs no longer loads forever."
+                ),
+                Highlight(
+                    systemImage: "ladybug.fill",
+                    color: .green,
+                    title: "Fewer crashes",
+                    detail: "Background updates and downloads no longer crash, extensions keep working after the "
+                        + "engine update, and switching a source works again."
+                ),
+            ]
+        )
+    }
+}
+
+extension ReleaseNotes {
+    /// 0.22.25: Discord status in the release app, novel trackers, extensions on this iPhone update themselves.
+    private static var discordNovels2026: ReleaseNotes {
+        ReleaseNotes(
+            id: "2026-12-discord-novel-sites",
+            version: "0.22.25",
+            title: "Discord status and novel trackers",
+            date: DateComponents(year: 2026, month: 12),
+            highlights: [
+                Highlight(
+                    systemImage: "person.crop.circle.badge.checkmark",
+                    color: .indigo,
+                    title: "Discord status",
+                    detail: "Show what you watch or read on your Discord profile. "
+                        + "Turn it on in Settings \u{203A} Discord; it now works in the release app."
+                ),
+                Highlight(
+                    systemImage: "books.vertical.fill",
+                    color: .orange,
+                    title: "Novel Updates and NovelList",
+                    detail: "Track your novels on both. Sign in under Settings \u{203A} Tracking \u{203A} Novel sites."
+                ),
+                Highlight(
+                    systemImage: "arrow.triangle.2.circlepath",
+                    color: .blue,
+                    title: "The extension engine updates itself",
+                    detail: "The engine that runs extensions on this iPhone updates at launch, and the app tells "
+                        + "you once. Your extensions and repositories are kept."
+                ),
+            ]
+        )
+    }
+}
+
+extension ReleaseNotes {
     /// 0.22.17: customizable title pages, the other title under the name, three lines of description.
     /// 0.22.18: the chapter selection bar gives feedback.
     /// 0.22.20: remove a server from Settings › Sources.
+    private static var iphoneExtensions2026: ReleaseNotes {
+        ReleaseNotes(
+            id: "2026-12-iphone-extensions",
+            version: "0.22.24",
+            title: "Extensions on this iPhone",
+            date: DateComponents(year: 2026, month: 12),
+            highlights: [
+                Highlight(
+                    systemImage: "iphone",
+                    color: .indigo,
+                    title: "Extensions on this iPhone (beta)",
+                    detail: "Mihon manga extensions now run on the iPhone itself, without a server. "
+                        + "Turn on Run extensions on this iPhone in Settings \u{203A} Sources \u{203A} Manga, "
+                        + "then add a Mihon repository there. Some extensions may not work yet."
+                ),
+                Highlight(
+                    systemImage: "checkmark.shield.fill",
+                    color: .green,
+                    title: "Checked before it runs",
+                    detail: "The app downloads the extension runtime once, about 42 MB, "
+                        + "and checks it against Yorin's signature before using it."
+                ),
+                Highlight(
+                    systemImage: "play.rectangle.on.rectangle.fill",
+                    color: .orange,
+                    title: "CloudStream on this iPhone (beta)",
+                    detail: "Add a CloudStream repository in Browse and install its extensions right there. "
+                        + "They run on this iPhone, no computer needed."
+                ),
+                Highlight(
+                    systemImage: "book.fill",
+                    color: .pink,
+                    title: "A redesigned book reader",
+                    detail: "The book reader now works like the manga reader, with Continuous mode, auto-scroll, "
+                        + "text selection with Highlight, and a read-aloud panel with a sleep timer."
+                ),
+                Highlight(
+                    systemImage: "arrow.down.circle.fill",
+                    color: .blue,
+                    title: "Downloads keep the page order",
+                    detail: "With some sources, downloaded chapters had their pages mixed up. "
+                        + "Download those chapters again to fix them."
+                ),
+            ]
+        )
+    }
+
     private static var yorinServer2026: ReleaseNotes {
         ReleaseNotes(
             id: "2026-12-yorin-server",

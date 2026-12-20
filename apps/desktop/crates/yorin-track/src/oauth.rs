@@ -34,6 +34,8 @@ pub fn slug(tracker: TrackerId) -> &'static str {
         TrackerId::Trakt => "trakt",
         TrackerId::Simkl => "simkl",
         TrackerId::Hardcover => "hardcover",
+        TrackerId::NovelUpdates => "novelupdates",
+        TrackerId::NovelList => "novellist",
     }
 }
 
@@ -92,7 +94,12 @@ impl Clients {
             TrackerId::Simkl => self.simkl.as_deref(),
             _ => Some(""),
         };
-        id.filter(|s| !s.is_empty() || matches!(tracker, TrackerId::Kitsu | TrackerId::MangaUpdates | TrackerId::Hardcover))
+        id.filter(|s| !s.is_empty() || matches!(tracker, TrackerId::Kitsu
+                    | TrackerId::MangaUpdates
+                    | TrackerId::Hardcover
+                    | TrackerId::NovelUpdates
+                    | TrackerId::NovelList
+            ))
             .ok_or_else(|| {
                 TrackError::NotConfigured(format!(
                     "{} needs a desktop client id. Register one with the redirect {} and set it in trackers.json (see the desktop README, \"Tracker clients\").",

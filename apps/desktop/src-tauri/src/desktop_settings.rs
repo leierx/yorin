@@ -15,7 +15,7 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 use yorin_sync::model::{Stamped, SyncSettingValue};
 
@@ -23,6 +23,128 @@ use crate::commands::AppError;
 
 /// Keys in backups and sync start with this; the phones ignore them.
 pub const PREFIX: &str = "desktop.";
+/// The synced setting this replaced, and the ledger entry that says it was carried over.
+const OLD_PERSONAL: &str = "desktop.personal";
+const MIGRATED: &str = "migrated.desktop.personal";
+
+/// The phones' own settings keys desktop shares in folder sync: the reader's scores and notes, binge queue, top lists
+/// and chapters a day, each a JSON string in the iOS format (`App/Personal/PersonalStore.swift`; the webview's
+/// `personal` setting holds them as one object, `src/lib/manga/personal.ts`).
+pub const PHONE_KEYS: [(&str, &str); 4] = [
+    ("personal_ratings", "ratings"),
+    ("personal_binge_queue", "queue"),
+    ("personal_top_lists", "lists"),
+    ("personal_binge_daily_counts", "dailyCounts"),
+];
+
+/// Keys sorted at every level, as Swift's `.sortedKeys` writes them.
+fn sorted(v: &Value) -> Value {
+    match v {
+        Value::Object(o) => {
+            let mut keys: Vec<_> = o.keys().collect();
+            keys.sort();
+            Value::Object(keys.into_iter().map(|k| (k.clone(), sorted(&o[k]))).collect())
+        }
+        Value::Array(a) => Value::Array(a.iter().map(sorted).collect()),
+        other => other.clone(),
+    }
+}
+
+fn is_empty(v: &Value) -> bool {
+    v.as_object().is_some_and(Map::is_empty) || v.as_array().is_some_and(Vec::is_empty)
+}
+
+/// Scores without a score leave the field out (Swift omits nil); empty entries are dropped.
+fn phone_value(field: &str, v: &Value) -> Value {
+    if field != "ratings" {
+        return sorted(v);
+    }
+    let Some(o) = v.as_object() else { return json!({}) };
+    let mut out = Map::new();
+    for (k, r) in o {
+        let mut r = r.as_object().cloned().unwrap_or_default();
+        if r.get("score").is_some_and(Value::is_null) {
+            r.remove("score");
+        }
+        r.entry("note").or_insert(Value::String(String::new()));
+        out.insert(k.clone(), Value::Object(r));
+    }
+    sorted(&Value::Object(out))
+}
+
+/// The phones' `personal_*` keys from the webview's `personal` setting. A key is written once it has content, or
+/// when `known` says it was shared before (so emptying a list reaches the phones; a fresh desktop never wipes theirs).
+pub fn phone_export(settings: &Value, known: impl Fn(&str) -> bool) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    let Some(p) = settings.get("personal").filter(|p| p.is_object()) else {
+        return out;
+    };
+    for (key, field) in PHONE_KEYS {
+        let Some(v) = p.get(field) else { continue };
+        if is_empty(v) && !known(key) {
+            continue;
+        }
+        out.insert(key.to_string(), phone_value(field, v).to_string());
+    }
+    out
+}
+
+/// Writes incoming `personal_*` values (iOS format) into the `personal` setting; unreadable ones are skipped.
+/// Returns the fields that changed.
+pub fn apply_phone(settings: &mut Value, incoming: &BTreeMap<String, String>) -> Vec<String> {
+    if !settings.is_object() {
+        *settings = Value::Object(Map::new());
+    }
+    let obj = settings.as_object_mut().expect("an object");
+    let personal = obj.entry("personal").or_insert_with(|| json!({}));
+    if !personal.is_object() {
+        *personal = json!({});
+    }
+    let mut changed = vec![];
+    if let Some(old) = incoming
+        .get(OLD_PERSONAL)
+        .and_then(|t| serde_json::from_str::<Value>(t).ok())
+    {
+        let p = personal.as_object_mut().expect("an object");
+        for (_, field) in PHONE_KEYS {
+            let (Some(v), true) = (old.get(field), p.get(field).is_none_or(is_empty)) else {
+                continue;
+            };
+            if !is_empty(v) {
+                p.insert(field.into(), v.clone());
+                changed.push(field.to_string());
+            }
+        }
+    }
+    for (key, field) in PHONE_KEYS {
+        let Some(text) = incoming.get(key) else { continue };
+        let Ok(mut v) = serde_json::from_str::<Value>(text) else {
+            continue;
+        };
+        let fits = match field {
+            "queue" | "lists" => v.is_array(),
+            _ => v.is_object(),
+        };
+        if !fits {
+            continue;
+        }
+        if field == "ratings" {
+            // Swift leaves a missing score out: the webview keeps it as null.
+            if let Some(o) = v.as_object_mut() {
+                for r in o.values_mut().filter_map(Value::as_object_mut) {
+                    r.entry("score").or_insert(Value::Null);
+                }
+            }
+        }
+        let p = personal.as_object_mut().expect("an object");
+        if p.get(field) != Some(&v) {
+            p.insert(field.into(), v);
+            changed.push(field.to_string());
+        }
+    }
+    changed
+}
+
 /// Tells the webview to reload its settings (a restore or another desktop changed them).
 pub const EVENT_SETTINGS: &str = "settings-changed";
 
@@ -138,6 +260,155 @@ pub fn apply(settings: &mut Value, incoming: &BTreeMap<String, String>) -> Vec<S
     changed
 }
 
+// MARK: reading habits under the phones' keys
+
+/// How a phone setting is stored: the type folder sync tags it with.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Kind {
+    Bool,
+    Int,
+    Str,
+    Strs,
+}
+
+/// The phones' settings desktop shares by the same name and format (`docs/reading-plan.md`, the contract in
+/// `contracts/fixtures/reading-plan`): key, where it lives in `settings.json`, its type and its default (JSON; a
+/// value still at its default is not published unless it was before, so a fresh desktop never overrides a phone).
+const HABIT_KEYS: &[(&str, &[&str], Kind, &str)] = &[
+    (
+        "habits_daily_goal_enabled",
+        &["habits", "goalEnabled"],
+        Kind::Bool,
+        "false",
+    ),
+    ("habits_daily_goal", &["habits", "dailyGoal"], Kind::Int, "5"),
+    ("habits_reader_toast", &["habits", "readerToast"], Kind::Bool, "true"),
+    ("habits_pick_up_again", &["habits", "pickUpAgain"], Kind::Bool, "true"),
+    ("habits_reading_lock", &["habits", "readingLock"], Kind::Bool, "false"),
+    ("habits_goal_mode", &["habits", "goalMode"], Kind::Str, "\"number\""),
+    ("habits_met_days", &["habits", "metDays"], Kind::Strs, "[]"),
+];
+
+/// Lists of strings that only grow: every device's values merge as a union.
+const UNION_KEYS: &[&str] = &["habits_met_days"];
+
+fn habit(key: &str) -> Option<&'static (&'static str, &'static [&'static str], Kind, &'static str)> {
+    HABIT_KEYS.iter().find(|(k, ..)| *k == key)
+}
+
+/// `v` with every object's keys sorted, so equal values have equal text.
+fn canonical(v: &Value) -> Value {
+    match v {
+        Value::Object(m) => {
+            let sorted: BTreeMap<_, _> = m.iter().map(|(k, v)| (k.clone(), canonical(v))).collect();
+            Value::Object(sorted.into_iter().collect())
+        }
+        Value::Array(a) => Value::Array(a.iter().map(canonical).collect()),
+        other => other.clone(),
+    }
+}
+
+fn value_at<'a>(settings: &'a Value, path: &[&str]) -> Option<&'a Value> {
+    path.iter().try_fold(settings, |v, p| v.get(*p))
+}
+
+/// The phones' keys this desktop holds, as key → JSON text. A value still at its default is left out unless the
+/// ledger already has the key.
+pub fn habit_export(settings: &Value, ledger: &Ledger) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for (key, path, kind, default) in HABIT_KEYS {
+        let Some(v) = value_at(settings, path) else { continue };
+        let ok = match kind {
+            Kind::Bool => v.is_boolean(),
+            Kind::Int => v.is_i64() || v.is_u64(),
+            Kind::Str => v.is_string(),
+            Kind::Strs => v.as_array().is_some_and(|a| a.iter().all(Value::is_string)),
+        };
+        if !ok {
+            continue;
+        }
+        let text = canonical(v).to_string();
+        if text == *default && !ledger.0.contains_key(*key) {
+            continue;
+        }
+        out.insert((*key).to_string(), text);
+    }
+    out
+}
+
+/// A ledger value as the phones' setting value (`None` when it does not parse as the key's type).
+fn habit_typed(key: &str, text: &str) -> Option<SyncSettingValue> {
+    let (_, _, kind, _) = habit(key)?;
+    let v: Value = serde_json::from_str(text).ok()?;
+    Some(match kind {
+        Kind::Bool => SyncSettingValue::Bool(v.as_bool()?),
+        Kind::Int => SyncSettingValue::Int(v.as_i64()?),
+        Kind::Str => SyncSettingValue::String(v.as_str()?.to_string()),
+        Kind::Strs => SyncSettingValue::Strings(
+            v.as_array()?
+                .iter()
+                .map(|s| s.as_str().map(String::from))
+                .collect::<Option<_>>()?,
+        ),
+    })
+}
+
+/// The other way: a remote value as the JSON text the ledger and `settings.json` keep.
+fn habit_text(key: &str, value: &SyncSettingValue) -> Option<String> {
+    let (_, _, kind, _) = habit(key)?;
+    Some(match (kind, value) {
+        (Kind::Bool, SyncSettingValue::Bool(b)) => b.to_string(),
+        (Kind::Int, SyncSettingValue::Int(i)) => i.to_string(),
+        (Kind::Str, SyncSettingValue::String(s)) => Value::String(s.clone()).to_string(),
+        (Kind::Strs, SyncSettingValue::Strings(a)) => serde_json::to_string(a).ok()?,
+        _ => return None,
+    })
+}
+
+fn union_text(a: &str, b: &str) -> String {
+    let parse = |t: &str| serde_json::from_str::<Vec<String>>(t).unwrap_or_default();
+    let mut all = parse(a);
+    all.extend(parse(b));
+    all.sort();
+    all.dedup();
+    serde_json::to_string(&all).unwrap_or_else(|_| "[]".into())
+}
+
+/// Writes the phones' keys of `incoming` (key → JSON text) into `settings`; days met are unioned with ours.
+/// Returns whether anything changed.
+fn apply_habits(settings: &mut Value, incoming: &BTreeMap<String, String>) -> bool {
+    if !settings.is_object() {
+        *settings = Value::Object(Map::new());
+    }
+    let mut changed = false;
+    for (key, text) in incoming {
+        let Some((_, path, _, _)) = habit(key) else { continue };
+        let Ok(mut v) = serde_json::from_str::<Value>(text) else {
+            continue;
+        };
+        let (last, parents) = path.split_last().expect("a path");
+        let mut node = settings.as_object_mut().expect("an object");
+        for p in parents {
+            let child = node
+                .entry((*p).to_string())
+                .or_insert_with(|| Value::Object(Map::new()));
+            if !child.is_object() {
+                *child = Value::Object(Map::new());
+            }
+            node = child.as_object_mut().expect("an object");
+        }
+        if UNION_KEYS.contains(&key.as_str()) {
+            let own = node.get(*last).map(Value::to_string).unwrap_or_else(|| "[]".into());
+            v = serde_json::from_str(&union_text(&own, text)).unwrap_or(v);
+        }
+        if node.get(*last) != Some(&v) {
+            node.insert((*last).to_string(), v);
+            changed = true;
+        }
+    }
+    changed
+}
+
 /// Each shared key's last value (JSON) and when it changed (ms).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Ledger(pub BTreeMap<String, (String, i64)>);
@@ -159,6 +430,28 @@ impl Ledger {
     pub fn adopt(&mut self, remote: &BTreeMap<String, Stamped<SyncSettingValue>>) -> BTreeMap<String, String> {
         let mut take = BTreeMap::new();
         for (k, s) in remote {
+            if habit(k).is_some() {
+                let Some(text) = habit_text(k, &s.value) else { continue };
+                let own = self.0.get(k.as_str());
+                let (text, at) = if UNION_KEYS.contains(&k.as_str()) {
+                    let merged = union_text(own.map_or("[]", |(t, _)| t.as_str()), &text);
+                    (merged, own.map_or(s.updated_at, |(_, at)| (*at).max(s.updated_at)))
+                } else {
+                    (text, s.updated_at)
+                };
+                let newer = own.is_none_or(|(old, old_at)| {
+                    if UNION_KEYS.contains(&k.as_str()) {
+                        *old != text
+                    } else {
+                        at > *old_at && *old != text
+                    }
+                });
+                if newer {
+                    self.0.insert(k.clone(), (text.clone(), at));
+                    take.insert(k.clone(), text);
+                }
+                continue;
+            }
             let Some(key) = k.strip_prefix(PREFIX) else { continue };
             let SyncSettingValue::String(v) = &s.value else {
                 continue;
@@ -175,16 +468,82 @@ impl Ledger {
         take
     }
 
+    /// Stamps the phones' `personal_*` keys whose content differs from the ledger's. Compared as JSON, not text: the
+    /// phones write the same data with other spacing and escapes, which is no change.
+    pub fn stamp_phone(&mut self, exported: &BTreeMap<String, String>, now: i64) -> bool {
+        let mut changed = false;
+        for (k, v) in exported {
+            let same = self.0.get(k).is_some_and(|(old, _)| {
+                matches!((serde_json::from_str::<Value>(old), serde_json::from_str::<Value>(v)), (Ok(a), Ok(b)) if a == b)
+            });
+            if !same {
+                self.0.insert(k.clone(), (v.clone(), now));
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    /// Takes the other devices' newer `personal_*` values.
+    pub fn adopt_phone(&mut self, remote: &BTreeMap<String, Stamped<SyncSettingValue>>) -> BTreeMap<String, String> {
+        let mut take = BTreeMap::new();
+        // One time: the old synced `desktop.personal` (another desktop's data from before the phones' keys) is
+        // carried into the local setting, filling what is empty there.
+        if let Some(s) = remote.get(OLD_PERSONAL) {
+            if let (SyncSettingValue::String(v), false) = (&s.value, self.0.contains_key(MIGRATED)) {
+                self.0.insert(MIGRATED.into(), (String::new(), s.updated_at));
+                take.insert(OLD_PERSONAL.to_string(), v.clone());
+            }
+        }
+        for (k, s) in remote {
+            if !PHONE_KEYS.iter().any(|(key, _)| key == k) {
+                continue;
+            }
+            let SyncSettingValue::String(v) = &s.value else {
+                continue;
+            };
+            let newer = self.0.get(k).is_none_or(|(old, at)| s.updated_at > *at && old != v);
+            if newer {
+                self.0.insert(k.clone(), (v.clone(), s.updated_at));
+                take.insert(k.clone(), v.clone());
+            }
+        }
+        take
+    }
+
     pub fn shared(&self) -> yorin_sync::SharedSettings {
         yorin_sync::SharedSettings {
             prefix: PREFIX.into(),
+            keys: PHONE_KEYS
+                .iter()
+                .map(|(k, _)| k.to_string())
+                .chain(HABIT_KEYS.iter().map(|(k, ..)| (*k).to_string()))
+                .collect(),
+            union_keys: UNION_KEYS.iter().map(|k| (*k).to_string()).collect(),
             own: self
                 .0
                 .iter()
-                .map(|(k, (v, at))| (k.clone(), Stamped::new(SyncSettingValue::String(v.clone()), *at)))
+                .filter_map(|(k, (v, at))| {
+                    let value = if habit(k).is_some() {
+                        habit_typed(k, v)?
+                    } else {
+                        SyncSettingValue::String(v.clone())
+                    };
+                    Some((k.clone(), Stamped::new(value, *at)))
+                })
                 .collect(),
+            ..Default::default()
         }
     }
+}
+
+/// Stamps what changed in the shared desktop settings, the phones' personal keys and the habit keys.
+fn stamp_all(ledger: &mut Ledger, settings: &Value, now: i64) -> bool {
+    let habits = habit_export(settings, ledger);
+    let desktop = ledger.stamp(&export(settings), now) | ledger.stamp(&habits, now);
+    let known: Vec<String> = ledger.0.keys().cloned().collect();
+    let phone = ledger.stamp_phone(&phone_export(settings, |k| known.iter().any(|x| x == k)), now);
+    desktop || phone
 }
 
 fn data_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, AppError> {
@@ -219,7 +578,7 @@ pub fn on_saved<R: Runtime>(app: &AppHandle<R>, now: i64) {
     let Ok(dir) = data_dir(app) else { return };
     let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut ledger = load_ledger(&dir);
-    if ledger.stamp(&export(&read_json(&dir.join("settings.json"))), now) {
+    if stamp_all(&mut ledger, &read_json(&dir.join("settings.json")), now) {
         let _ = save_ledger(&dir, &ledger);
     }
 }
@@ -231,7 +590,7 @@ pub fn shared<R: Runtime>(app: &AppHandle<R>, now: i64) -> yorin_sync::SharedSet
     };
     let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut ledger = load_ledger(&dir);
-    if ledger.stamp(&export(&read_json(&dir.join("settings.json"))), now) {
+    if stamp_all(&mut ledger, &read_json(&dir.join("settings.json")), now) {
         let _ = save_ledger(&dir, &ledger);
     }
     ledger.shared()
@@ -243,7 +602,8 @@ pub fn adopt_remote<R: Runtime>(app: &AppHandle<R>, remote: &BTreeMap<String, St
     let changed = {
         let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut ledger = load_ledger(&dir);
-        let take = ledger.adopt(remote);
+        let mut take = ledger.adopt(remote);
+        take.extend(ledger.adopt_phone(remote));
         if take.is_empty() {
             return;
         }
@@ -262,7 +622,7 @@ pub fn restore<R: Runtime>(app: &AppHandle<R>, incoming: &BTreeMap<String, Strin
         let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let changed = write_into_settings(&dir, incoming);
         let mut ledger = load_ledger(&dir);
-        if ledger.stamp(&export(&read_json(&dir.join("settings.json"))), now) {
+        if stamp_all(&mut ledger, &read_json(&dir.join("settings.json")), now) {
             let _ = save_ledger(&dir, &ledger);
         }
         changed
@@ -275,7 +635,10 @@ pub fn restore<R: Runtime>(app: &AppHandle<R>, incoming: &BTreeMap<String, Strin
 fn write_into_settings(dir: &Path, incoming: &BTreeMap<String, String>) -> bool {
     let path = dir.join("settings.json");
     let mut settings = read_json(&path);
-    if apply(&mut settings, incoming).is_empty() {
+    let desktop = apply(&mut settings, incoming);
+    let phone = apply_phone(&mut settings, incoming);
+    let habits = apply_habits(&mut settings, incoming);
+    if desktop.is_empty() && phone.is_empty() && !habits {
         return false;
     }
     serde_json::to_string(&settings)
@@ -396,7 +759,6 @@ fn from_backup_with(current: &Value, settings: &[yorin_backup::RestoredSetting])
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     fn sample() -> Value {
         json!({
@@ -409,6 +771,100 @@ mod tests {
             "player": { "autoplay": true, "audioOutput": { "id": "usb", "name": "USB" } },
             "layout": { "homeRows": [{ "id": "trending", "on": true }] }
         })
+    }
+
+    #[test]
+    fn personal_data_travels_as_the_phones_keys_in_ios_format() {
+        let settings = json!({ "personal": {
+            "ratings": { "7\n/a": { "score": null, "note": "hi" }, "7\n/b": { "score": 8, "note": "" } },
+            "queue": ["7\n/b", "7\n/a"],
+            "lists": [{ "id": "ABC", "name": "Top", "series": ["7\n/a"] }],
+            "dailyCounts": {}
+        }});
+        let out = phone_export(&settings, |_| false);
+        assert_eq!(
+            out["personal_ratings"],
+            r#"{"7\n/a":{"note":"hi"},"7\n/b":{"note":"","score":8}}"#
+        );
+        assert_eq!(out["personal_binge_queue"], r#"["7\n/b","7\n/a"]"#);
+        assert_eq!(
+            out["personal_top_lists"],
+            r#"[{"id":"ABC","name":"Top","series":["7\n/a"]}]"#
+        );
+        // Nothing to say, and never shared: a fresh desktop doesn't wipe the phones' counts.
+        assert!(!out.contains_key("personal_binge_daily_counts"));
+        assert!(
+            phone_export(&settings, |k| k == "personal_binge_daily_counts").contains_key("personal_binge_daily_counts")
+        );
+        assert!(phone_export(&json!({}), |_| true).is_empty());
+    }
+
+    #[test]
+    fn the_phones_personal_values_come_back_into_the_setting() {
+        let mut settings = json!({ "themeMode": "dark" });
+        let incoming: BTreeMap<String, String> = [
+            (
+                "personal_ratings",
+                r#"{"7\/a":{"note":"x"},"7\n/b":{"score":9,"note":""}}"#,
+            ),
+            ("personal_binge_queue", r#"["7\n/b"]"#),
+            ("personal_top_lists", r#"[{"id":"ABC","name":"Top","series":[]}]"#),
+            ("personal_binge_daily_counts", r#"{"7\n/b":3}"#),
+            ("desktop.themeMode", "\"light\""),
+        ]
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .into();
+        assert_eq!(apply_phone(&mut settings, &incoming).len(), 4);
+        assert_eq!(
+            settings["personal"]["ratings"]["7\n/b"],
+            json!({ "score": 9, "note": "" })
+        );
+        assert_eq!(settings["personal"]["queue"], json!(["7\n/b"]));
+        assert_eq!(settings["personal"]["dailyCounts"], json!({ "7\n/b": 3 }));
+        assert_eq!(settings["themeMode"], "dark");
+        assert!(
+            apply_phone(&mut settings, &incoming).is_empty(),
+            "same values change nothing"
+        );
+        // A value of the wrong shape is skipped.
+        let bad: BTreeMap<_, _> = [("personal_binge_queue".to_string(), "{}".to_string())].into();
+        assert!(apply_phone(&mut settings, &bad).is_empty());
+    }
+
+    #[test]
+    fn the_ledger_compares_phone_values_as_json_and_shares_their_keys() {
+        let mut ledger = Ledger::default();
+        let a: BTreeMap<_, _> = [("personal_binge_queue".to_string(), r#"["a\n/x"]"#.to_string())].into();
+        assert!(ledger.stamp_phone(&a, 10));
+        let spaced: BTreeMap<_, _> = [("personal_binge_queue".to_string(), "[ \"a\\n/x\" ]".to_string())].into();
+        assert!(!ledger.stamp_phone(&spaced, 20), "same data, other spacing");
+        let remote: BTreeMap<_, _> = [(
+            "personal_binge_queue".to_string(),
+            Stamped::new(SyncSettingValue::String(r#"["b\n/y"]"#.into()), 30),
+        )]
+        .into();
+        assert_eq!(ledger.adopt_phone(&remote).len(), 1);
+        // The old synced `desktop.personal` is carried over once, into empty fields only.
+        let old: BTreeMap<_, _> = [(
+            OLD_PERSONAL.to_string(),
+            Stamped::new(
+                SyncSettingValue::String(r#"{"queue":["7\n/o"],"ratings":{}}"#.into()),
+                5,
+            ),
+        )]
+        .into();
+        let take = ledger.adopt_phone(&old);
+        assert_eq!(take.len(), 1);
+        assert!(ledger.adopt_phone(&old).is_empty(), "only once");
+        let mut settings = json!({ "personal": { "queue": ["7\n/b"] } });
+        assert_eq!(
+            apply_phone(&mut settings, &take),
+            Vec::<String>::new(),
+            "the local queue stays"
+        );
+        let mut settings = json!({});
+        assert_eq!(apply_phone(&mut settings, &take), ["queue"]);
+        assert!(ledger.shared().keys.contains(&"personal_top_lists".to_string()));
     }
 
     #[test]
@@ -602,5 +1058,113 @@ mod tests {
         ]);
         let got: Value = serde_json::from_str(&from_backup_with(&json!({}), &new)["desktop.novels"]).unwrap();
         assert_eq!(got["marginH"], 10);
+    }
+
+    #[test]
+    fn habits_travel_under_the_phones_keys_and_defaults_stay_home() {
+        let mut ledger = Ledger::default();
+        // Untouched defaults are not published, so a fresh desktop never overrides a phone.
+        let fresh = json!({ "habits": { "goalEnabled": false, "dailyGoal": 5, "goalMode": "number", "metDays": [] } });
+        assert!(habit_export(&fresh, &ledger).is_empty());
+
+        let settings = json!({
+            "habits": { "goalEnabled": true, "dailyGoal": 8, "goalMode": "queue", "readingLock": true,
+                "metDays": ["2026-12-02"], "unlockedUntil": 5 },
+            "personal": { "queue": ["a\nu", "b\nu"] }
+        });
+        let out = habit_export(&settings, &ledger);
+        assert_eq!(out["habits_daily_goal_enabled"], "true");
+        assert_eq!(out["habits_daily_goal"], "8");
+        assert_eq!(out["habits_goal_mode"], "\"queue\"");
+        assert_eq!(out["habits_reading_lock"], "true");
+        assert!(
+            !out.keys().any(|k| k.starts_with("personal_")),
+            "the personal keys are the phone export's"
+        );
+        assert!(
+            !out.keys().any(|k| k.contains("unlocked")),
+            "device-only fields never travel"
+        );
+
+        // The typed values folder sync carries.
+        assert_eq!(habit_typed("habits_daily_goal", "8"), Some(SyncSettingValue::Int(8)));
+        assert_eq!(
+            habit_typed("habits_goal_mode", "\"queue\""),
+            Some(SyncSettingValue::String("queue".into()))
+        );
+        assert_eq!(
+            habit_typed("habits_met_days", "[\"2026-12-02\"]"),
+            Some(SyncSettingValue::Strings(vec!["2026-12-02".into()]))
+        );
+        assert!(ledger.stamp(&out, 100));
+        let shared = ledger.shared();
+        assert_eq!(shared.own["habits_daily_goal"].value, SyncSettingValue::Int(8));
+        assert!(shared.keys.contains(&"habits_met_days".to_string()));
+
+        // A default that was published once keeps travelling (turning the goal back off must reach the phone).
+        let off = json!({ "habits": { "goalEnabled": false } });
+        assert_eq!(habit_export(&off, &ledger)["habits_daily_goal_enabled"], "false");
+    }
+
+    #[test]
+    fn remote_habits_are_adopted_when_newer_and_met_days_union() {
+        let mut ledger = Ledger::default();
+        ledger.0.insert("habits_daily_goal".into(), ("5".into(), 100));
+        ledger
+            .0
+            .insert("habits_met_days".into(), ("[\"2026-12-02\"]".into(), 100));
+        let remote = BTreeMap::from([
+            ("habits_daily_goal".into(), Stamped::new(SyncSettingValue::Int(9), 200)),
+            (
+                "habits_met_days".into(),
+                Stamped::new(SyncSettingValue::Strings(vec!["2026-12-01".into()]), 50),
+            ),
+            (
+                "habits_reading_lock".into(),
+                Stamped::new(SyncSettingValue::Bool(true), 10),
+            ),
+            (
+                "habits_goal_mode".into(),
+                Stamped::new(SyncSettingValue::Bool(true), 10),
+            ),
+        ]);
+        let take = ledger.adopt(&remote);
+        assert_eq!(take["habits_daily_goal"], "9");
+        assert_eq!(take["habits_met_days"], "[\"2026-12-01\",\"2026-12-02\"]");
+        assert_eq!(take["habits_reading_lock"], "true");
+        assert!(
+            !take.contains_key("habits_goal_mode"),
+            "a value of the wrong type is ignored"
+        );
+        assert!(ledger.adopt(&remote).is_empty(), "nothing newer the second time");
+
+        let mut settings = json!({ "habits": { "metDays": ["2026-12-05"], "dailyGoal": 5 } });
+        assert!(apply_habits(&mut settings, &take));
+        assert_eq!(settings["habits"]["dailyGoal"], 9);
+        assert_eq!(settings["habits"]["readingLock"], true);
+        assert_eq!(
+            settings["habits"]["metDays"],
+            json!(["2026-12-01", "2026-12-02", "2026-12-05"])
+        );
+    }
+
+    #[test]
+    fn one_key_list_carries_the_habit_and_the_personal_keys() {
+        let mut ledger = Ledger::default();
+        let settings = json!({
+            "habits": { "goalEnabled": true, "goalMode": "queue" },
+            "personal": { "queue": ["a\nu"], "dailyCounts": { "a\nu": 3 } }
+        });
+        assert!(stamp_all(&mut ledger, &settings, 100));
+        let shared = ledger.shared();
+        for key in [
+            "habits_daily_goal_enabled",
+            "personal_binge_queue",
+            "personal_binge_daily_counts",
+        ] {
+            assert!(shared.keys.contains(&key.to_string()), "{key} is shared");
+            assert!(shared.own.contains_key(key), "{key} is published");
+        }
+        assert_eq!(shared.union_keys, ["habits_met_days"]);
     }
 }

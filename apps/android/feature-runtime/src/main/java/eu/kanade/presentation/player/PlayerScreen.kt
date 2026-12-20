@@ -73,12 +73,14 @@ import eu.kanade.tachiyomi.ui.player.PlayerGestures
 import eu.kanade.tachiyomi.ui.player.PlayerPhase
 import eu.kanade.tachiyomi.ui.player.PlayerPreferences
 import eu.kanade.tachiyomi.ui.player.PlayerViewModel
+import eu.kanade.tachiyomi.ui.player.PlayingFrom
 import eu.kanade.tachiyomi.ui.player.SubtitleStyle
 import kotlinx.coroutines.delay
 import mihon.app.di.appGraph
 import mihon.feature.media.core.StreamKind
 import mihon.feature.media.torrent.TorrentWarningDialog
 import mihon.feature.media.ui.detail.StreamGroups
+import mihon.feature.media.ui.detail.rememberAddonLogos
 import mihon.feature.titles.displayTitle
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Settings
@@ -431,12 +433,17 @@ private fun VideoArea(
             exit = fadeOut(tween(420)),
         ) {
             val stream = state.activeStream
+            val playingFrom = PlayingFrom.resolve(
+                stream?.let(StreamGroups::provider),
+                state.sourceChoices,
+                rememberAddonLogos(),
+            )
             PlayerLoadingScreen(
                 title = displayTitle(state.title, state.titleKind),
                 logoUrl = state.logoUrl,
                 backdropUrl = state.artworkUrl,
                 episodeLine = if (state.single) null else episodeLine(state.episode),
-                source = stream?.let(StreamGroups::provider),
+                source = stream?.let(StreamGroups::provider).takeIf { playingFrom == null },
                 status = LoadingStatus.of(
                     phase = state.phase,
                     torrentStream = stream?.torrent != null || state.torrent != null,
@@ -445,6 +452,7 @@ private fun VideoArea(
                     bufferedAheadMs = (position.bufferedMs - position.positionMs).coerceAtLeast(0),
                 ),
                 tv = !touch,
+                playingFrom = playingFrom,
             )
         }
 

@@ -421,7 +421,17 @@ pub async fn novel_repo_refresh(state: St<'_>, url: String) -> Result<NovelRepo,
 #[tauri::command]
 #[specta::specta]
 pub async fn novel_catalog(state: St<'_>, reload: bool) -> Result<NovelCatalog, AppError> {
-    let catalog = state.manager.catalog(reload).await;
+    let catalog = if reload {
+        state.manager.catalog(true).await
+    } else {
+        let st = state.inner().clone();
+        crate::commands::listing_within(
+            crate::commands::LISTING_WAIT,
+            async move { st.manager.catalog(false).await },
+            || state.manager.catalog_cached(),
+        )
+        .await
+    };
     let mut plugins: Vec<NovelPlugin> = catalog
         .available
         .iter()

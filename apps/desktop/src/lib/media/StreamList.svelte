@@ -116,6 +116,19 @@
 
   /** Images that failed to load: their placeholder shows instead (never a broken-image icon). */
   let failedImg = $state<Record<string, true>>({});
+  import { kindForChoiceKey, kindLabel, type WatchSourceKind } from './watch-source';
+  import { mediaApi } from '$lib/media';
+
+  /** Add-on keys that are CloudStream extensions (the kind capsule on a group header). */
+  let cloudKeys = $state<Set<string>>(new Set());
+  $effect(() => {
+    void mediaApi
+      .addons()
+      .then((all) => (cloudKeys = new Set(all.filter((a) => a.cloudStream).map((a) => `addon:${a.key}`))))
+      .catch(() => {});
+  });
+  const kindOf = (id: string): WatchSourceKind | null =>
+    id.startsWith('addon:') ? (cloudKeys.has(id) ? 'cloudstream' : 'stremio') : kindForChoiceKey(id);
 </script>
 
 {#snippet row(s: StreamOption, showProvider: boolean)}
@@ -237,6 +250,7 @@
             />{:else}<Icon name={g.provider.id.startsWith('addon:') ? 'puzzle' : 'anime'} size={13} />{/if}
         </span>
         <span class="gname">{g.provider.name}</span>
+        {#if kindOf(g.provider.id)}<span class="gkind">{kindLabel(kindOf(g.provider.id)!)}</span>{/if}
         <span class="gcount tabular">{filtered ? `${view.matching} of ${view.total}` : view.total}</span>
         {#if g.provider.remembered}<span class="mem">Last used</span>{/if}
         {#if g.provider.matchedTitle}<span class="gnote">Matched “{g.provider.matchedTitle}”</span>{/if}
@@ -471,6 +485,18 @@
   .gcount {
     font-weight: 500;
     color: var(--sl-text-3);
+  }
+  .gkind {
+    flex: none;
+    height: 18px;
+    padding: 0 6px;
+    display: inline-flex;
+    align-items: center;
+    border-radius: var(--radius-pill);
+    font-size: 10.5px;
+    font-weight: 600;
+    background: var(--color-fill-2);
+    color: var(--color-text-2);
   }
   .gnote {
     font-weight: 500;

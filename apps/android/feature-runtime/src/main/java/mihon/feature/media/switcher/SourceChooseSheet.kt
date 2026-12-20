@@ -112,7 +112,12 @@ fun SourceChooseSheet(
                         modifier = Modifier.align(Alignment.Center),
                     )
                     else -> LazyColumn {
-                        items(current, key = { it.url }) { item -> ResultRow(item) { onPick(item) } }
+                        items(
+                            current.distinctBy {
+                                it.url
+                            },
+                            key = { it.url },
+                        ) { item -> ResultRow(item) { onPick(item) } }
                         item { Spacer(Modifier.height(16.dp)) }
                     }
                 }

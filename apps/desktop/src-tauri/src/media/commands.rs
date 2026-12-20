@@ -19,12 +19,12 @@ use tauri::{ipc::Channel, AppHandle, Emitter, Runtime, State};
 use yorin_db::media::{self as db, ContinueItem, EpisodeRow, MediaCategory, MediaKind, MediaLibraryEntry};
 use yorin_media_core::{
     audio::{self, AudioPrefs},
-    progress, ranker,
+    cloudstream_anime, episode_seasons, progress, ranker,
     release::{self, ReleaseInfo},
     sub_dub, MediaStream, StreamContainer, StreamKind,
 };
 use yorin_media_src::CallOptions;
-use yorin_stremio::{addons, anime, library as slib, models::Ref, routes, AddonRef};
+use yorin_stremio::{addons, anime, browse, library as slib, models::Ref, routes, AddonRef};
 
 use super::quick::{QualityPref, ReleaseKey};
 use super::{
@@ -291,7 +291,17 @@ fn extension_of(e: &yorin_media_src::repo::RepoEntry, installed: bool, update: b
 #[tauri::command]
 #[specta::specta]
 pub async fn media_extensions(state: St<'_>, refresh: bool) -> Result<Vec<MediaExtension>, AppError> {
-    let catalog = state.sources.catalog(refresh).await;
+    let catalog = if refresh {
+        state.sources.catalog(true).await
+    } else {
+        let st = state.inner().clone();
+        crate::commands::listing_within(
+            crate::commands::LISTING_WAIT,
+            async move { st.sources.catalog(false).await },
+            || state.sources.catalog_cached(),
+        )
+        .await
+    };
     let mut out: Vec<MediaExtension> = catalog
         .available
         .iter()
@@ -437,6 +447,9 @@ pub struct MediaCard {
     pub media_id: Option<u32>,
     pub in_library: bool,
     pub caption: Option<String>,
+    /// The add-on (row key) whose catalog or search listed the title: its meta is asked first.
+    #[serde(default)]
+    pub origin_addon: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
@@ -506,6 +519,7 @@ fn source_card(state: &MediaState, source_id: i64, item: &Value) -> Option<Media
             media_id: None,
             in_library: false,
             caption: (!caption.is_empty()).then(|| caption.join(" · ")),
+            origin_addon: None,
         },
     ))
 }
@@ -522,7 +536,7 @@ fn stremio_title(m: &yorin_stremio::models::MetaPreview) -> yorin_media_core::an
     }
 }
 
-fn stremio_card(state: &MediaState, m: &yorin_stremio::models::MetaPreview) -> MediaCard {
+fn stremio_card(state: &MediaState, m: &yorin_stremio::models::MetaPreview, origin: Option<&str>) -> MediaCard {
     let mut caption = vec![];
     if let Some(y) = m.year() {
         caption.push(y.to_string());
@@ -548,6 +562,7 @@ fn stremio_card(state: &MediaState, m: &yorin_stremio::models::MetaPreview) -> M
             media_id: None,
             in_library: false,
             caption: (!caption.is_empty()).then(|| caption.join(" · ")),
+            origin_addon: origin.map(str::to_string),
         },
     )
 }
@@ -557,8 +572,12 @@ fn stremio_card(state: &MediaState, m: &yorin_stremio::models::MetaPreview) -> M
 pub async fn media_source_home(state: St<'_>, provider: String) -> Result<Vec<MediaHomeRow>, AppError> {
     if provider == "stremio" {
         let addons = state.addons();
+        let types = crate::yorin_server::addon_types(&state);
         let mut rows = vec![];
-        for addon in addons.iter().filter(|a| a.is_usable()) {
+        // Movies & TV: anime-only CloudStream extensions list under Anime instead (`cloudstream_anime`).
+        let movies_tv =
+            |a: &&AddonRef| cloud_stream_modes(&types, &addon_key(&a.manifest_url)).is_none_or(|m| m.movies_tv);
+        for addon in addons.iter().filter(|a| a.is_usable()).filter(movies_tv) {
             for catalog in addons::discover_catalogs(addon).into_iter().take(6) {
                 let Ok(metas) = state.stremio.catalog(&addon.manifest_url, catalog, &[]).await else {
                     continue;
@@ -575,7 +594,11 @@ pub async fn media_source_home(state: St<'_>, provider: String) -> Result<Vec<Me
                         catalog.name.clone()
                     },
                     caption: Some(format!("{kind} · {}", addon.name())),
-                    items: metas.iter().take(20).map(|m| stremio_card(&state, m)).collect(),
+                    items: metas
+                        .iter()
+                        .take(20)
+                        .map(|m| stremio_card(&state, m, Some(&addon_key(&addon.manifest_url))))
+                        .collect(),
                 });
                 anime_detect::warm(
                     state.inner().clone(),
@@ -647,7 +670,156 @@ pub async fn media_catalog_page(state: St<'_>, row_id: String, skip: u32) -> Res
         .await
         .map_err(|e| AppError::Source(e.to_string()))?;
     anime_detect::warm(state.inner().clone(), metas.iter().map(stremio_title).collect());
-    Ok(metas.iter().map(|m| stremio_card(&state, m)).collect())
+    Ok(metas
+        .iter()
+        .map(|m| stremio_card(&state, m, Some(&addon_key(&addon.manifest_url))))
+        .collect())
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AddonShelf {
+    /// `<type>/<catalog id>`.
+    pub id: String,
+    pub name: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// The catalog pages with `skip`.
+    pub pages: bool,
+    pub items: Vec<MediaCard>,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AddonBrowse {
+    pub key: String,
+    pub name: String,
+    pub logo: Option<String>,
+    pub searchable: bool,
+    pub shelves: Vec<AddonShelf>,
+}
+
+fn find_addon(state: &MediaState, key: &str) -> Result<AddonRef, AppError> {
+    state
+        .addons()
+        .into_iter()
+        .find(|a| a.is_usable() && addon_key(&a.manifest_url) == key)
+        .ok_or_else(|| AppError::NotFound("That add-on was removed or is off".into()))
+}
+
+/// A card of `key`'s own catalog or search: it remembers the add-on, and is Anime when the extension is anime-only.
+fn addon_card(state: &MediaState, key: &str, anime_only: bool, m: &yorin_stremio::models::MetaPreview) -> MediaCard {
+    let mut card = stremio_card(state, m, Some(key));
+    if anime_only {
+        card.kind = MediaKind::Anime;
+    }
+    card
+}
+
+fn extras_ref(extras: &[(String, String)]) -> Vec<(&str, &str)> {
+    extras.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect()
+}
+
+/// An add-on opened as a source: the first page of each catalog (the shelves) and whether it searches. A shelf that
+/// fails stays empty; the page shows the rest.
+#[tauri::command]
+#[specta::specta]
+pub async fn media_addon_browse(state: St<'_>, key: String) -> Result<AddonBrowse, AppError> {
+    let addon = find_addon(&state, &key)?;
+    let types = crate::yorin_server::addon_types(&state);
+    let anime_only = cloud_stream_modes(&types, &key).is_some_and(|m| m.anime && !m.movies_tv);
+    let mut shelves = vec![];
+    for shelf in browse::shelves(&addon) {
+        let extras = browse::page_extras(&shelf, 0).unwrap_or_default();
+        let metas = state
+            .stremio
+            .catalog(&addon.manifest_url, shelf.catalog, &extras_ref(&extras))
+            .await
+            .unwrap_or_default();
+        anime_detect::warm(state.inner().clone(), metas.iter().map(stremio_title).collect());
+        shelves.push(AddonShelf {
+            id: shelf.id(),
+            name: if shelf.catalog.name.is_empty() {
+                shelf.catalog.id.clone()
+            } else {
+                shelf.catalog.name.clone()
+            },
+            kind: shelf.catalog.kind.clone(),
+            pages: shelf.catalog.pages_with_skip(),
+            items: metas.iter().map(|m| addon_card(&state, &key, anime_only, m)).collect(),
+        });
+    }
+    Ok(AddonBrowse {
+        key,
+        name: addon.name().to_string(),
+        logo: img(addon.manifest.logo.as_deref()),
+        searchable: !browse::search_catalogs(&addon).is_empty(),
+        shelves,
+    })
+}
+
+/// The next page of one shelf from `skip` (empty at the end, or for a catalog without `skip`).
+#[tauri::command]
+#[specta::specta]
+pub async fn media_addon_page(
+    state: St<'_>,
+    key: String,
+    shelf_id: String,
+    skip: u32,
+) -> Result<Vec<MediaCard>, AppError> {
+    let addon = find_addon(&state, &key)?;
+    let types = crate::yorin_server::addon_types(&state);
+    let anime_only = cloud_stream_modes(&types, &key).is_some_and(|m| m.anime && !m.movies_tv);
+    let shelves = browse::shelves(&addon);
+    let shelf = shelves
+        .iter()
+        .find(|s| s.id() == shelf_id)
+        .ok_or_else(|| AppError::NotFound(format!("Catalog {shelf_id}")))?;
+    let Some(extras) = browse::page_extras(shelf, skip) else {
+        return Ok(vec![]);
+    };
+    let metas = state
+        .stremio
+        .catalog(&addon.manifest_url, shelf.catalog, &extras_ref(&extras))
+        .await
+        .map_err(|e| AppError::Source(e.to_string()))?;
+    anime_detect::warm(state.inner().clone(), metas.iter().map(stremio_title).collect());
+    Ok(metas.iter().map(|m| addon_card(&state, &key, anime_only, m)).collect())
+}
+
+/// Search within one add-on: every catalog of it that searches, one card per title.
+#[tauri::command]
+#[specta::specta]
+pub async fn media_addon_search(state: St<'_>, key: String, query: String) -> Result<Vec<MediaCard>, AppError> {
+    let addon = find_addon(&state, &key)?;
+    let types = crate::yorin_server::addon_types(&state);
+    let anime_only = cloud_stream_modes(&types, &key).is_some_and(|m| m.anime && !m.movies_tv);
+    let mut out: Vec<MediaCard> = vec![];
+    let mut answered = false;
+    let mut failure = None;
+    for catalog in browse::search_catalogs(&addon) {
+        match state
+            .stremio
+            .catalog(&addon.manifest_url, catalog, &[("search", query.as_str())])
+            .await
+        {
+            Ok(metas) => {
+                answered = true;
+                anime_detect::warm(state.inner().clone(), metas.iter().map(stremio_title).collect());
+                for m in metas {
+                    let card = addon_card(&state, &key, anime_only, &m);
+                    if !out.iter().any(|c| c.url == card.url) {
+                        out.push(card);
+                    }
+                }
+            }
+            Err(e) => failure = Some(e),
+        }
+    }
+    match failure {
+        Some(e) if !answered => Err(AppError::Source(e.to_string())),
+        _ => Ok(out),
+    }
 }
 
 async fn search_provider(
@@ -656,10 +828,20 @@ async fn search_provider(
     query: &str,
     page: u32,
 ) -> Result<Vec<MediaCard>, AppError> {
-    if provider == "stremio" {
-        let addons = state.addons();
+    if provider == "stremio" || provider == STREMIO_ANIME {
+        let all = state.addons();
+        let types = crate::yorin_server::addon_types(state);
+        // Anime search asks only the CloudStream extensions that serve anime.
+        let addons: Vec<AddonRef> = if provider == STREMIO_ANIME {
+            anime_extensions(&all, &types).into_iter().cloned().collect()
+        } else {
+            all
+        };
         let mut out = vec![];
         for (addon, catalog) in addons::search_catalogs(&addons) {
+            // An extension whose types are all anime files everything under Anime, whatever its catalog says.
+            let anime_only =
+                cloud_stream_modes(&types, &addon_key(&addon.manifest_url)).is_some_and(|m| m.anime && !m.movies_tv);
             if let Ok(metas) = state
                 .stremio
                 .catalog(&addon.manifest_url, catalog, &[("search", query)])
@@ -668,7 +850,7 @@ async fn search_provider(
                 // Search results say Anime too once checked (in the background, a few per answer).
                 anime_detect::warm(state.clone(), metas.iter().map(stremio_title).collect());
                 for m in metas {
-                    let card = stremio_card(state, &m);
+                    let card = addon_card(state, &addon_key(&addon.manifest_url), anime_only, &m);
                     if !out.iter().any(|c: &MediaCard| c.url == card.url) {
                         out.push(card);
                     }
@@ -727,64 +909,87 @@ async fn anilist_cards(state: &MediaState, query: &str, english: bool) -> Vec<Me
                 media_id: None,
                 in_library: false,
                 caption: Some(anilist::caption(e)).filter(|c| !c.is_empty()),
+                origin_addon: None,
             };
             Some(mark_stored(state, card))
         })
         .collect()
 }
 
+/// How long one source gets in the global search before it is skipped (same as iOS).
+const SEARCH_SOURCE_TIMEOUT: Duration = Duration::from_secs(25);
+
+/// One provider the global search asks for a mode (the UI asks each with `media_search_one`).
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchProvider {
+    pub id: String,
+    pub name: String,
+}
+
+/// The providers the global search asks for `mode`, in display order: anime has AniList's catalog first, then each
+/// anime source; movies and TV have your own servers first, then Stremio catalogs, then the other sources.
 #[tauri::command]
 #[specta::specta]
-pub async fn media_search_all<R: Runtime>(
-    app: AppHandle<R>,
-    state: St<'_>,
-    mode: String,
-    query: String,
-) -> Result<Vec<MediaHomeRow>, AppError> {
-    // Anime: AniList's results first (the Catalog row), then each anime source.
-    let catalog = async {
-        if mode == "anime" {
-            anilist_cards(&state, &query, crate::commands::english_titles_on(&app)).await
-        } else {
-            vec![]
+pub async fn media_search_providers(state: St<'_>, mode: String) -> Result<Vec<SearchProvider>, AppError> {
+    let mut out: Vec<SearchProvider> = vec![];
+    let mut push = |id: String, name: String| out.push(SearchProvider { id, name });
+    if mode == "anime" {
+        push(anilist::PROVIDER.into(), "Catalog".into());
+        let types = crate::yorin_server::addon_types(&state);
+        if !anime_extensions(&state.addons(), &types).is_empty() {
+            push(STREMIO_ANIME.into(), "CloudStream extensions".into());
         }
-    };
-    let mut providers: Vec<(String, String)> = vec![];
-    if mode != "anime" {
+    } else {
         // Your own servers first: what you have beats what you could find.
-        providers.extend(jellyfin::search_providers(&state));
-        providers.push(("stremio".into(), "Stremio catalogs".into()));
+        for (id, name) in jellyfin::search_providers(&state) {
+            push(id, name);
+        }
+        push("stremio".into(), "Stremio catalogs".into());
     }
     for i in state.sources.installed() {
         let anime = i.entry.types.iter().any(|t| t == "anime");
         if (mode == "anime") == anime {
-            providers.push((format!("source:{}", i.id()), i.entry.name.clone()));
+            push(format!("source:{}", i.id()), i.entry.name.clone());
         }
     }
-    let state_ref: &Arc<MediaState> = &state;
-    let (catalog, results) = futures_util::future::join(
-        catalog,
-        futures_util::future::join_all(providers.iter().map(|(p, _)| search_provider(state_ref, p, &query, 1))),
-    )
-    .await;
-    let catalog_row = (!catalog.is_empty()).then(|| MediaHomeRow {
-        id: anilist::PROVIDER.into(),
-        title: "Catalog".into(),
-        caption: Some("AniList".into()),
-        items: catalog,
-    });
-    Ok(catalog_row
-        .into_iter()
-        .chain(providers.into_iter().zip(results).filter_map(|((id, name), r)| {
-            let items = r.ok()?;
-            (!items.is_empty()).then_some(MediaHomeRow {
-                id,
-                title: name,
-                caption: None,
+    Ok(out)
+}
+
+/// One provider's search as a row (`None` when it found nothing), capped at 25 s: a slow one answers `Timeout`.
+#[tauri::command]
+#[specta::specta]
+pub async fn media_search_one<R: Runtime>(
+    app: AppHandle<R>,
+    state: St<'_>,
+    provider: String,
+    name: String,
+    query: String,
+) -> Result<Option<MediaHomeRow>, AppError> {
+    let work = async {
+        if provider == anilist::PROVIDER {
+            let items = anilist_cards(&state, &query, crate::commands::english_titles_on(&app)).await;
+            Ok(MediaHomeRow {
+                id: provider.clone(),
+                title: name.clone(),
+                caption: Some("AniList".into()),
                 items,
             })
-        }))
-        .collect())
+        } else {
+            search_provider(&state, &provider, &query, 1)
+                .await
+                .map(|items| MediaHomeRow {
+                    id: provider.clone(),
+                    title: name.clone(),
+                    caption: None,
+                    items,
+                })
+        }
+    };
+    match tokio::time::timeout(SEARCH_SOURCE_TIMEOUT, work).await {
+        Ok(row) => row.map(|r| (!r.items.is_empty()).then_some(r)),
+        Err(_) => Err(AppError::Timeout(format!("{name} took too long"))),
+    }
 }
 
 // MARK: Stremio add-ons
@@ -811,6 +1016,51 @@ pub struct StremioAddon {
     /// How it takes anime ids: `kitsu`, `imdb` (IMDb only) or `none` (`docs/stremio-anime.md`). Every add-on that
     /// takes them is asked for anime episodes.
     pub anime: String,
+    /// A CloudStream extension on the Yorin server with known types: the Browse modes it lists under
+    /// (`cloudstream_anime`). `None` for any other add-on.
+    pub cloud_stream: Option<AddonModes>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AddonModes {
+    pub anime: bool,
+    #[serde(rename = "moviesTV")]
+    pub movies_tv: bool,
+}
+
+/// The Browse modes of a managed CloudStream add-on (by its row key) from its extension's types; `None` when it isn't
+/// one or its types are unknown.
+fn cloud_stream_modes(types: &HashMap<String, Vec<String>>, row_key: &str) -> Option<cloudstream_anime::Serves> {
+    types
+        .get(row_key)
+        .filter(|t| !t.is_empty())
+        .map(|t| cloudstream_anime::serves(Some(t)))
+}
+
+/// Usable CloudStream add-ons that serve anime and can be searched ("Watching from", Anime search).
+fn anime_extensions<'a>(addons: &'a [AddonRef], types: &HashMap<String, Vec<String>>) -> Vec<&'a AddonRef> {
+    addons
+        .iter()
+        .filter(|a| a.is_usable())
+        .filter(|a| cloud_stream_modes(types, &addon_key(&a.manifest_url)).is_some_and(|m| m.anime))
+        .filter(|a| !addons::search_catalogs(std::slice::from_ref(*a)).is_empty())
+        .collect()
+}
+
+/// The provider Anime search asks for the anime CloudStream extensions' catalogs.
+const STREMIO_ANIME: &str = "stremio-anime";
+
+/// The setting that remembers the CloudStream extension (add-on row key) "Watching from" moved an anime to.
+fn watch_extension_key(media_id: i64) -> String {
+    format!("watchExtension:{media_id}")
+}
+
+fn watch_extension(conn: &yorin_db::rusqlite::Connection, media_id: i64) -> Option<String> {
+    db::setting(conn, slib::SOURCE_ID, &watch_extension_key(media_id))
+        .ok()
+        .flatten()
+        .and_then(|j| serde_json::from_str::<String>(&j).ok())
 }
 
 /// The database flag set when an add-on answered with torrent streams.
@@ -821,6 +1071,7 @@ fn torrents_flag(key: &str) -> String {
 #[tauri::command]
 #[specta::specta]
 pub async fn stremio_addons(state: St<'_>) -> Result<Vec<StremioAddon>, AppError> {
+    let types = crate::yorin_server::addon_types(&state);
     let rows = db::addons(&state.conn())?;
     let resolved = state.addons();
     Ok(rows
@@ -860,6 +1111,10 @@ pub async fn stremio_addons(state: St<'_>) -> Result<Vec<StremioAddon>, AppError
                     anime::Support::None => "none",
                 }
                 .into(),
+                cloud_stream: cloud_stream_modes(&types, &row.transport_url).map(|m| AddonModes {
+                    anime: m.anime,
+                    movies_tv: m.movies_tv,
+                }),
             })
         })
         .collect())
@@ -1007,6 +1262,33 @@ pub struct OpenCard {
     pub title: String,
     pub kind: MediaKind,
     pub thumbnail_url: Option<String>,
+    /// The add-on the card came from (see `MediaCard::origin_addon`).
+    #[serde(default)]
+    pub origin_addon: Option<String>,
+}
+
+/// The setting that remembers the add-on (row key) a Stremio-entry title was opened from.
+fn origin_addon_key(media_id: i64) -> String {
+    format!("originAddon:{media_id}")
+}
+
+fn origin_addon(conn: &yorin_db::rusqlite::Connection, media_id: i64) -> Option<String> {
+    db::setting(conn, slib::SOURCE_ID, &origin_addon_key(media_id))
+        .ok()
+        .flatten()
+        .and_then(|j| serde_json::from_str::<String>(&j).ok())
+}
+
+/// The setting that remembers which add-on answered the title's meta last (the page's source label).
+fn meta_addon_key(media_id: i64) -> String {
+    format!("metaAddon:{media_id}")
+}
+
+/// The installed add-on with row key `key`, when usable.
+fn addon_by_key<'a>(addons: &'a [AddonRef], key: &str) -> Option<&'a AddonRef> {
+    addons
+        .iter()
+        .find(|a| a.is_usable() && addon_key(&a.manifest_url) == key)
 }
 
 /// Remote URL behind a `yorin://img?u=` URL (cards hand back what they were given).
@@ -1033,6 +1315,16 @@ pub async fn media_open(state: St<'_>, card: OpenCard) -> Result<u32, AppError> 
         &card.title,
         thumb.as_deref(),
     )?;
+    if source == slib::SOURCE_ID {
+        if let Some(k) = card.origin_addon.as_deref().filter(|k| !k.is_empty()) {
+            let json = serde_json::to_string(k).unwrap_or_default();
+            db::set_setting(&state.conn(), slib::SOURCE_ID, &origin_addon_key(row.id), Some(&json))?;
+            // An anime-only extension's card says Anime: a row stored earlier as TV follows it.
+            if card.kind == MediaKind::Anime && row.kind != MediaKind::Anime {
+                db::set_kind(&state.conn(), row.id, MediaKind::Anime)?;
+            }
+        }
+    }
     Ok(row.id as u32)
 }
 
@@ -1117,11 +1409,49 @@ pub(super) const META_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
+pub struct SourceAddon {
+    pub name: String,
+    pub icon_url: Option<String>,
+    /// `cloudstream` or `stremio`.
+    pub kind: String,
+}
+
+/// The add-on behind a Stremio-entry title, for the page's source label. Takes the add-on locks: call it without a
+/// `state.conn()` guard held.
+fn source_addon_of(state: &MediaState, m: &db::MediaRow) -> Option<SourceAddon> {
+    if m.source_id != slib::SOURCE_ID {
+        return None;
+    }
+    let addons = state.addons();
+    let types = crate::yorin_server::addon_types(state);
+    let icons = crate::yorin_server::addon_icons(state);
+    let remembered = {
+        let conn = state.conn();
+        db::setting(&conn, slib::SOURCE_ID, &meta_addon_key(m.id))
+            .ok()
+            .flatten()
+            .and_then(|j| serde_json::from_str::<String>(&j).ok())
+            .or_else(|| origin_addon(&conn, m.id))
+    }?;
+    let addon = addon_by_key(&addons, &remembered).filter(|a| !a.is_built_in())?;
+    let cloud = cloud_stream_modes(&types, &remembered).is_some();
+    Some(SourceAddon {
+        name: addon.name().to_string(),
+        icon_url: icons.get(&remembered).cloned().or_else(|| addon.manifest.logo.clone()),
+        kind: if cloud { "cloudstream" } else { "stremio" }.into(),
+    })
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
 pub struct MediaDetails {
     pub id: u32,
     pub kind: MediaKind,
     pub provider: String,
     pub source_name: String,
+    /// The add-on or CloudStream extension the title came from (its meta, else the add-on it was opened from), when
+    /// not a built-in: the page shows its icon and kind instead of Cinemeta.
+    pub source_addon: Option<SourceAddon>,
     pub url: String,
     pub web_url: Option<String>,
     pub title: String,
@@ -1246,6 +1576,7 @@ pub async fn media_details(state: St<'_>, id: u32) -> Result<MediaDetails, AppEr
     let category_ids = db::category_ids(&conn, m.id)?;
     let last_watched_at = db::last_seen(&conn, m.id)?.map(|t| t as f64);
     drop(conn);
+    let source_addon = source_addon_of(&state, &m);
     let links = site_links(m.kind, meta.links, &external_ids);
     let mut info = meta.info;
     if info.ratings.is_empty() {
@@ -1255,7 +1586,11 @@ pub async fn media_details(state: St<'_>, id: u32) -> Result<MediaDetails, AppEr
         id,
         kind: m.kind,
         provider: provider_of(&state, m.source_id),
-        source_name: source_name(&state, m.source_id),
+        source_name: source_addon
+            .as_ref()
+            .map(|a| a.name.clone())
+            .unwrap_or_else(|| source_name(&state, m.source_id)),
+        source_addon,
         url: m.url.clone(),
         web_url: meta.web_url.clone(),
         title: m.title,
@@ -1408,23 +1743,49 @@ async fn fetch_detail(
     ))
 }
 
-/// The episodes of a fetched list as rows to store.
-fn network_episodes(list: &[Value]) -> Vec<db::NetworkEpisode> {
-    list.iter()
+/// The episodes of a fetched list as rows to store. An anime's flat list is split into seasons where the source, the
+/// names or a restart in the numbering show them (`contracts/fixtures/episode-seasons`), so the page shows the season
+/// picker as a Movies & TV show does.
+fn network_episodes(list: &[Value], anime: bool) -> Vec<db::NetworkEpisode> {
+    let rows: Vec<(String, f64, &Value)> = list
+        .iter()
         .enumerate()
         .filter_map(|(i, e)| {
             let url = text(e, "url")?;
-            let number = e.get("number").and_then(Value::as_f64).unwrap_or((i + 1) as f64);
-            Some(db::NetworkEpisode {
-                name: text(e, "title").unwrap_or_else(|| format!("Episode {number}")),
+            Some((
                 url,
-                number,
-                season: -1.0,
-                date_upload: 0,
-                filler: e.get("filler").and_then(Value::as_bool).unwrap_or(false),
-                summary: text(e, "description"),
-                preview_url: text(e, "thumbnail"),
+                e.get("number").and_then(Value::as_f64).unwrap_or((i + 1) as f64),
+                e,
+            ))
+        })
+        .collect();
+    let seasons = if anime {
+        let entries: Vec<episode_seasons::Entry> = rows
+            .iter()
+            .map(|(_, number, e)| episode_seasons::Entry {
+                title: text(e, "title"),
+                number: *number,
+                season: e
+                    .get("season")
+                    .or_else(|| e.get("seasonNumber"))
+                    .and_then(Value::as_f64),
             })
+            .collect();
+        episode_seasons::seasons(&entries)
+    } else {
+        vec![]
+    };
+    rows.into_iter()
+        .enumerate()
+        .map(|(i, (url, number, e))| db::NetworkEpisode {
+            name: text(e, "title").unwrap_or_else(|| format!("Episode {number}")),
+            url,
+            number,
+            season: seasons.get(i).copied().unwrap_or(episode_seasons::UNSET),
+            date_upload: 0,
+            filler: e.get("filler").and_then(Value::as_bool).unwrap_or(false),
+            summary: text(e, "description"),
+            preview_url: text(e, "thumbnail"),
         })
         .collect()
 }
@@ -1440,18 +1801,38 @@ pub async fn refresh_media(state: &MediaState, id: i64) -> Result<usize, AppErro
     if m.source_id == slib::SOURCE_ID {
         let reference = yorin_stremio::models::Ref::parse(&m.url).ok_or_else(|| AppError::NotFound(m.url.clone()))?;
         let addons = state.addons();
+        let origin = origin_addon(&state.conn(), id);
+        let targets = addons::meta_targets(
+            &addons,
+            origin.as_deref().and_then(|k| addon_by_key(&addons, k)),
+            &reference.kind,
+            &reference.id,
+        );
         let mut meta = None;
-        for addon in addons::answering(&addons, "meta", &reference.kind, Some(&reference.id)) {
+        let mut answered_by = None;
+        for addon in &targets {
             if let Ok(Some(found)) = state
                 .stremio
                 .meta(&addon.manifest_url, &reference.kind, &reference.id)
                 .await
             {
                 meta = Some(found);
+                answered_by = Some(addon_key(&addon.manifest_url));
                 break;
             }
         }
-        let meta = meta.ok_or_else(|| AppError::NotFound("No add-on has information for this title".into()))?;
+        let meta = meta.ok_or_else(|| {
+            let tried: Vec<&str> = targets.iter().map(|a| a.name()).collect();
+            AppError::NotFound(if tried.is_empty() {
+                "No add-on has information for this title".into()
+            } else {
+                format!("{} has no information for this title", tried.join(", "))
+            })
+        })?;
+        if let Some(k) = answered_by {
+            let json = serde_json::to_string(&k).unwrap_or_default();
+            db::set_setting(&state.conn(), slib::SOURCE_ID, &meta_addon_key(id), Some(&json))?;
+        }
         {
             let conn = state.conn();
             db::update_details(
@@ -1687,7 +2068,11 @@ pub async fn refresh_media(state: &MediaState, id: i64) -> Result<usize, AppErro
         ..Default::default()
     };
     db::set_meta_json(&conn, id, &serde_json::to_string(&stored).unwrap_or_default())?;
-    Ok(db::sync_episodes(&mut conn, id, &network_episodes(&list))?)
+    Ok(db::sync_episodes(
+        &mut conn,
+        id,
+        &network_episodes(&list, m.kind == MediaKind::Anime),
+    )?)
 }
 
 #[tauri::command]
@@ -1729,7 +2114,7 @@ pub async fn media_similar(state: St<'_>, id: u32) -> Result<Vec<MediaCard>, App
                     .iter()
                     .filter(|x| slib::entry_url(&x.kind, &x.id) != m.url)
                     .take(18)
-                    .map(|x| stremio_card(&state, x))
+                    .map(|x| stremio_card(&state, x, None))
                     .collect();
                 if !cards.is_empty() {
                     return Ok(cards);
@@ -2805,10 +3190,27 @@ async fn ask_providers(l: &Lookup<'_>) {
     let addon_answers = async {
         let addons = state.addons();
         let targets: Vec<(AddonRef, Ref)> = match &l.stremio_video {
-            Some((kind, id)) => addons::answering(&addons, "stream", kind, Some(id))
-                .into_iter()
-                .map(|a| (a.clone(), Ref::new(kind, id)))
-                .collect(),
+            Some((kind, id)) => {
+                // An anime switched to a CloudStream extension ("Watching from") asks that extension first, whatever
+                // its manifest says about this id.
+                let chosen = watch_extension(&state.conn(), m.id).and_then(|key| {
+                    addons.iter().find(|a| {
+                        a.is_usable()
+                            && addon_key(&a.manifest_url) == key
+                            && a.manifest.resource_names().iter().any(|r| r == "stream")
+                    })
+                });
+                let mut pool: Vec<&AddonRef> = addons::answering(&addons, "stream", kind, Some(id));
+                if let Some(c) = chosen.filter(|c| !pool.iter().any(|a| a.manifest_url == c.manifest_url)) {
+                    pool.push(c);
+                }
+                let urls: Vec<String> = pool.iter().map(|a| a.manifest_url.clone()).collect();
+                cloudstream_anime::ordered(&urls, chosen.map(|c| &c.manifest_url))
+                    .iter()
+                    .filter_map(|u| pool.iter().find(|a| &a.manifest_url == u))
+                    .map(|a| ((*a).clone(), Ref::new(kind, id)))
+                    .collect()
+            }
             None if l.is_anime => {
                 let capable = addons
                     .iter()
@@ -3460,7 +3862,14 @@ pub async fn media_play_intro(state: St<'_>, episode_id: u32) -> Result<PlayIntr
     let mut logo = None;
     if let Some(reference) = (m.source_id == slib::SOURCE_ID).then(|| Ref::parse(&m.url)).flatten() {
         let addons = state.addons();
-        for addon in addons::answering(&addons, "meta", &reference.kind, Some(&reference.id)) {
+        let origin = origin_addon(&state.conn(), m.id);
+        let targets = addons::meta_targets(
+            &addons,
+            origin.as_deref().and_then(|k| addon_by_key(&addons, k)),
+            &reference.kind,
+            &reference.id,
+        );
+        for addon in targets {
             if let Ok(Some(meta)) = state
                 .stremio
                 .meta(&addon.manifest_url, &reference.kind, &reference.id)
@@ -4714,6 +5123,9 @@ pub struct WatchChoice {
     /// `addons` or `source:<id>`.
     pub key: String,
     pub name: String,
+    /// The source's own icon: the CloudStream extension's repository icon (else its manifest logo) or the media
+    /// extension's icon; `None` for the Stremio add-ons (the page shows the kind's generic icon).
+    pub icon_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
@@ -4730,12 +5142,16 @@ pub struct WatchChoices {
 #[tauri::command]
 #[specta::specta]
 pub async fn media_watch_choices(state: St<'_>, media_id: u32) -> Result<WatchChoices, AppError> {
-    // Before the lock: `addons()` takes it too, and std's Mutex isn't reentrant (holding it here froze the app).
+    // Before the lock: `addons()`, `addon_types()` and `addon_icons()` take it too, and std's Mutex isn't reentrant (holding it here froze the app).
     let addons = state.addons();
+    let types = crate::yorin_server::addon_types(&state);
+    let icons = crate::yorin_server::addon_icons(&state);
     let conn = state.conn();
     let m = db::media(&conn, media_id as i64)?.ok_or_else(|| AppError::NotFound("media".into()))?;
     let linked = db::external_ids(&conn, m.id)?.iter().any(|(k, _)| k == "anilist");
-    if m.kind != MediaKind::Anime || m.source_id == slib::SOURCE_ID {
+    // A Stremio entry switches only when "Watching from" moved it to a CloudStream extension.
+    let extension = watch_extension(&conn, m.id).filter(|_| m.source_id == slib::SOURCE_ID);
+    if m.kind != MediaKind::Anime || (m.source_id == slib::SOURCE_ID && extension.is_none()) {
         return Ok(WatchChoices {
             current: None,
             choices: vec![],
@@ -4750,8 +5166,17 @@ pub async fn media_watch_choices(state: St<'_>, media_id: u32) -> Result<WatchCh
         choices.push(WatchChoice {
             key: "addons".into(),
             name: "Stremio add-ons".into(),
+            icon_url: None,
         });
     }
+    choices.extend(anime_extensions(&addons, &types).into_iter().map(|a| {
+        let key = addon_key(&a.manifest_url);
+        WatchChoice {
+            icon_url: icons.get(&key).cloned().or_else(|| a.manifest.logo.clone()),
+            key: format!("addon:{key}"),
+            name: a.name().to_string(),
+        }
+    }));
     let mut sources: Vec<_> = state
         .sources
         .installed()
@@ -4762,9 +5187,12 @@ pub async fn media_watch_choices(state: St<'_>, media_id: u32) -> Result<WatchCh
     choices.extend(sources.into_iter().map(|i| WatchChoice {
         key: format!("source:{}", i.id()),
         name: i.entry.name.clone(),
+        icon_url: i.entry.icon_url.clone(),
     }));
     let current = if m.source_id == anilist::SOURCE_ID {
         db::flag(&conn, &anilist::addons_only_flag(m.id))?.then(|| "addons".to_string())
+    } else if let Some(key) = extension {
+        Some(format!("addon:{key}"))
     } else {
         Some(format!("source:{}", m.source_id))
     };
@@ -4793,8 +5221,16 @@ pub async fn media_switch_source<R: Runtime>(
     };
     let id = |k: &str| external.get(k).and_then(|v| v.trim().parse::<i64>().ok());
     let (anilist_id, mal) = (id("anilist"), id("mal"));
+    let extension = key.strip_prefix("addon:").map(str::to_string);
     let tried = if key == "addons" {
         "The Stremio add-ons".to_string()
+    } else if let Some(k) = &extension {
+        let addons = state.addons();
+        addons
+            .iter()
+            .find(|a| addon_key(&a.manifest_url) == *k)
+            .map(|a| a.name().to_string())
+            .unwrap_or_else(|| "That extension".into())
     } else {
         source_name(&state, source_id_of(&key)?)
     };
@@ -4812,6 +5248,11 @@ pub async fn media_switch_source<R: Runtime>(
             .await;
         ids.ids.kitsu.ok_or_else(not_found)?;
         (anilist::SOURCE_ID, anilist::url(aid))
+    } else if let Some(k) = &extension {
+        let url = extension_match(&state, &m.title, m.year, anilist_id, k)
+            .await
+            .ok_or_else(not_found)?;
+        (slib::SOURCE_ID, url)
     } else {
         let target = source_id_of(&key)?;
         // AniList identifies the title (`docs/anime-match.md`); without it, the source's own search for the title.
@@ -4830,19 +5271,38 @@ pub async fn media_switch_source<R: Runtime>(
         } else {
             db::clear_flag(&conn, &flag)?;
         }
+        let remembered = extension.as_ref().map(|k| serde_json::to_string(k).unwrap_or_default());
+        db::set_setting(
+            &conn,
+            slib::SOURCE_ID,
+            &watch_extension_key(m.id),
+            remembered.as_deref(),
+        )?;
     }
     if source_id == m.source_id && url == m.url {
         changed(&app);
         return Ok(());
     }
     let (detail, list, _, _) = fetch_detail(&state, source_id, &url).await?;
-    let episodes = network_episodes(&list);
+    let episodes = network_episodes(&list, m.kind == MediaKind::Anime);
     if episodes.is_empty() {
         return Err(not_found());
     }
     {
         let mut conn = state.conn();
-        db::move_media(&mut conn, m.id, source_id, &url, &episodes)?;
+        // One transaction: when it fails the title is still on its old source.
+        db::move_media(&mut conn, m.id, source_id, &url, &episodes).map_err(|e| {
+            AppError::Source(format!(
+                "Couldn't switch to {tried} ({e}). Still watching from {}.",
+                source_name_without_db(&state, m.source_id)
+            ))
+        })?;
+        if let Some(k) = &extension {
+            // Play continues on the extension: it is the title's remembered source.
+            let mut pref = db::stream_pref(&conn, m.id).unwrap_or_default();
+            pref.provider = Some(format!("addon:{k}"));
+            db::set_stream_pref(&conn, m.id, &pref)?;
+        }
         for (k, provider) in [("anilistId", "anilist"), ("malId", "mal")] {
             if let Some(v) = text(&detail, k) {
                 db::set_external_id(&conn, m.id, provider, &v)?;
@@ -4851,6 +5311,50 @@ pub async fn media_switch_source<R: Runtime>(
     }
     changed(&app);
     Ok(())
+}
+
+/// "Watching from" a CloudStream extension: searches it by the anime's titles (AniList's when known) and takes the
+/// strict match (`cloudstream_anime::best`); its Stremio entry url (`type/id`), or `None`.
+async fn extension_match(
+    state: &MediaState,
+    title: &str,
+    year: Option<i64>,
+    anilist_id: Option<i64>,
+    row_key: &str,
+) -> Option<String> {
+    let types = crate::yorin_server::addon_types(state);
+    let all = state.addons();
+    let addon = anime_extensions(&all, &types)
+        .into_iter()
+        .find(|a| addon_key(&a.manifest_url) == row_key)?;
+    let identity = match anilist::identify(state, anilist_id, title, year).await {
+        anilist::Identity::Known(identity) => Some(identity),
+        _ => None,
+    };
+    let mut titles = vec![title.to_string()];
+    for t in identity.as_ref().map(|i| i.titles()).unwrap_or_default() {
+        if !titles.iter().any(|x| x.eq_ignore_ascii_case(&t)) {
+            titles.push(t);
+        }
+    }
+    let year = identity.as_ref().and_then(|i| i.year).or(year);
+    let mut candidates: Vec<cloudstream_anime::Candidate> = vec![];
+    for (a, catalog) in addons::search_catalogs(std::slice::from_ref(addon)) {
+        for t in titles.iter().take(2) {
+            let extras = [("search", t.as_str())];
+            let search = state.stremio.catalog(&a.manifest_url, catalog, &extras);
+            if let Ok(Ok(metas)) = tokio::time::timeout(SEARCH_SOURCE_TIMEOUT, search).await {
+                candidates.extend(metas.iter().map(|p| cloudstream_anime::Candidate {
+                    id: p.id.clone(),
+                    kind: p.kind.clone(),
+                    name: p.name.clone(),
+                    year: p.year(),
+                }));
+            }
+        }
+    }
+    let found = cloudstream_anime::best(&titles, year, &candidates)?;
+    Some(slib::entry_url(&found.kind, &found.id))
 }
 
 #[cfg(test)]
@@ -4884,6 +5388,7 @@ mod tests {
             kind: MediaKind::Tv,
             provider: "stremio".into(),
             source_name: "Cinemeta".into(),
+            source_addon: None,
             url: "tt1".into(),
             web_url: Some("https://www.imdb.com/title/tt1/".into()),
             title: "Show".into(),

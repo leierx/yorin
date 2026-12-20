@@ -9,8 +9,10 @@
   import MediaCategorySettings from '$lib/media/MediaCategorySettings.svelte';
   import { categoryLayouts } from '$lib/library/layout';
   import LibraryUpdateSettings from '$lib/manga/LibraryUpdateSettings.svelte';
+  import HabitSettings from '$lib/stats/HabitSettings.svelte';
   import NotificationSettings from '$lib/downloads/NotificationSettings.svelte';
   import SyncSettings from '$lib/downloads/SyncSettings.svelte';
+  import SendToTV from '$lib/tv/SendToTV.svelte';
   import TorBoxSettings from '$lib/media/TorBoxSettings.svelte';
   import TorrentSettings from '$lib/media/TorrentSettings.svelte';
   import YorinServerSettings from '$lib/yorinserver/YorinServerSettings.svelte';
@@ -34,6 +36,7 @@
   import { appInfo, type AppInfo } from '$lib/ipc';
   import { searchSettings } from './search';
   import { modes } from '$lib/nav';
+  import { sourcePrefs } from '$lib/sources/prefs.svelte';
   import { ui } from '$lib/stores/ui.svelte';
   import { updater } from '$lib/updater/updater.svelte';
   const nightlyLabel = typeof __YORIN_NIGHTLY__ === 'string' ? __YORIN_NIGHTLY__ : '';
@@ -43,10 +46,12 @@
   import SubtitlePreview from '$lib/player/SubtitlePreview.svelte';
   import SubtitleStyleControls from '$lib/player/SubtitleStyleControls.svelte';
   import PaletteCard from './PaletteCard.svelte';
+  import TitlePageEditor from '$lib/titlepage/TitlePageEditor.svelte';
   import { settings } from './settings.svelte';
 
   /** Settings as on iOS: grouped sections with coloured icons on the left, the section on the right. */
   let { section }: { section: SettingsPageId } = $props();
+  let titlePagesOpen = $state(false);
   const current = $derived(settingsPages.find((p) => p.id === section)!);
   let editing = $state<'light' | 'dark'>(settings.scheme);
   let find = $state('');
@@ -72,7 +77,7 @@
 
   const groups: SettingsPageId[][] = [
     ['general', 'appearance'],
-    ['library', 'reader', 'player', 'server', 'tracking', 'discord'],
+    ['library', 'reader', 'habits', 'player', 'server', 'tracking', 'discord'],
     ['downloads', 'notifications', 'sync'],
     ['keyboard', 'advanced', 'about'],
   ];
@@ -95,6 +100,8 @@
       ],
     },
   };
+
+  sourcePrefs.load();
 </script>
 
 <div class="settings">
@@ -513,6 +520,22 @@
           {/snippet}
         </ListRow>
       </Group>
+      <Group
+        header="Title pages"
+        footer="The button bar, Share and ⋯ at the top right, the ⋯ menu and the second title, for each kind of page."
+      >
+        <ListRow
+          title="Customize title pages"
+          subtitle="Bar style, icon colour, buttons and the ⋯ menu"
+          icon="sliders"
+          color="purple"
+          chevron
+          onclick={() => (titlePagesOpen = true)}
+        />
+      </Group>
+      <TitlePageEditor bind:open={titlePagesOpen} />
+    {:else if section === 'habits'}
+      <HabitSettings />
     {:else if section === 'server'}
       <YorinServerSettings />
     {:else if section === 'tracking'}
@@ -528,11 +551,11 @@
     {:else if section === 'sync'}
       <Group
         header="Backup"
-        footer="Backups are .tachibk files, the same format as Yorin on your phone, Mihon and Aniyomi. You can also drop one on the window."
+        footer="Backups are .tachibk files, the same format as Yorin on your phone, Mihon and Aniyomi. A Paperback backup (.pas4) restores too. You can also drop one on the window."
       >
         <ListRow
           title="Restore from backup…"
-          subtitle="Bring a library over from another device or app"
+          subtitle="Bring a library over from another device, Mihon, Aniyomi or Paperback"
           icon="upload"
           color="blue"
         >
@@ -546,6 +569,7 @@
           {/snippet}
         </ListRow>
       </Group>
+      <SendToTV />
       <SyncSettings />
     {:else if section === 'keyboard'}
       <Group header="Shortcuts" footer="Remapping arrives later; every shortcut will be editable here.">
@@ -797,6 +821,20 @@
           footer="Repositories, installed sources and add-ons for every library: add, update or remove them."
         >
           <ListRow title="Manage sources" icon="puzzle" color="purple" href="/sources" chevron />
+        </Group>
+        <Group
+          header="Global search"
+          footer="Search asks every installed manga source, or only the ones you pinned on the Sources page."
+        >
+          <ListRow title="Only search pinned sources" icon="pin" color="blue">
+            {#snippet trailing()}
+              <Toggle
+                label="Only search pinned sources"
+                checked={sourcePrefs.onlySearchPinned}
+                onchange={(v) => sourcePrefs.setOnlySearchPinned(v)}
+              />
+            {/snippet}
+          </ListRow>
         </Group>
       {/if}
       {@const l = later[section]}

@@ -2,6 +2,8 @@
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+  import QueueNext from '$lib/manga/extras/QueueNext.svelte';
+  import { readingPace } from '$lib/manga/pace.svelte';
   import { chapterLabel, missingChapters } from './navigation';
   import type { ReaderChapterInfo } from './types';
 
@@ -26,6 +28,10 @@
   } = $props();
 
   const missing = $derived(missingChapters(from, to));
+  /** How long the next chapter should take at the reader's own pace (the median chapter), once there is history. */
+  const eta = $derived(
+    dir === 'next' && to && !to.read && to.lastPageRead === 0 ? readingPace.label(null) : null,
+  );
 </script>
 
 <div
@@ -42,7 +48,9 @@
     <div class="next">
       <span class="label">{dir === 'next' ? 'Next' : 'Previous'}</span>
       <strong>{chapterLabel(to)}</strong>
-      {#if to.scanlator}<span class="meta">{to.scanlator}</span>{/if}
+      {#if to.scanlator || eta}<span class="meta">
+          {[to.scanlator, eta].filter(Boolean).join(' · ')}
+        </span>{/if}
     </div>
     {#if missing > 0}
       <p class="gap">
@@ -64,6 +72,7 @@
       <span class="meta">{dir === 'next' ? "You're all caught up." : ''}</span>
     </div>
     {#if dir === 'next'}
+      <QueueNext mangaId={Number(from.mangaId)} />
       <button class="go" onclick={() => onexit?.()}><span>Back to the manga</span></button>
     {/if}
   {/if}

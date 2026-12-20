@@ -212,7 +212,7 @@ pub struct LoginEvent {
     pub username: Option<String>,
 }
 
-fn finish_login<R: Runtime>(
+pub(super) fn finish_login<R: Runtime>(
     app: &AppHandle<R>,
     state: &TrackingState,
     t: TrackerId,
@@ -292,6 +292,20 @@ pub async fn tracker_login_start<R: Runtime>(
     match tracker.login_kind() {
         LoginKind::Password => Err(AppError::Source("Log in with a username and password".into())),
         LoginKind::Token => Err(AppError::Source("Paste your API token".into())),
+        LoginKind::Web => {
+            *st.pending.lock().unwrap_or_else(|e| e.into_inner()) = Some(PendingLogin {
+                tracker,
+                verifier: String::new(),
+                state: String::new(),
+                redirect: String::new(),
+                cancel: cancel.clone(),
+            });
+            let url = super::web_login::start(&app, st, tracker, cancel)?;
+            Ok(LoginStart {
+                url: Some(url),
+                user_code: None,
+            })
+        }
         LoginKind::Pin => {
             let device = yorin_track::simkl::device_start(&st.ctx()).await?;
             *st.pending.lock().unwrap_or_else(|e| e.into_inner()) = Some(PendingLogin {
@@ -621,7 +635,7 @@ pub async fn track_bind<R: Runtime>(
         )));
     }
     let mut hit = hit;
-    if tracker == TrackerId::Hardcover && owner == Owner::Novel {
+    if tracker.total_from_novel() && owner == Owner::Novel {
         hit.total = state.novel_chapter_count(id);
     }
     let entry = state.bind(tracker, kind, &hit).await?;

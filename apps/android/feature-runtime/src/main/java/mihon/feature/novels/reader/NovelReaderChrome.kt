@@ -1,5 +1,11 @@
 package mihon.feature.novels.reader
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -8,22 +14,27 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -32,8 +43,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -46,184 +61,203 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.components.DropdownMenu
+import androidx.compose.ui.unit.sp
+import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.components.GlassTheme
+import eu.kanade.presentation.components.glassPanel
+import eu.kanade.presentation.reader.appbars.ReaderTopBar
 import mihon.app.di.appGraph
+import mihon.feature.novels.NovelChapterOpening
 import mihon.feature.novels.NovelContents
 import mihon.feature.novels.NovelReadingMath
 import mihon.feature.novels.ui.text
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.FormatListBulleted
-import mihon.icons.materialsymbols.rounded.ArrowBack
-import mihon.icons.materialsymbols.rounded.BookmarkAdd
-import mihon.icons.materialsymbols.rounded.BookmarkRemove
-import mihon.icons.materialsymbols.rounded.KeyboardArrowLeft
-import mihon.icons.materialsymbols.rounded.KeyboardArrowRight
-import mihon.icons.materialsymbols.rounded.MoreVert
-import mihon.icons.materialsymbols.rounded.Search
+import mihon.icons.materialsymbols.rounded.Bedtime
+import mihon.icons.materialsymbols.rounded.Close
+import mihon.icons.materialsymbols.rounded.ScreenRotation
+import mihon.icons.materialsymbols.rounded.Settings
+import mihon.icons.materialsymbols.rounded.SkipNext
+import mihon.icons.materialsymbols.rounded.SkipPrevious
+import mihon.icons.materialsymbols.rounded.ViewAgenda
+import mihon.icons.materialsymbols.rounded.VolumeUp
+import mihon.icons.materialsymbols.roundedfilled.Pause
+import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.theme.IosColors
 import tachiyomi.presentation.core.util.tvInitialFocus
 import yorin.designsystem.theme.LocalDeviceCapabilities
+import kotlin.math.roundToInt
 
-/** Back, book and chapter, then Contents, Search, Bookmark, Aa and More. */
+private val slide = tween<IntOffset>(200)
+private val fade = tween<Float>(150)
+
+/** What the reader's bars ask of the screen. */
+internal class NovelBarActions(
+    val onBack: () -> Unit,
+    val onContents: () -> Unit,
+    val onSearch: () -> Unit,
+    val onQuick: (Int) -> Unit,
+    val onSettings: () -> Unit,
+    val onFullScreen: () -> Unit,
+    val onBookDetails: () -> Unit,
+    val onOpenInWebView: (() -> Unit)?,
+    val onToggleRotation: () -> Unit,
+)
+
+/** The bars sit on text, so unlike the manga reader's glass they are solid: the page must not read through. */
+private val ReaderGlass = Color(0xFF1C1C1E)
+
+/**
+ * The manga reader's chrome for a book: a glass top bar, previous and next chapter on a background around the
+ * progress slider, and the icon bar; read aloud takes the bottom in place of the slider, as in the boards.
+ */
 @Composable
-internal fun NovelTopChrome(
+internal fun NovelReaderBars(
+    visible: Boolean,
     model: NovelReaderModel,
-    background: Color,
-    text: Color,
-    onBack: () -> Unit,
-    onContents: () -> Unit,
-    onSettings: () -> Unit,
-    onFullScreen: () -> Unit,
-    onBookDetails: () -> Unit,
+    rotationLocked: Boolean,
+    actions: NovelBarActions,
 ) {
-    var more by remember { mutableStateOf(false) }
-    val tv = LocalDeviceCapabilities.current.isDpad
-    val title = listOfNotNull(model.novel?.title, model.chapter?.name).joinToString(" · ")
-    val settingsDescription = stringResource(MR.strings.novels_reader_settings)
-    Row(
-        modifier = Modifier.fillMaxWidth().background(background).systemBarsPadding().height(56.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-            Icon(MaterialSymbols.Rounded.ArrowBack, stringResource(MR.strings.action_close), tint = text)
-        }
-        Text(
-            text = title,
-            color = text,
-            style = MaterialTheme.typography.titleSmall,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        IconButton(onClick = onContents, modifier = Modifier.then(tvInitialFocus(!model.finishedBook)).size(44.dp)) {
-            Icon(
-                MaterialSymbols.AutoMirroredRounded.FormatListBulleted,
-                stringResource(MR.strings.novels_rd_contents),
-                tint = text,
-            )
-        }
-        IconButton(onClick = model::openSearch, modifier = Modifier.size(44.dp)) {
-            Icon(MaterialSymbols.Rounded.Search, stringResource(MR.strings.novels_rd_search), tint = text)
-        }
-        IconButton(onClick = model::toggleBookmark, modifier = Modifier.size(44.dp)) {
-            Icon(
-                if (model.bookmarked) MaterialSymbols.Rounded.BookmarkRemove else MaterialSymbols.Rounded.BookmarkAdd,
-                stringResource(
-                    if (model.bookmarked) MR.strings.novels_rd_bookmark_remove else MR.strings.novels_rd_bookmark_add,
-                ),
-                tint = if (model.bookmarked) IosColors.Novels else text,
-            )
-        }
-        TextButton(onClick = onSettings, modifier = Modifier.height(48.dp)) {
-            Text(
-                "Aa",
-                color = text,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.semantics { contentDescription = settingsDescription },
-            )
-        }
-        Box {
-            IconButton(onClick = { more = true }, modifier = Modifier.size(44.dp)) {
-                Icon(MaterialSymbols.Rounded.MoreVert, stringResource(MR.strings.novels_rd_more), tint = text)
+    val panel = Modifier.glassPanel(background = ReaderGlass)
+    val readingAloud = model.speech != NovelReaderModel.Speech.OFF
+    val scrolling = model.readingMode != NovelReaderModel.ReadingMode.PAGED
+    var autoBar by remember { mutableStateOf(false) }
+    GlassTheme {
+        Column(Modifier.fillMaxHeight()) {
+            AnimatedVisibility(
+                visible = visible,
+                enter = slideInVertically(slide) { -it } + fadeIn(fade),
+                exit = slideOutVertically(slide) { -it } + fadeOut(fade),
+            ) {
+                NovelTopBar(model, panel.statusBarsPadding().padding(horizontal = 10.dp, vertical = 6.dp), actions)
             }
-            DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(MR.strings.novels_rs_listen)) },
-                    onClick = {
-                        more = false
-                        if (model.speech == NovelReaderModel.Speech.OFF) model.startSpeech() else model.stopSpeech()
-                    },
-                )
-                // The player's own buttons sit under the bars, and Down on the page turns it.
-                if (tv && model.speech != NovelReaderModel.Speech.OFF) {
-                    val playing = model.speech == NovelReaderModel.Speech.PLAYING
-                    val label = if (playing) MR.strings.novels_rs_listen_pause else MR.strings.novels_rs_listen_play
-                    DropdownMenuItem(
-                        text = { Text(stringResource(label)) },
-                        onClick = {
-                            more = false
-                            if (playing) model.pauseSpeech() else model.resumeSpeech()
-                        },
-                    )
-                }
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            stringResource(
-                                if (model.autoRunning) {
-                                    MR.strings.novels_rs_auto_stop
-                                } else {
-                                    MR.strings.novels_rs_auto_start
-                                },
-                            ),
+            Column(Modifier.weight(1f)) {}
+            AnimatedVisibility(
+                visible = visible,
+                enter = slideInVertically(slide) { it } + fadeIn(fade),
+                exit = slideOutVertically(slide) { it } + fadeOut(fade),
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.navigationBarsPadding().padding(bottom = 8.dp),
+                ) {
+                    if (readingAloud) {
+                        NovelReadAloudPanel(model)
+                    } else {
+                        if (scrolling && (autoBar || model.autoRunning)) {
+                            NovelAutoScrollBar(model, onClose = {
+                                autoBar = false
+                                if (model.autoRunning) model.toggleAuto()
+                            })
+                        }
+                        NovelChapterNavigator(model)
+                        NovelIconBar(
+                            model = model,
+                            rotationLocked = rotationLocked,
+                            actions = actions,
+                            onAuto = {
+                                autoBar = true
+                                model.toggleAuto()
+                            },
                         )
-                    },
-                    onClick = {
-                        more = false
-                        model.toggleAuto()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(MR.strings.novels_rd_full_screen)) },
-                    onClick = {
-                        more = false
-                        onFullScreen()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(MR.strings.novels_rd_book_details)) },
-                    onClick = {
-                        more = false
-                        onBookDetails()
-                    },
-                )
+                    }
+                }
             }
         }
     }
 }
 
-/** The scrubber (the whole book, or the chapter), previous and next chapter, and the position line. */
 @Composable
-internal fun NovelBottomChrome(model: NovelReaderModel, background: Color, text: Color) {
-    val segments = remember(model.chapters, model.bookWords) { if (model.isBook) model.segments() else emptyList() }
-    val value = model.scrubValue(segments)
-    val ticks = remember(segments) { NovelContents.ticks(segments) }
+private fun NovelTopBar(model: NovelReaderModel, modifier: Modifier, actions: NovelBarActions) {
+    val opening = model.chapter?.let { NovelChapterOpening.of(it.name, it.number.takeIf { n -> n >= 0 }, model.isBook) }
     val wpm = LocalContext.current.appGraph.novelPreferences.wordsPerMinute
     val left = NovelReadingMath.timeLeft(
         NovelReadingMath.minutes(model.chapterWords * (1 - model.progression), wpm),
     ).text()
-    val position = if (model.finishedBook) {
-        stringResource(MR.strings.novels_finished)
-    } else {
-        listOfNotNull(
-            model.bookPages.takeIf { model.isBook && it > 0 }
-                ?.let { stringResource(MR.strings.novels_rd_book_page, model.bookPage) },
-            model.chapter?.name?.takeIf { model.isBook },
-            "${NovelReadingMath.percent(value)}%".takeIf { !(model.isBook && model.bookPages > 0) },
-            left?.let { stringResource(MR.strings.novels_in_chapter, it) },
-        ).joinToString(" · ")
+    val subtitle = listOfNotNull(
+        opening?.kicker?.takeIf { it.isNotEmpty() }?.replace("Chapter ", "Ch. "),
+        opening?.title?.takeIf { it.isNotEmpty() },
+        left,
+    ).joinToString(" · ")
+    ReaderTopBar(
+        modifier = modifier,
+        mangaTitle = model.novel?.title,
+        chapterTitle = subtitle,
+        navigateUp = actions.onBack,
+        bookmarked = model.bookmarked,
+        onToggleBookmarked = model::toggleBookmark,
+        onOpenInWebView = actions.onOpenInWebView,
+        onOpenInBrowser = null,
+        onShare = null,
+        extraActions = listOf(
+            AppBar.OverflowAction(stringResource(MR.strings.novels_rd_contents), onClick = actions.onContents),
+            AppBar.OverflowAction(stringResource(MR.strings.novels_rd_search), onClick = actions.onSearch),
+            AppBar.OverflowAction(stringResource(MR.strings.novels_rd_book_details), onClick = actions.onBookDetails),
+            AppBar.OverflowAction(stringResource(MR.strings.novels_rd_full_screen), onClick = actions.onFullScreen),
+        ),
+    )
+}
+
+/** Previous chapter, the position slider and next chapter, each on a glass background (the manga reader's navigator). */
+@Composable
+private fun NovelChapterNavigator(model: NovelReaderModel) {
+    val segments = remember(model.chapters, model.bookWords) { if (model.isBook) model.segments() else emptyList() }
+    val value = model.scrubValue(segments)
+    val ticks = remember(segments) { NovelContents.ticks(segments) }
+    val pages = model.pages
+    val showPages = !model.continuousOn && !model.isBook && pages > 1
+    val leftLabel = when {
+        model.isBook && model.bookPages > 0 -> model.bookPage.toString()
+        showPages -> (model.page + 1).toString()
+        else -> NovelReadingMath.percent(value).toString()
     }
-    Column(Modifier.fillMaxWidth().background(background).systemBarsPadding().padding(bottom = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(
-                onClick = model::openPrevious,
-                enabled = model.previousChapter != null,
-                modifier = Modifier.size(48.dp),
-            ) {
-                Icon(
-                    MaterialSymbols.Rounded.KeyboardArrowLeft,
-                    stringResource(MR.strings.action_previous_chapter),
-                    tint = text,
-                )
+    val rightLabel = when {
+        model.isBook && model.bookPages > 0 -> model.bookPages.toString()
+        showPages -> pages.toString()
+        else -> "100"
+    }
+    val button = IconButtonDefaults.filledIconButtonColors(
+        containerColor = ReaderGlass,
+        disabledContainerColor = ReaderGlass,
+        contentColor = Color.White,
+        disabledContentColor = Color.White.copy(alpha = 0.35f),
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FilledIconButton(
+            onClick = model::openPrevious,
+            enabled = model.previousChapter != null,
+            colors = button,
+        ) {
+            Icon(MaterialSymbols.Rounded.SkipPrevious, stringResource(MR.strings.action_previous_chapter))
+        }
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 6.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(ReaderGlass)
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(contentAlignment = Alignment.CenterEnd) {
+                Text(leftLabel, fontWeight = FontWeight.Bold)
+                // The widest label, so the slider does not shift while the number grows.
+                Text(rightLabel, color = Color.Transparent, fontWeight = FontWeight.Bold)
             }
             Scrubber(
                 value = value,
                 ticks = ticks,
-                text = text,
+                text = Color.White,
                 description = stringResource(
                     if (model.isBook) MR.strings.novels_rd_scrub_book else MR.strings.novels_rd_scrub_chapter,
                 ),
@@ -233,29 +267,269 @@ internal fun NovelBottomChrome(model: NovelReaderModel, background: Color, text:
                     val same = !model.isBook || NovelContents.fromBook(segments, v)?.first?.id == model.chapter?.id
                     if (same || final) model.scrubTo(v, segments)
                 },
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            )
+            Text(rightLabel, fontWeight = FontWeight.Bold)
+        }
+        FilledIconButton(
+            onClick = model::openNext,
+            enabled = model.nextChapter != null,
+            colors = button,
+        ) {
+            Icon(MaterialSymbols.Rounded.SkipNext, stringResource(MR.strings.action_next_chapter))
+        }
+    }
+}
+
+/** Contents, mode, Aa, read aloud, auto-scroll, rotation lock and settings, as the manga reader's icon bar. */
+@Composable
+private fun NovelIconBar(
+    model: NovelReaderModel,
+    rotationLocked: Boolean,
+    actions: NovelBarActions,
+    onAuto: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .padding(horizontal = 10.dp)
+            .fillMaxWidth()
+            .glassPanel(background = ReaderGlass)
+            .padding(horizontal = 4.dp, vertical = 4.dp)
+            .pointerInput(Unit) {},
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = actions.onContents, modifier = Modifier.then(tvInitialFocus(!model.finishedBook))) {
+            Icon(MaterialSymbols.AutoMirroredRounded.FormatListBulleted, stringResource(MR.strings.novels_rd_contents))
+        }
+        IconButton(onClick = { actions.onQuick(0) }) {
+            Icon(MaterialSymbols.Rounded.ViewAgenda, stringResource(MR.strings.novels_qs_mode))
+        }
+        IconButton(onClick = { actions.onQuick(1) }) {
+            Text(
+                "Aa",
+                fontFamily = FontFamily.Serif,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.semantics { contentDescription = "Aa" },
+            )
+        }
+        IconButton(onClick = model::startSpeech) {
+            Icon(MaterialSymbols.Rounded.VolumeUp, stringResource(MR.strings.novels_rs_listen))
+        }
+        IconButton(onClick = onAuto) {
+            Icon(
+                if (model.autoRunning) MaterialSymbols.RoundedFilled.Pause else MaterialSymbols.RoundedFilled.PlayArrow,
+                stringResource(
+                    if (model.autoRunning) MR.strings.novels_rs_auto_stop else MR.strings.novels_rs_auto_start,
+                ),
+            )
+        }
+        IconButton(onClick = actions.onToggleRotation) {
+            Icon(
+                MaterialSymbols.Rounded.ScreenRotation,
+                stringResource(MR.strings.rotation_type),
+                tint = if (rotationLocked) NovelAccent else Color.White,
+            )
+        }
+        IconButton(onClick = actions.onSettings) {
+            Icon(MaterialSymbols.Rounded.Settings, stringResource(MR.strings.action_settings))
+        }
+    }
+}
+
+/** Play or pause and the speed of auto-scroll in Scroll and Continuous; it pauses while a finger is down. */
+@Composable
+private fun NovelAutoScrollBar(model: NovelReaderModel, onClose: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .padding(horizontal = 10.dp)
+            .fillMaxWidth()
+            .glassPanel(background = ReaderGlass)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = model::toggleAuto) {
+            Icon(
+                if (model.autoRunning) MaterialSymbols.RoundedFilled.Pause else MaterialSymbols.RoundedFilled.PlayArrow,
+                stringResource(
+                    if (model.autoRunning) MR.strings.novels_rs_auto_stop else MR.strings.novels_rs_auto_start,
+                ),
+                tint = NovelAccent,
+            )
+        }
+        Text(
+            stringResource(MR.strings.novels_auto_scroll),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        RoundButton("−", stringResource(MR.strings.novels_auto_slower), enabled = model.settings.autoScroll > 1) {
+            model.autoFaster(false)
+        }
+        Text(
+            "${model.settings.autoScroll.coerceAtLeast(1)}×",
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(min = 44.dp),
+        )
+        RoundButton("+", stringResource(MR.strings.novels_auto_faster), enabled = model.settings.autoScroll < 10) {
+            model.autoFaster(true)
+        }
+        IconButton(onClick = onClose) {
+            Icon(MaterialSymbols.Rounded.Close, stringResource(MR.strings.action_close))
+        }
+    }
+}
+
+@Composable
+internal fun RoundButton(label: String, description: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = if (enabled) 0.1f else 0.05f))
+            .semantics { contentDescription = description }
+            .pointerInput(enabled) { if (enabled) detectTapGestures { onClick() } },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = Color.White.copy(alpha = if (enabled) 1f else 0.35f),
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
+private val READ_ALOUD_SPEEDS = listOf(0.8, 1.0, 1.2, 1.5, 2.0)
+private val SLEEP_STEPS = listOf(0, 15, 30, 60)
+
+/** The read-aloud panel: voice and time left, progress, speed, previous, play or pause, next and the sleep timer. */
+@Composable
+internal fun NovelReadAloudPanel(model: NovelReaderModel) {
+    val playing = model.speech == NovelReaderModel.Speech.PLAYING
+    val voice = model.voices.firstOrNull { it.first == model.settings.ttsVoice }?.second
+        ?.substringAfterLast(" · ")
+        ?: model.settings.ttsVoice.takeIf { it.isNotEmpty() }
+        ?: stringResource(MR.strings.novels_rs_tts_voice_default)
+    val left = model.speechMinutesLeft()
+    val rate = model.settings.ttsRate
+    val total = model.speechSentences
+    val speedLabel = stringResource(MR.strings.novels_ra_speed)
+    val sleepLabel = if (model.sleepMinutes > 0) {
+        stringResource(MR.strings.novels_minutes_short, model.sleepMinutes)
+    } else {
+        stringResource(MR.strings.novels_ra_sleep)
+    }
+    val fraction = if (total > 1) model.speechAt.toDouble() / (total - 1) else 0.0
+    Column(
+        modifier = Modifier
+            .padding(horizontal = 10.dp)
+            .fillMaxWidth()
+            .glassPanel(shape = RoundedCornerShape(28.dp), background = Color(0xFF28282E))
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .pointerInput(Unit) {},
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(MR.strings.novels_ra_title, voice),
+                color = Color.White.copy(alpha = 0.75f),
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            IconButton(
-                onClick = model::openNext,
-                enabled = model.nextChapter != null,
-                modifier = Modifier.size(48.dp),
-            ) {
+            if (left > 0) {
+                Text(
+                    stringResource(MR.strings.novels_ra_left, left),
+                    color = Color.White.copy(alpha = 0.75f),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            IconButton(onClick = model::stopSpeech, modifier = Modifier.size(32.dp)) {
                 Icon(
-                    MaterialSymbols.Rounded.KeyboardArrowRight,
-                    stringResource(MR.strings.action_next_chapter),
-                    tint = text,
+                    MaterialSymbols.Rounded.Close,
+                    stringResource(MR.strings.novels_rs_listen_stop),
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
-        Text(
-            text = position,
-            color = text.copy(alpha = 0.8f),
-            style = MaterialTheme.typography.labelMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        Scrubber(
+            value = fraction,
+            ticks = emptyList(),
+            text = Color.White,
+            description = stringResource(MR.strings.novels_rd_scrub_chapter),
+            label = { "${(it * 100).roundToInt()}%" },
+            onChange = { v, final -> if (final) model.seekSpeech(v) },
+            modifier = Modifier.fillMaxWidth(),
         )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Box(
+                modifier = Modifier
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color.White.copy(alpha = 0.1f))
+                    .semantics { contentDescription = speedLabel }
+                    .pointerInput(rate) {
+                        detectTapGestures {
+                            val next = READ_ALOUD_SPEEDS.firstOrNull { it > rate + 0.01 } ?: READ_ALOUD_SPEEDS.first()
+                            model.setSpeechRate(next)
+                        }
+                    }
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text("${"%.1f".format(rate).removeSuffix(".0")}×", fontWeight = FontWeight.Medium) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconButton(onClick = model::previousSentence, modifier = Modifier.size(48.dp)) {
+                    Icon(MaterialSymbols.Rounded.SkipPrevious, stringResource(MR.strings.novels_ra_previous))
+                }
+                FilledIconButton(
+                    onClick = { if (playing) model.pauseSpeech() else model.resumeSpeech() },
+                    modifier = Modifier.size(64.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = NovelAccent,
+                        contentColor = OnNovelAccent,
+                    ),
+                ) {
+                    Icon(
+                        if (playing) MaterialSymbols.RoundedFilled.Pause else MaterialSymbols.RoundedFilled.PlayArrow,
+                        stringResource(
+                            if (playing) MR.strings.novels_rs_listen_pause else MR.strings.novels_rs_listen_play,
+                        ),
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+                IconButton(onClick = model::nextSentence, modifier = Modifier.size(48.dp)) {
+                    Icon(MaterialSymbols.Rounded.SkipNext, stringResource(MR.strings.novels_ra_next))
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (model.sleepMinutes >
+                            0
+                        ) {
+                            NovelAccent.copy(alpha = 0.35f)
+                        } else {
+                            Color.White.copy(alpha = 0.1f)
+                        },
+                    )
+                    .semantics { contentDescription = sleepLabel }
+                    .pointerInput(model.sleepMinutes) {
+                        detectTapGestures {
+                            val at = SLEEP_STEPS.indexOf(model.sleepMinutes).coerceAtLeast(0)
+                            model.setSleepTimer(SLEEP_STEPS[(at + 1) % SLEEP_STEPS.size])
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(MaterialSymbols.Rounded.Bedtime, contentDescription = null, modifier = Modifier.size(18.dp))
+            }
+        }
     }
 }
 
@@ -274,6 +548,7 @@ internal fun Scrubber(
     modifier: Modifier = Modifier,
     keyStep: Float = 0.01f,
 ) {
+    val accent = NovelAccent
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(0f) }
     var width by remember { mutableFloatStateOf(1f) }
@@ -352,34 +627,38 @@ internal fun Scrubber(
             val pad = THUMB_PAD.toPx()
             val span = size.width - 2 * pad
             val y = size.height / 2
-            drawLine(text.copy(alpha = 0.22f), Offset(pad, y), Offset(pad + span, y), strokeWidth = 4.dp.toPx())
-            drawLine(
-                IosColors.Novels,
-                Offset(pad, y),
-                Offset(pad + span * shown.toFloat().coerceIn(0f, 1f), y),
-                strokeWidth = 4.dp.toPx(),
-            )
+            val track = 8.dp.toPx()
+            val x = pad + span * shown.toFloat().coerceIn(0f, 1f)
+            drawLine(text.copy(alpha = 0.12f), Offset(pad, y), Offset(pad + span, y), track, StrokeCap.Round)
+            drawLine(accent, Offset(pad, y), Offset(x, y), track, StrokeCap.Round)
             ticks.forEach { tick ->
-                val x = pad + span * tick.toFloat()
+                val tx = pad + span * tick.toFloat()
                 drawLine(
                     text.copy(alpha = 0.45f),
-                    Offset(x, y - 5.dp.toPx()),
-                    Offset(x, y + 5.dp.toPx()),
+                    Offset(tx, y - 5.dp.toPx()),
+                    Offset(tx, y + 5.dp.toPx()),
                     1.5.dp.toPx(),
                 )
             }
-            drawCircle(IosColors.Novels, 8.dp.toPx(), Offset(pad + span * shown.toFloat().coerceIn(0f, 1f), y))
+            val thumbW = 4.dp.toPx()
+            val thumbH = 24.dp.toPx()
+            drawRoundRect(
+                accent,
+                topLeft = Offset(x - thumbW / 2, y - thumbH / 2),
+                size = Size(thumbW, thumbH),
+                cornerRadius = CornerRadius(thumbW / 2),
+            )
         }
         if (dragging) {
             Text(
                 text = label(shown),
-                color = Color.Black,
+                color = OnNovelAccent,
                 style = MaterialTheme.typography.labelSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .offset(y = (-34).dp)
-                    .background(IosColors.Novels, RoundedCornerShape(6.dp))
+                    .background(NovelAccent, RoundedCornerShape(6.dp))
                     .padding(horizontal = 8.dp, vertical = 3.dp),
             )
         }

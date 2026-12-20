@@ -35,6 +35,7 @@
     anilist: 'AniList',
     myanimelist: 'MyAnimeList',
     hardcover: 'Hardcover',
+    novellist: 'NovelList',
   };
   let link = $state<TrackLink | null>(null);
   let marked = $state(false);

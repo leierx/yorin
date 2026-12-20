@@ -72,6 +72,8 @@ export interface MediaCard {
   inLibrary: boolean;
   /** One quiet caption: `2010 · ★ 8.8`, `Sub 12 · Dub 8`. */
   caption: string | null;
+  /** The add-on (row key) whose catalog or search listed it: its meta is asked first when opened. */
+  originAddon?: string | null;
 }
 
 export interface MediaHomeRow {
@@ -80,6 +82,27 @@ export interface MediaHomeRow {
   /** e.g. "Movies · Cinemeta". */
   caption: string | null;
   items: MediaCard[];
+}
+
+/** One catalog of an add-on's browse page (a shelf). `id` is `<type>/<catalog id>`. */
+export interface AddonShelf {
+  id: string;
+  name: string;
+  /** `movie`, `series`, `anime`…: the shelf's caption. */
+  type: string;
+  /** The catalog pages with `skip` ("Load more" asks for the next page). */
+  pages: boolean;
+  /** Its first page. */
+  items: MediaCard[];
+}
+
+/** An add-on opened as a source: its catalogs (the first page of each) and whether it searches. */
+export interface AddonBrowse {
+  key: string;
+  name: string;
+  logo: string | null;
+  searchable: boolean;
+  shelves: AddonShelf[];
 }
 
 // ── Stremio add-ons ───────────────────────────────────────────────────────────────────────────
@@ -108,6 +131,15 @@ export interface StremioAddon {
   /** How it takes anime ids: `kitsu`, `imdb` (IMDb only) or `none` (docs/stremio-anime.md). Every add-on that
    * takes them is asked for anime episodes. */
   anime: 'kitsu' | 'imdb' | 'none';
+  /** A CloudStream extension on the Yorin server with known types: the Browse modes it lists under
+   * (contracts/fixtures/cloudstream-anime). Null (or missing) for any other add-on. */
+  cloudStream?: AddonModes | null;
+}
+
+/** Which Browse modes a CloudStream extension serves, from its types (all anime: Anime only; mixed: both). */
+export interface AddonModes {
+  anime: boolean;
+  moviesTV: boolean;
 }
 
 /** What the add sheet previews before installing. */
@@ -238,6 +270,8 @@ export interface SeasonArt {
 }
 
 export interface MediaDetails {
+  /** The add-on or CloudStream extension the title came from, when not a built-in: shown with its icon and kind. */
+  sourceAddon?: { name: string; iconUrl: string | null; kind: 'cloudstream' | 'stremio' } | null;
   id: number;
   kind: MediaKind;
   /** `source:<id>` or `stremio`. */
@@ -356,10 +390,13 @@ export interface AniListCandidate {
   best: boolean;
 }
 
-/** "Watching from": an anime source (`source:<id>`) or the Stremio add-ons (`addons`). */
+/** "Watching from": an anime source (`source:<id>`), an anime CloudStream extension (`addon:<add-on key>`) or the
+ * Stremio add-ons (`addons`). */
 export interface WatchChoice {
   key: string;
   name: string;
+  /** The source's own icon (CloudStream extension icon, extension icon, add-on logo); null: the kind's generic icon. */
+  iconUrl: string | null;
 }
 
 /** A release on SubtitleCat (subtitlecat.com): one search result, with the languages it has as files. */

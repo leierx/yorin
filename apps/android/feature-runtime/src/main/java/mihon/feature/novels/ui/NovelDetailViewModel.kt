@@ -11,6 +11,7 @@ import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
 import eu.kanade.tachiyomi.data.track.anime.AnimeSearchResult
 import eu.kanade.tachiyomi.data.track.anime.AnimeStatus
+import eu.kanade.tachiyomi.data.track.anime.AnimeTrackerErrors
 import eu.kanade.tachiyomi.data.track.novel.NovelTrackerApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -100,7 +101,7 @@ class NovelDetailViewModel(
         val site: String = "",
         val wordsPerMinute: Double = 230.0,
         val tracks: List<NovelTrack> = emptyList(),
-        /** AniList, MyAnimeList and Hardcover: the ones logged in or already bound. */
+        /** AniList, MyAnimeList, Hardcover, Novel Updates and NovelList: the ones logged in or already bound. */
         val trackers: List<NovelTrackerApi> = emptyList(),
         /** The tracker whose search dialog is open. */
         val searchFor: NovelTrackerApi? = null,
@@ -475,7 +476,7 @@ class NovelDetailViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _events.tryEmit(Event.TrackFailed(api.name, authError = false))
+                _events.tryEmit(Event.TrackFailed(api.name, AnimeTrackerErrors.isAuth(e)))
             }
         }
     }

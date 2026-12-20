@@ -87,6 +87,8 @@ pub fn from_list(tracker: TrackerId, item: ListItem) -> ImportItem {
         TrackerId::Trakt => "trakt",
         TrackerId::Simkl => "simkl",
         TrackerId::Hardcover => "hardcover",
+        TrackerId::NovelUpdates => "novelupdates",
+        TrackerId::NovelList => "novellist",
     };
     if item.media.remote_id > 0 && !ids.iter().any(|(k, _)| k == own) {
         ids.insert(0, (own.to_string(), item.media.remote_id.to_string()));

@@ -101,7 +101,6 @@ import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
-import tachiyomi.presentation.core.theme.IosColors
 import tachiyomi.presentation.core.util.tvInitialFocus
 import yorin.designsystem.theme.LocalDeviceCapabilities
 import kotlin.math.abs
@@ -507,7 +506,7 @@ private fun PdfPageImage(
     val bitmap by produceState<Bitmap?>(null, book, index, part, renderWidth) {
         value = runCatching { book.render(index, renderWidth, part) }.getOrNull()
     }
-    val accent = IosColors.Novels
+    val accent = NovelAccent
     Box(
         Modifier
             .size(with(density) { widthPx.toDp() }, with(density) { heightPx.toDp() })

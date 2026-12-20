@@ -293,41 +293,43 @@
                   </div>
                 {/if}
               </div>
-              <div>
-                <div class="label">Score</div>
-                {#if l.scores.length <= 11}
-                  <div class="scores" role="radiogroup" aria-label="Score on {t.name}">
-                    {#each l.scores as s (s.value)}
-                      <button
-                        type="button"
-                        role="radio"
-                        aria-checked={l.entry.score === s.value}
-                        class="score tabular"
-                        class:on={l.entry.score === s.value}
-                        class:none={s.value === 0}
-                        title={s.value === 0 ? 'No score' : s.label}
-                        onclick={() => l.entry.score !== s.value && change(l, { score: s.value })}
+              {#if l.scores.length}
+                <div>
+                  <div class="label">Score</div>
+                  {#if l.scores.length <= 11}
+                    <div class="scores" role="radiogroup" aria-label="Score on {t.name}">
+                      {#each l.scores as s (s.value)}
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={l.entry.score === s.value}
+                          class="score tabular"
+                          class:on={l.entry.score === s.value}
+                          class:none={s.value === 0}
+                          title={s.value === 0 ? 'No score' : s.label}
+                          onclick={() => l.entry.score !== s.value && change(l, { score: s.value })}
+                        >
+                          {s.value === 0 ? '–' : s.label}
+                        </button>
+                      {/each}
+                    </div>
+                  {:else}
+                    <label class="select">
+                      <Icon name="star" size={15} />
+                      <select
+                        value={l.entry.score}
+                        aria-label="Score on {t.name}"
+                        onchange={(e) => change(l, { score: Number(e.currentTarget.value) })}
                       >
-                        {s.value === 0 ? '–' : s.label}
-                      </button>
-                    {/each}
-                  </div>
-                {:else}
-                  <label class="select">
-                    <Icon name="star" size={15} />
-                    <select
-                      value={l.entry.score}
-                      aria-label="Score on {t.name}"
-                      onchange={(e) => change(l, { score: Number(e.currentTarget.value) })}
-                    >
-                      {#each l.scores as s (s.value)}<option value={s.value}>
-                          {s.value === 0 ? 'No score' : s.label}
-                        </option>{/each}
-                    </select>
-                    <Icon name="chevron-down" size={14} />
-                  </label>
-                {/if}
-              </div>
+                        {#each l.scores as s (s.value)}<option value={s.value}>
+                            {s.value === 0 ? 'No score' : s.label}
+                          </option>{/each}
+                      </select>
+                      <Icon name="chevron-down" size={14} />
+                    </label>
+                  {/if}
+                </div>
+              {/if}
             </div>
 
             {#if keepsDates(t.tracker) && !isMovie}

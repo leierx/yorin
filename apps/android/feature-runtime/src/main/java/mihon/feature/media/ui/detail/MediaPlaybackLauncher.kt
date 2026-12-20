@@ -195,7 +195,11 @@ class MediaPlaybackLauncher(
     ): List<StreamLane> {
         val options = MediaOptions(category = category)
         val own = when (media.sourceId) {
-            MediaSources.STREMIO_ID -> providers.stremio.lanes(url)
+            // An anime switched to a CloudStream extension asks it first
+            MediaSources.STREMIO_ID -> providers.stremio.lanes(
+                url,
+                chosen = preferences.watchExtension(mediaKey(media)).get().ifBlank { null },
+            )
             MediaSources.ANILIST_ID -> providers.anilist.lanes(url, options)
             else -> {
                 val host = providers.require(media.sourceId)
@@ -443,7 +447,7 @@ class MediaPlaybackLauncher(
         if (choices.isEmpty()) return null
         val current = switcher.current(media)
         return SourceSwitch(
-            choices = choices.map { SourceChoice(it.key, it.name) },
+            choices = choices.map { SourceChoice(it.key, it.name, it.kind, it.icon) },
             current = current,
             currentName = choices.firstOrNull { it.key == current }?.name
                 ?: appContext.stringResource(MR.strings.media_watch_all_sources),

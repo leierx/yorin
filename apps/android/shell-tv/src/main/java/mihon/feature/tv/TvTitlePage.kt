@@ -75,6 +75,7 @@ import mihon.feature.media.core.ShowRelation
 import mihon.feature.media.seasons.AnimeSeason
 import mihon.feature.media.seasons.AnimeSeasonRowModel
 import mihon.feature.media.switcher.WatchChoice
+import mihon.feature.media.switcher.label
 import mihon.feature.media.tracking.tv.TvRec
 import mihon.feature.media.ui.detail.EpisodeRow
 import mihon.feature.media.ui.detail.MediaDetailViewModel
@@ -224,6 +225,7 @@ fun TvTitlePage(
                 title = stringResource(MR.strings.tvui_watch_from),
                 choices = state.watchChoices.map { it.key to it.name },
                 current = state.watchFrom,
+                sources = state.watchChoices.associateBy { it.key },
                 onDismissRequest = { choosingSource = false },
                 onPick = { key ->
                     choosingSource = false
@@ -328,8 +330,9 @@ fun TvTitlePage(
                         modifier = Modifier.focusRequester(playFocus),
                     )
                     if (state.kind == MediaKind.ANIME && state.watchChoices.isNotEmpty()) {
-                        val from = state.watchChoices.firstOrNull { it.key == state.watchFrom }?.name
-                            ?: stringResource(MR.strings.media_watch_all_sources)
+                        val picked = state.watchChoices.firstOrNull { it.key == state.watchFrom }
+                        val from = (picked?.name ?: stringResource(MR.strings.media_watch_all_sources)) +
+                            (picked?.kind?.let { " · ${it.label()}" }.orEmpty())
                         TvButton(
                             label = switching?.let { stringResource(MR.strings.media_watch_switching, it) }
                                 ?: stringResource(MR.strings.media_watching_from, from),
@@ -432,7 +435,7 @@ fun TvTitlePage(
                         ),
                         horizontalArrangement = Arrangement.spacedBy(TvDimens.CardGap),
                     ) {
-                        items(episodes, key = { it.url }) { row ->
+                        items(episodes.distinctBy { it.url }, key = { it.url }) { row ->
                             EpisodeCard(
                                 row = row,
                                 fallback = backdrop ?: cover,

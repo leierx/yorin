@@ -31,6 +31,7 @@ export const settingsPages = [
   { id: 'appearance', label: 'Appearance', icon: 'palette', color: 'indigo' },
   { id: 'library', label: 'Library', icon: 'library', color: 'green' },
   { id: 'reader', label: 'Reader', icon: 'manga', color: 'orange' },
+  { id: 'habits', label: 'Reading habits', icon: 'flame', color: 'orange' },
   { id: 'player', label: 'Anime, Movies & TV', icon: 'play', color: 'pink' },
   { id: 'server', label: 'Yorin server', icon: 'server', color: 'orange' },
   { id: 'tracking', label: 'Tracking', icon: 'refresh', color: 'teal' },
@@ -100,6 +101,29 @@ export function buildCommands(): Command[] {
       run: ({ goto }) => goto('/sources?section=repos'),
     },
   );
+  for (const [id, label, icon, href, keywords] of [
+    [
+      'update-preview',
+      'What gets updated',
+      'list-checks',
+      '/library/update-preview',
+      'library update preview skipped',
+    ],
+    ['upcoming', 'Upcoming chapters', 'calendar', '/library/upcoming', 'release rhythm week schedule'],
+    ['surprise', 'Surprise me', 'dice', '/library/surprise', 'random pick series'],
+    ['queue', 'Binge queue', 'list-start', '/library/queue', 'read next lined up'],
+    ['lists', 'Top lists', 'list-ordered', '/library/lists', 'rank favourites personal'],
+  ] as const) {
+    nav.push({
+      id: `go-${id}`,
+      group: 'Navigate',
+      label,
+      hint: 'Library',
+      icon,
+      keywords,
+      run: ({ goto }) => goto(href),
+    });
+  }
   nav.push({
     id: 'go-settings',
     group: 'Navigate',

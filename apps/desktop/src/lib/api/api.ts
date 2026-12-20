@@ -1,17 +1,28 @@
+import type { PaceSample } from '$lib/manga/readingPace';
 import type {
   BackupPreview,
   BrowsePage,
   Category,
+  ReadingStatsData,
+  ReadingDayRow,
+  PlanSeries,
+  PlanFinish,
+  SeriesReading,
   Chapter,
+  CoverChange,
   ExportOptions,
   ExtensionInfo,
   FilterList,
   HistoryEntry,
   LibraryEntry,
   LibraryUpdateProgress,
+  ReleaseDates,
+  UpdatePreviewEntry,
   UpdateSchedule,
   LocalImportResult,
   MangaDetails,
+  MangaInfoEdit,
+  MangaSourceInfo,
   ReaderOpenResult,
   Repo,
   RestoreOptions,
@@ -19,6 +30,7 @@ import type {
   SourceInfo,
   UpdateEntry,
 } from './types';
+import type { DiscoverCard } from '$lib/tracking/types';
 
 /**
  * Everything the manga screens ask the core for. Implemented over tauri-specta commands (`tauri.ts`) and by
@@ -46,6 +58,16 @@ export interface MangaApi {
   /** Details and chapters from the source, merged into the database (chapter sync). Returns new chapter count. */
   refreshManga(id: number): Promise<number>;
   chapters(mangaId: number): Promise<Chapter[]>;
+  /** The title as its source has it, for the edit sheet. */
+  mangaSourceInfo(id: number): Promise<MangaSourceInfo>;
+  /** Saves the user's edits and cover change (only what differs from the source is kept). */
+  saveMangaEdit(id: number, edit: MangaInfoEdit, cover: CoverChange): Promise<void>;
+  /** Drops the edits and puts the source's values back. */
+  resetMangaEdit(id: number): Promise<void>;
+  /** A small preview (data URL) of an image file picked as a cover. */
+  coverPreview(path: string): Promise<string>;
+  /** Hides these scanlators' chapters on a title (empty shows all). */
+  setExcludedScanlators(mangaId: number, names: string[]): Promise<void>;
   setFavorite(mangaId: number, favorite: boolean, categoryIds: number[]): Promise<void>;
   setChaptersRead(chapterIds: number[], read: boolean): Promise<void>;
   setChaptersBookmark(chapterIds: number[], bookmark: boolean): Promise<void>;
@@ -81,14 +103,46 @@ export interface MangaApi {
 
   // History and updates
   history(limit: number, offset: number, query: string): Promise<HistoryEntry[]>;
+  /** The reading history, finishes, reading time per day and series behind stats, habits and recaps. */
+  stats(): Promise<ReadingStatsData>;
+  /** The Binge queue's series (`source\nurl` keys) that are in the library database, with their unread count. */
+  planSeries(keys: string[]): Promise<PlanSeries[]>;
+  /** Chapters first finished from `from` to `to` (ms), with their series keys. */
+  planFinishes(from: number, to: number): Promise<PlanFinish[]>;
+  seriesReading(mangaId: number): Promise<SeriesReading>;
+  /** Active reading time of a chapter since the last report, by local `YYYY-MM-DD` day. */
+  recordReadingTime(chapterId: number, days: ReadingDayRow[]): Promise<void>;
+  /** A cover as a data URL (so a canvas stays clean), or null when there is none. */
+  coverDataUrl(mangaId: number): Promise<string | null>;
+  /** The reading lock's PIN, in the OS keychain. */
+  pin: {
+    exists(): Promise<boolean>;
+    set(pin: string): Promise<void>;
+    check(pin: string): Promise<boolean>;
+    clear(): Promise<void>;
+  };
+  /** Bytes the downloads use, or null when unknown (browser). */
+  downloadedBytes(): Promise<number | null>;
   removeHistory(chapterId: number): Promise<void>;
   clearHistory(): Promise<void>;
+  /** The most recently read chapters with reading time, newest first (the personal reading pace). */
+  readingPaceSamples(): Promise<PaceSample[]>;
   updates(limit: number, offset: number): Promise<UpdateEntry[]>;
   /** Checks the titles that are due (or one category's); `everything` checks every title regardless. */
   startLibraryUpdate(categoryId: number | null, everything?: boolean): Promise<void>;
   /** A title's update schedule; `setFetchInterval` sets it to every 1–28 days, or 0 for the estimate. */
   updateSchedule(mangaId: number): Promise<UpdateSchedule>;
   setFetchInterval(mangaId: number, days: number): Promise<UpdateSchedule>;
+  /** What a full update checks and skips (Settings › Library › Global update), every library title. */
+  updatePreview(): Promise<UpdatePreviewEntry[]>;
+  /** "Never update this" / "Always update" on a title. */
+  setNeverUpdate(mangaId: number, never: boolean): Promise<void>;
+  /** When each library title's chapters came out. */
+  releaseDates(): Promise<ReleaseDates[]>;
+  /** Stored titles outside the library for series keys (`source\nurl`), for the queue and top lists. */
+  storedSeries(keys: string[]): Promise<LibraryEntry[]>;
+  /** AniList's recommendations for a title ("More like this"); rejects when AniList can't be reached. */
+  recommendations(mangaId: number, title: string): Promise<DiscoverCard[]>;
   libraryUpdateStatus(): Promise<LibraryUpdateProgress>;
   /** Progress events while an update runs; returns an unsubscribe function. */
   onLibraryUpdate(listener: (progress: LibraryUpdateProgress) => void): Promise<() => void>;

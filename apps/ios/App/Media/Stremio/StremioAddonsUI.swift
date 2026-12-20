@@ -85,7 +85,7 @@ private struct StremioAddonRow: View {
     var body: some View {
         let hub = app.media.stremio
         HStack(spacing: 12) {
-            StremioAddonLogo(url: addon.manifest.logo)
+            StremioAddonLogo(url: app.yorinServer.iconURL(forAddon: addon.key) ?? addon.manifest.logo)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(addon.name).lineLimit(1)
@@ -335,7 +335,9 @@ struct StremioAddonPage: View {
                 if let owner {
                     Section {
                         Label(
-                            owner.isPaused ? "Paused: \(owner.name) isn't answering" : "From \(owner.name)",
+                            owner.isPaused
+                                ? "Paused: \(owner.name) isn't answering"
+                                : "Runs on \(owner.name)",
                             systemImage: "server.rack"
                         )
                         .foregroundStyle(owner.isPaused ? Color.orange : Color.primary)
@@ -351,7 +353,8 @@ struct StremioAddonPage: View {
                         })
                         if manifest.configurable {
                             Button("Configure") {
-                                if let url = URL(string: StremioRoutes.configureURL(manifestURL: addon.ref.manifestURL)) {
+                                if let url = URL(string: StremioRoutes
+                                    .configureURL(manifestURL: addon.ref.manifestURL)) {
                                     openURL(url)
                                 }
                             }
@@ -391,12 +394,11 @@ struct StremioAddonPage: View {
         }
     }
 
-
     /// Centred logo, name, version and host, "Built in", the description.
     private func intro(_ addon: InstalledStremioAddon) -> some View {
         let manifest = addon.manifest
         return VStack(spacing: 8) {
-            StremioAddonLogo(url: manifest.logo, size: 72)
+            StremioAddonLogo(url: app.yorinServer.iconURL(forAddon: addon.key) ?? manifest.logo, size: 72)
             Text(manifest.name).font(.title3.weight(.bold))
             Text("v\(manifest.version) · \(StremioSecrets.host(addon.ref.manifestURL))")
                 .font(.footnote)

@@ -140,6 +140,7 @@ fun TvSearchPage(initialScope: SearchScope = SearchScope.ALL, initialQuery: Stri
         }
     }
     viewModel.includeMovies = SearchSection.MOVIES in shown
+    viewModel.includeAnimeAddons = SearchSection.ANIME in shown
     var query by rememberSaveable { mutableStateOf(initialQuery ?: state.query) }
     val latestQuery by rememberUpdatedState(state.query.takeIf { state.searched })
     DisposableEffect(viewModel) { onDispose { latestQuery?.let(viewModel::record) } }

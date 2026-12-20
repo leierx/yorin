@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import mihon.feature.media.cloudstream.CloudStreamAddonTypes
 import mihon.feature.media.discover.AniListCatalogClient
 import mihon.feature.media.discover.CatalogMedia
 import mihon.feature.media.discover.CatalogQuery
@@ -29,6 +30,7 @@ import mihon.feature.media.discover.DiscoverPreferences
 import mihon.feature.media.discover.Loadable
 import mihon.feature.media.runtime.MediaItem
 import mihon.feature.media.runtime.MediaSourceManager
+import mihon.feature.media.stremio.InstalledAddon
 import mihon.feature.media.stremio.StremioAddonManager
 import mihon.feature.media.stremio.StremioMetaPreview
 import mihon.feature.media.stremio.StremioProvider
@@ -69,6 +71,7 @@ class MediaSearchViewModel(
     private val bookCatalogs: BookCatalogClient,
     private val stremio: StremioProvider,
     private val addons: StremioAddonManager,
+    private val addonTypes: CloudStreamAddonTypes,
     mediaPreferences: MediaPreferences,
 ) : ViewModel() {
 
@@ -178,10 +181,14 @@ class MediaSearchViewModel(
     /** Whether searches also ask the Movies & TV add-ons' catalogs (the All and Movies & TV scopes, TV). */
     var includeMovies: Boolean = false
 
+    /** Whether searches ask the anime CloudStream extensions' catalogs (the Anime scope; `CloudStreamModes`). */
+    var includeAnimeAddons: Boolean = false
+
     /** Whether searches also ask the installed novel plugins and the novel library (the All scope, Novels on). */
     var includeNovels: Boolean = false
     private var novelsSearched = false
     private var moviesSearched = false
+    private var animeAddonsSearched = false
 
     /** One source's results; [error] is the message to show instead. */
     data class SourceResult(
@@ -205,6 +212,8 @@ class MediaSearchViewModel(
         val library: List<LibraryHit> = emptyList(),
         /** The add-on catalogs' results; null while loading or when [includeMovies] is off. */
         val stremio: List<Pair<StremioSearchSection, List<StremioMetaPreview>>>? = null,
+        /** The CloudStream extensions' types by add-on key, for their results' sections. */
+        val addonTypes: Map<String, List<String>> = emptyMap(),
         /** The first results of each novel plugin, when [includeNovels] is on. */
         val novels: List<NovelResult> = emptyList(),
         /** Books from the catalogues (Open Library, Google Books, AniList light novels), when [includeNovels] is on. */
@@ -214,7 +223,8 @@ class MediaSearchViewModel(
         val stremioByType: List<Pair<SearchSection, List<StremioMetaPreview>>>
             get() = SearchSections.group(
                 stremio.orEmpty().mapNotNull { (section, items) ->
-                    SearchSections.ofStremioType(section.catalog.type)?.let { it to items }
+                    SearchSections.ofAddonCatalog(section.catalog.type, addonTypes[section.addon.key])
+                        ?.let { it to items }
                 },
             ) { it.id }
     }
@@ -224,7 +234,9 @@ class MediaSearchViewModel(
         novelSources.installed().valid.map { plugin ->
             async {
                 val found = try {
-                    novelSources.plugin(plugin.sourceId).searchNovels(text, 1).take(NOVELS_PER_PLUGIN)
+                    SearchTimeout.run {
+                        novelSources.plugin(plugin.sourceId).searchNovels(text, 1)
+                    }.take(NOVELS_PER_PLUGIN)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -261,11 +273,12 @@ class MediaSearchViewModel(
         typingJob?.cancel()
         // The same query again only searches again when the add-ons now take part and didn't before.
         if (query.isNotBlank() && query.trim() == searchedQuery && (!includeMovies || moviesSearched) &&
-            (!includeNovels || novelsSearched)
+            (!includeAnimeAddons || animeAddonsSearched) && (!includeNovels || novelsSearched)
         ) {
             return
         }
         moviesSearched = includeMovies
+        animeAddonsSearched = includeAnimeAddons
         novelsSearched = includeNovels
         job?.cancel()
         if (query.isBlank()) {
@@ -303,7 +316,7 @@ class MediaSearchViewModel(
                 launch {
                     // Catalogue failures just leave the group out.
                     val books = try {
-                        bookCatalogs.search(query.trim()).books
+                        SearchTimeout.run { bookCatalogs.search(query.trim()) }.books
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
@@ -312,21 +325,28 @@ class MediaSearchViewModel(
                     _state.update { it.copy(books = books) }
                 }
             }
-            if (includeMovies) {
+            if (includeMovies || includeAnimeAddons) {
+                val types = addonTypes.types.value
+                // The Anime scope asks only the CloudStream extensions that serve anime
+                val only: ((InstalledAddon) -> Boolean)? = if (includeMovies) {
+                    null
+                } else {
+                    { CloudStreamAddonTypes.modes(types, it.key)?.anime == true }
+                }
                 launch {
                     val found = try {
-                        stremio.search(query.trim())
+                        SearchTimeout.run { stremio.search(query.trim(), only) }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
                         emptyList()
                     }
-                    _state.update { it.copy(stremio = found) }
+                    _state.update { it.copy(stremio = found, addonTypes = types) }
                 }
             }
             launch {
                 val found = try {
-                    catalog.search(query.trim(), discoverPreferences.adult.get())
+                    SearchTimeout.run { catalog.search(query.trim(), discoverPreferences.adult.get()) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -344,7 +364,7 @@ class MediaSearchViewModel(
                             source.id,
                             source.entry.name,
                             loading = false,
-                            items = source.host.search(query.trim()),
+                            items = SearchTimeout.run { source.host.search(query.trim()) },
                         )
                     } catch (e: CancellationException) {
                         throw e

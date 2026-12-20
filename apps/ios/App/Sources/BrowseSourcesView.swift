@@ -1,5 +1,6 @@
 // swiftlint:disable file_length type_body_length function_body_length
 import MangaCore
+import SourceRuntime
 import SwiftUI
 
 /// Browse › Sources: the installed sources of one mode (search and view options, the updates strip, Last used,
@@ -23,6 +24,7 @@ struct BrowseSourcesView: View {
     @State private var pendingUnverified: AvailableItem?
     @State private var editingServer: BookServer?
     @State private var removingServer: ServerRemovalTarget?
+    @State private var removingRepo: CloudStreamRepoTarget?
     @AppStorage(BrowseSourcesKeys.lastUsed) private var showLastUsed = true
     @AppStorage(BrowseSourcesKeys.pinned) private var showPinned = true
     @AppStorage(BrowseSourcesKeys.groupByLanguage) private var groupByLanguage = true
@@ -118,7 +120,7 @@ struct BrowseSourcesView: View {
     private func addons(_ items: [SourceListItem]) -> [SourceListItem] {
         items.filter {
             switch $0.target {
-            case .addon, .pluginRepo: $0.tabs.contains(tab) && matches($0.name)
+            case .addon, .pluginRepo, .cloudStreamRepo: $0.tabs.contains(tab) && matches($0.name)
             default: false
             }
         }
@@ -167,8 +169,20 @@ struct BrowseSourcesView: View {
             }
         }
         .sheet(item: $addRequest) { request in
-            SourcesAddSheet(initialLink: request.link) { Task { await model.load(app: app, preferences: preferences) } }
+            SourcesAddSheet(
+                initialLink: request.link,
+                onChanged: { Task { await model.load(app: app, preferences: preferences) } },
+                openServer: { id in
+                    addRequest = nil
+                    navigate(.yorinServer(id: id))
+                },
+                openRepo: { serverID, url in
+                    addRequest = nil
+                    navigate(.cloudStreamRepo(serverID: serverID, url: url))
+                }
+            )
         }
+        .cloudStreamRepoRemoval($removingRepo)
         .sheet(isPresented: $showingOptions) { BrowseSourcesOptionsSheet() }
         .sheet(item: $detail) { item in
             SourceSheet(
@@ -295,14 +309,7 @@ struct BrowseSourcesView: View {
                     .themedRows()
                 }
                 serverSections
-                if !addons.isEmpty {
-                    Section {
-                        ForEach(addons) { addonRow($0) }
-                    } header: {
-                        headerLabel("Add-ons")
-                    }
-                    .themedRows()
-                }
+                addonSections(addons)
                 if !app.novels.corrupt.isEmpty, kind == .novels {
                     Section("Needs attention") {
                         ForEach(app.novels.corrupt) { plugin in
@@ -573,10 +580,44 @@ struct BrowseSourcesView: View {
         }
     }
 
+    /// Sources first (add-ons, CloudStream ones under their repository's name), then the repositories apart.
+    @ViewBuilder
+    private func addonSections(_ addons: [SourceListItem]) -> some View {
+        let split = CloudStreamRepoLogic.grouped(
+            addons.filter { !$0.isRepository }, group: \.group, isLead: { _ in false }
+        )
+        let repos = addons.filter(\.isRepository)
+        if !split.plain.isEmpty {
+            Section {
+                ForEach(split.plain) { addonRow($0) }
+            } header: {
+                headerLabel("Add-ons")
+            }
+            .themedRows()
+        }
+        ForEach(split.groups, id: \.name) { group in
+            Section {
+                ForEach(group.items) { addonRow($0) }
+            } header: {
+                headerLabel(group.name)
+            }
+            .themedRows()
+        }
+        if !repos.isEmpty {
+            Section {
+                ForEach(repos) { addonRow($0) }
+            } header: {
+                headerLabel("Repositories")
+            }
+            .themedRows()
+        }
+    }
+
     private func addonRow(_ item: SourceListItem) -> some View {
         let route: Route? = switch item.target {
-        case let .addon(key): .stremioAddon(key: key)
-        case .pluginRepo: .watchingSettings
+        case let .addon(key): addonBrowses(key) ? .stremioAddonBrowse(key: key) : .stremioAddon(key: key)
+        case .pluginRepo: .mediaPlugins
+        case let .cloudStreamRepo(serverID, url): .cloudStreamRepo(serverID: serverID, url: url)
         default: nil
         }
         return Group {
@@ -597,8 +638,23 @@ struct BrowseSourcesView: View {
                 }
                 .buttonStyle(.plain)
                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                .contextMenu {
+                    if case let .addon(key) = item.target {
+                        Button("Add-on settings", systemImage: "gearshape") { navigate(.stremioAddon(key: key)) }
+                    }
+                    if case let .cloudStreamRepo(serverID, url) = item.target {
+                        Button("Remove repository", systemImage: "trash", role: .destructive) {
+                            removingRepo = CloudStreamRepoTarget(serverID: serverID, url: url, name: item.name)
+                        }
+                    }
+                }
             }
         }
+    }
+
+    /// An add-on with catalogs opens its titles; a stream-only one has nothing to browse and opens its settings.
+    private func addonBrowses(_ key: String) -> Bool {
+        app.media.stremio.addons.first { $0.key == key }?.manifest.catalogs.isEmpty == false
     }
 
     // MARK: Get more

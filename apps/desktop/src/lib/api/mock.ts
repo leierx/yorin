@@ -1,4 +1,5 @@
 import type { MangaApi } from './api';
+import { dayKey } from '$lib/stats/dates';
 import { coverUrl, pageUrl } from './covers';
 import type {
   ApiError,
@@ -14,11 +15,19 @@ import type {
   LibraryUpdateProgress,
   MangaCard,
   MangaDetails,
+  ChapterFinishRow,
+  ReadingDayRow,
+  ReadingSession,
+  ReadingStatsData,
+  StatsSeries,
   ReaderChapterInfo,
+  ReleaseDates,
   Repo,
   SourceInfo,
   UpdateEntry,
+  UpdatePreviewEntry,
 } from './types';
+import type { DiscoverCard } from '$lib/tracking/types';
 
 /**
  * The browser implementation of `MangaApi`: an invented, original catalogue held in memory so every action
@@ -492,6 +501,8 @@ type Rec = {
 };
 
 const recs = new Map<number, Rec>();
+/** Titles the user edited: what the source says, for "Reset to source info". */
+const sourceEdits = new Map<number, { source: MangaDetails; cover: string | null }>();
 const byKey = new Map<string, number>();
 let nextMangaId = 1;
 let nextChapterId = 1;
@@ -559,6 +570,8 @@ function createRec(
     initialized,
     lastUpdate: null,
     dateAdded: null,
+    excludedScanlators: [],
+    hasCustomCover: false,
   };
   const rec: Rec = {
     d,
@@ -754,6 +767,7 @@ function entryOf(rec: Rec): LibraryEntry {
     id: rec.d.id,
     sourceId: rec.d.sourceId,
     sourceName: rec.d.sourceName,
+    url: rec.d.url,
     title: rec.d.title,
     author: rec.d.author,
     thumbnailUrl: rec.d.thumbnailUrl,
@@ -803,6 +817,8 @@ let progress: LibraryUpdateProgress = {
 };
 /** Update schedules set in the preview ("Update frequency"), by manga id. */
 const schedules = new Map<number, number>();
+/** Titles set to "never update this", by manga id. */
+const neverUpdate = new Set<number>();
 const snapshotProgress = (): LibraryUpdateProgress => ({
   ...progress,
   errors: progress.errors.map((e) => ({ ...e })),
@@ -1019,6 +1035,82 @@ export const mockApi: MangaApi = {
     const rec = recs.get(mangaId);
     if (!rec || !rec.chapters) return [];
     return rec.chapters.map((c) => ({ ...c }));
+  },
+  async mangaSourceInfo(id) {
+    await latency(30, 60);
+    const rec = recs.get(id) ?? fail({ kind: 'NotFound', message: 'This title is not in the database.' });
+    const src = sourceEdits.get(id)?.source ?? rec.d;
+    return {
+      title: src.title,
+      author: src.author,
+      artist: src.artist,
+      description: src.description,
+      genres: [...src.genres],
+      status: src.status,
+      hasEdits: sourceEdits.has(id),
+      hasCustomCover: rec.d.hasCustomCover,
+      sourceCoverUrl: sourceEdits.get(id)?.cover ?? rec.d.thumbnailUrl,
+      canChangeCover: rec.d.inLibrary || rec.d.sourceId === SRC.local,
+    };
+  },
+  async saveMangaEdit(id, edit, cover) {
+    await latency(40, 80);
+    const rec = recs.get(id) ?? fail({ kind: 'NotFound', message: 'This title is not in the database.' });
+    const prev = sourceEdits.get(id);
+    const source = prev?.source ?? { ...rec.d, genres: [...rec.d.genres] };
+    const keep = (v: string | null, orig: string | null) => {
+      const t = v?.trim();
+      return t && t !== orig ? t : null;
+    };
+    const genres = (edit.genres ?? []).map((g) => g.trim()).filter(Boolean);
+    const changes = {
+      title: keep(edit.title, source.title),
+      author: keep(edit.author, source.author),
+      artist: keep(edit.artist, source.artist),
+      description: keep(edit.description, source.description),
+      genres: genres.length && genres.join('|') !== source.genres.join('|') ? genres : null,
+      status: edit.status !== null && edit.status !== source.status ? edit.status : null,
+    };
+    if (Object.values(changes).every((v) => v === null)) {
+      sourceEdits.delete(id);
+    } else {
+      sourceEdits.set(id, { source, cover: prev?.cover ?? rec.d.thumbnailUrl });
+    }
+    rec.d.title = changes.title ?? source.title;
+    rec.d.author = changes.author ?? source.author;
+    rec.d.artist = changes.artist ?? source.artist;
+    rec.d.description = changes.description ?? source.description;
+    rec.d.genres = changes.genres ?? [...source.genres];
+    rec.d.status = changes.status ?? source.status;
+    if (cover.kind === 'set') {
+      sourceEdits.set(id, { source, cover: prev?.cover ?? rec.d.thumbnailUrl });
+      rec.d.hasCustomCover = true;
+    } else if (cover.kind === 'reset') {
+      rec.d.hasCustomCover = false;
+    }
+    emitChanged();
+  },
+  async resetMangaEdit(id) {
+    const rec = recs.get(id) ?? fail({ kind: 'NotFound', message: 'This title is not in the database.' });
+    const prev = sourceEdits.get(id);
+    if (prev)
+      Object.assign(rec.d, {
+        ...prev.source,
+        hasCustomCover: rec.d.hasCustomCover,
+        inLibrary: rec.d.inLibrary,
+      });
+    sourceEdits.delete(id);
+    emitChanged();
+  },
+  async coverPreview(path) {
+    await latency(30, 60);
+    return coverUrl(String(path.length), 'Custom');
+  },
+  async setExcludedScanlators(mangaId, names) {
+    await latency(20, 40);
+    const rec = recs.get(mangaId) ?? fail({ kind: 'NotFound', message: 'Unknown title.' });
+    rec.d.excludedScanlators = [...names];
+    emitChanged();
   },
   async setFavorite(mangaId, favorite, categoryIds) {
     await latency(40, 60);
@@ -1241,10 +1333,91 @@ export const mockApi: MangaApi = {
     rows.sort((a, b) => b.lastRead - a.lastRead);
     return rows.slice(offset, offset + limit);
   },
+  async stats() {
+    await latency(60, 120);
+    return mockStats();
+  },
+  async planSeries(keys) {
+    await latency(30, 60);
+    const bySeries = new Map([...recs].map(([id, r]) => [`${r.d.sourceId}\n${r.d.url}`, id]));
+    return keys.flatMap((key, i) => {
+      const id = bySeries.get(key);
+      if (id == null) return [];
+      const d = recs.get(id)!.d;
+      const unread = 3 + ((id * 7 + i * 5) % 40);
+      return [
+        {
+          key,
+          mangaId: id,
+          title: d.title,
+          thumbnailUrl: d.thumbnailUrl,
+          unread,
+          nextChapterId: id * 1000 + 1,
+        },
+      ];
+    });
+  },
+  async planFinishes(from) {
+    // Two chapters of the first queued series finished today, so the plan shows some progress.
+    const first = [...recs.values()][0];
+    if (!first || from > Date.now()) return [];
+    return [
+      { series: `${first.d.sourceId}\n${first.d.url}`, chapter: 'c1' },
+      { series: `${first.d.sourceId}\n${first.d.url}`, chapter: 'c2' },
+    ];
+  },
+  async seriesReading(mangaId) {
+    await latency(30, 60);
+    const r = rng(mangaId * 31 + 7);
+    const finishTimes: number[] = [];
+    let t = T0 - 70 * DAY;
+    for (let i = 0; i < 24 + Math.floor(r() * 30); i++) {
+      t += Math.floor(r() * 3 * DAY);
+      if (t < T0) finishTimes.push(t);
+    }
+    return {
+      timeRead: Math.floor(finishTimes.length * (4 + r() * 6) * 60_000),
+      finishTimes,
+      firstRead: finishTimes[0] ?? null,
+      lastRead: finishTimes.at(-1) ?? null,
+    };
+  },
+  async recordReadingTime() {},
+  async coverDataUrl(mangaId) {
+    const rec = recs.get(mangaId);
+    return rec?.d.thumbnailUrl ?? coverUrl(String(mangaId), 'Yorin');
+  },
+  pin: {
+    async exists() {
+      return localStorage.getItem('mock.pin') !== null;
+    },
+    async set(pin: string) {
+      localStorage.setItem('mock.pin', pin);
+    },
+    async check(pin: string) {
+      return localStorage.getItem('mock.pin') === pin;
+    },
+    async clear() {
+      localStorage.removeItem('mock.pin');
+    },
+  },
+  async downloadedBytes() {
+    return 3_450_000_000;
+  },
   async removeHistory(chapterId) {
     await latency(20, 40);
     history.delete(chapterId);
     emitChanged();
+  },
+  async readingPaceSamples() {
+    await latency(20, 40);
+    // Demo history: about 45 seconds a page over a dozen chapters.
+    return Array.from({ length: 12 }, (_, i) => ({
+      timeRead: (18 + (i % 5)) * 45_000 + i * 1_000,
+      lastPageRead: 17 + (i % 5),
+      pagesLeft: 0,
+      read: true,
+    }));
   },
   async clearHistory() {
     await latency(60, 80);
@@ -1341,6 +1514,79 @@ export const mockApi: MangaApi = {
     else schedules.delete(mangaId);
     return this.updateSchedule(mangaId);
   },
+  async updatePreview() {
+    await latency(40, 80);
+    // The phone's default rules, as far as the mock knows them (no categories, no trackers).
+    return [...recs.values()]
+      .filter((r) => r.d.inLibrary)
+      .map((rec): UpdatePreviewEntry => {
+        const entry = entryOf(rec);
+        const skip =
+          entry.status === 2
+            ? 'completed'
+            : neverUpdate.has(entry.id)
+              ? 'onlyFetchOnce'
+              : entry.tracks.some((t) => t.status === 2)
+                ? 'trackerFinished'
+                : entry.unread > 0 && entry.categoryIds.includes(1)
+                  ? 'hasUnread'
+                  : entry.total > 0 && entry.readCount === 0 && entry.categoryIds.includes(2)
+                    ? 'notStarted'
+                    : null;
+        return { entry, never: neverUpdate.has(entry.id), skip };
+      })
+      .sort((a, b) => a.entry.title.localeCompare(b.entry.title));
+  },
+  async setNeverUpdate(mangaId, never) {
+    await wait(20);
+    if (never) neverUpdate.add(mangaId);
+    else neverUpdate.delete(mangaId);
+  },
+  async storedSeries() {
+    return [];
+  },
+  async releaseDates() {
+    await wait(40);
+    const out: ReleaseDates[] = [];
+    for (const rec of recs.values()) {
+      if (!rec.d.inLibrary) continue;
+      const chs = chaptersOf(rec);
+      if (rec.plan.ongoing) {
+        // A steady weekly release on a weekday of its own, the latest within the last week.
+        const day = Math.floor(T0 / DAY) * DAY;
+        const back = rec.seed % 7;
+        const last = day - (back === 0 ? 7 : back) * DAY + 9 * HOUR;
+        out.push({ mangaId: rec.d.id, dates: Array.from({ length: 10 }, (_, i) => last - i * 7 * DAY) });
+      } else {
+        out.push({ mangaId: rec.d.id, dates: chs.map((c) => c.dateUpload || c.dateFetch) });
+      }
+    }
+    return out;
+  },
+  async recommendations(mangaId, title) {
+    await latency(200, 300);
+    const rec = recs.get(mangaId);
+    const pool = [...recs.values()].filter((r) => r.d.id !== mangaId).slice(0, 40);
+    const r = rng(hash(title));
+    const out: DiscoverCard[] = [];
+    for (let i = 0; i < 12 && pool.length; i++) {
+      const pick = pool.splice(Math.floor(r() * pool.length), 1)[0]!;
+      out.push({
+        title: pick.d.title,
+        englishTitle: null,
+        cover: pick.d.thumbnailUrl,
+        year: null,
+        caption: null,
+        summary: null,
+        kind: 'manga',
+        card: null,
+        query: pick.d.title,
+        url: `https://anilist.co/manga/${1000 + i}`,
+        because: null,
+      });
+    }
+    return rec ? out : [];
+  },
   async libraryUpdateStatus() {
     await wait(10);
     return snapshotProgress();
@@ -1356,14 +1602,15 @@ export const mockApi: MangaApi = {
 
   async previewBackup(path) {
     await latency(600, 400);
-    if (!/\.(tachibk|proto\.gz)$/i.test(path)) {
+    if (!/\.(tachibk|proto\.gz|pas4)$/i.test(path)) {
       return fail({ kind: 'Backup', message: 'This file isn’t a Yorin, Mihon or Aniyomi backup.' });
     }
+    if (/\.pas4$/i.test(path)) return { ...backupPreview(), anime: 0, episodes: 0, appId: 'Paperback' };
     return backupPreview();
   },
   async restoreBackup(path, options) {
     await latency(1600, 600);
-    if (!/\.(tachibk|proto\.gz)$/i.test(path)) {
+    if (!/\.(tachibk|proto\.gz|pas4)$/i.test(path)) {
       return fail({ kind: 'Backup', message: 'This file isn’t a Yorin, Mihon or Aniyomi backup.' });
     }
     const p = backupPreview();
@@ -1393,6 +1640,25 @@ export const mockApi: MangaApi = {
       tracks: options.manga ? p.tracks : 0,
       anime: options.media ? p.anime : 0,
       episodes: options.media ? p.episodes : 0,
+      paperback: /\.pas4$/i.test(path)
+        ? {
+            titles: p.libraryMangas,
+            categories: p.categories,
+            chapters: p.chapters,
+            read: 6120,
+            sources: [
+              {
+                id: '9001',
+                name: 'Example Reader',
+                titles: 96,
+                installedId: '2499283573021220255',
+                installedName: 'Example Reader',
+              },
+              { id: '9002', name: 'Moon Gate', titles: 61, installedId: null, installedName: null },
+              { id: '9003', name: 'Paper Lantern', titles: 29, installedId: null, installedName: null },
+            ],
+          }
+        : null,
     };
   },
   async exportBackup() {
@@ -1424,6 +1690,9 @@ export const mockApi: MangaApi = {
 
   async pickFile(_title, extensions) {
     await wait(250);
+    // Screenshots and demos: `localStorage['yorin-mock-pick'] = 'pas4'` picks a Paperback backup.
+    const forced = typeof localStorage === 'undefined' ? null : localStorage.getItem('yorin-mock-pick');
+    if (forced && extensions.includes(forced)) return `/Users/you/Downloads/Paperback_2026-12-01.${forced}`;
     return extensions.includes('tachibk')
       ? '/Users/you/Downloads/yorin_2026-11-29_21-04.tachibk'
       : `/Users/you/Downloads/import.${extensions[0] ?? 'zip'}`;
@@ -1445,3 +1714,64 @@ export const mockApi: MangaApi = {
     window.open(url, '_blank', 'noopener');
   },
 };
+
+/** Demo reading history for the stats screens: about a year of days, busier on evenings and weekends. */
+function mockStats(): ReadingStatsData {
+  const r = rng(4242);
+  const genres = [
+    'Action, Adventure',
+    'Romance, Drama',
+    'Fantasy',
+    'Slice of Life, Comedy',
+    'Mystery, Thriller',
+    'Sci-Fi',
+  ];
+  const titles = BASE.slice(0, 14);
+  const series: StatsSeries[] = titles.map(([title], i) => ({
+    id: 9000 + i,
+    title,
+    genre: genres[i % genres.length] ?? null,
+    status: i % 4 === 0 ? 2 : 1,
+    thumbnailUrl: null,
+    caughtUp: i % 5 === 0,
+  }));
+  const sessions: ReadingSession[] = [];
+  const finishes: ChapterFinishRow[] = [];
+  const days: ReadingDayRow[] = [];
+  let chapterId = 1;
+  const today = new Date(T0);
+  for (let back = 0; back < 330; back++) {
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - back);
+    const weekend = d.getDay() === 0 || d.getDay() === 6;
+    if (r() > (weekend ? 0.8 : 0.55) - (back > 200 ? 0.25 : 0)) continue;
+    const count = 1 + Math.floor(r() * (weekend ? 9 : 5));
+    const focus = Math.floor(r() * titles.length);
+    let ms = 0;
+    for (let k = 0; k < count; k++) {
+      const i = r() < 0.6 ? focus : Math.floor(r() * titles.length);
+      const at = new Date(
+        d.getFullYear(),
+        d.getMonth(),
+        d.getDate(),
+        r() < 0.15 ? Math.floor(r() * 5) : 17 + Math.floor(r() * 7),
+        Math.floor(r() * 60),
+      ).getTime();
+      const time = Math.floor((3 + r() * 9) * 60_000);
+      ms += time;
+      const id = chapterId++;
+      sessions.push({ mangaId: series[i]!.id, lastRead: at, timeRead: time });
+      finishes.push({
+        chapterId: id,
+        mangaId: series[i]!.id,
+        finishedAt: at,
+        chapterName: `Chapter ${id % 120}`,
+        chapterNumber: id % 120,
+      });
+    }
+    days.push({ day: dayKey(d), timeRead: ms });
+  }
+  sessions.sort((a, b) => a.lastRead - b.lastRead);
+  finishes.sort((a, b) => a.finishedAt - b.finishedAt);
+  days.sort((a, b) => (a.day < b.day ? -1 : 1));
+  return { sessions, finishes, days, series };
+}

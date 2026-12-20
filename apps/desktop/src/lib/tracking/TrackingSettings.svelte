@@ -4,6 +4,7 @@
   import Button from '$lib/ds/components/Button.svelte';
   import Group from '$lib/ds/components/Group.svelte';
   import ListRow from '$lib/ds/components/ListRow.svelte';
+  import { settings } from '$lib/settings/settings.svelte';
   import { ui } from '$lib/stores/ui.svelte';
   import TrackerLogin from './TrackerLogin.svelte';
   import TrackerImport from './TrackerImport.svelte';
@@ -71,7 +72,7 @@
       t.kinds.includes('manga') ? 'Manga' : null,
       t.kinds.includes('anime') ? 'Anime' : null,
       t.kinds.includes('tv') ? 'Movies & TV' : null,
-      t.kinds.includes('novel') ? 'Books' : null,
+      t.kinds.includes('novel') ? (t.loginKind === 'web' ? 'Novels' : 'Books') : null,
     ]
       .filter(Boolean)
       .join(' · ');
@@ -86,7 +87,13 @@
       header: 'Books',
       footer:
         'Hardcover tracks your books: status, rating and how far you are. It has no sign-in page for apps yet, so you paste a personal API token.',
-      list: accounts.filter((a) => a.kinds.length === 1 && a.kinds[0] === 'novel'),
+      list: accounts.filter((a) => a.kinds.length === 1 && a.kinds[0] === 'novel' && a.loginKind !== 'web'),
+    },
+    {
+      header: 'Novel sites',
+      footer:
+        "Novel Updates and NovelList have no sign-in for apps: you log in on the site's own page, in a window that closes by itself. Yorin keeps only the session, in the system keychain, and sends a request only when you search, link a novel or finish a chapter.",
+      list: settings.value.enabledModes.novels ? accounts.filter((a) => a.loginKind === 'web') : [],
     },
     {
       header: 'Movies & TV',
@@ -156,7 +163,7 @@
     header="Track your library"
     footer="Links titles in your library to the matching entries on your list. Only confident matches link; the rest you can match from their page."
   >
-    {#each accounts.filter((a) => a.loggedIn) as t (t.tracker)}
+    {#each accounts.filter((a) => a.loggedIn && a.loginKind !== 'web') as t (t.tracker)}
       <ListRow title="Match with {t.name}" subtitle={kindsLine(t)}>
         {#snippet leading()}<TrackerMark
             tracker={t.tracker}

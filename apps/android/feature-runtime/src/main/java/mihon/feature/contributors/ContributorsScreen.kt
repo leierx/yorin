@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -70,6 +71,11 @@ object ContributorsScreen : Screen() {
                     bottom = contentPadding.calculateBottomPadding() + 24.dp,
                 ),
             ) {
+                item(key = "core") {
+                    GroupedSection(header = stringResource(MR.strings.contributors_core)) {
+                        CoreTeamRow(tv) { uriHandler.openUri(it) }
+                    }
+                }
                 group(MR.strings.contributors_code, shown.code, tv) { uriHandler.openUri(it) }
                 group(MR.strings.contributors_ideas, shown.ideas, tv) { uriHandler.openUri(it) }
                 item(key = "footer") { GroupedSectionFooter(stringResource(MR.strings.contributors_footer)) }
@@ -93,6 +99,28 @@ private fun androidx.compose.foundation.lazy.LazyListScope.group(
             }
         }
     }
+}
+
+/** The people who make Yorin itself: the app's icon and a link to the source. */
+@Composable
+private fun CoreTeamRow(tv: Boolean, open: (String) -> Unit) {
+    val link = "https://github.com/yorinapp/yorin".takeIf { !tv }
+    GroupedRow(
+        title = stringResource(MR.strings.contributors_core_name),
+        subtitle = "GitHub · " + stringResource(MR.strings.contributors_core_text),
+        leading = if (tv) {
+            null
+        } else {
+            (
+                {
+                    mihon.feature.brand.YorinIcon(Modifier.size(40.dp).clip(RoundedCornerShape(9.dp)))
+                }
+                )
+        },
+        chevron = link != null,
+        modifier = if (tv) Modifier.focusable() else Modifier,
+        onClick = link?.let { { open(it) } },
+    )
 }
 
 @Composable

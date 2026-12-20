@@ -165,16 +165,18 @@ internal fun createReaderWebView(
     context: Context,
     server: NovelResourceServer,
     bridge: NovelHostBridge,
+    highlightLabel: String,
+    onHighlight: () -> Unit,
 ): WebView = object : WebView(context) {
-    // The reader draws its own selection bar (colours, note, copy); the system's would sit on top of it. Returning
-    // no action mode would cancel the selection itself, so the mode starts with an empty menu (no toolbar shows).
+    // A long press selects text with the system's menu; Highlight is added to it (the reader's own bar is off).
     override fun startActionMode(
         callback: android.view.ActionMode.Callback?,
         type: Int,
-    ): android.view.ActionMode? = super.startActionMode(callback?.let(::emptyMenu), type)
+    ): android.view.ActionMode? =
+        super.startActionMode(callback?.let { withHighlight(it, highlightLabel, onHighlight) }, type)
 
     override fun startActionMode(callback: android.view.ActionMode.Callback?): android.view.ActionMode? =
-        super.startActionMode(callback?.let(::emptyMenu))
+        super.startActionMode(callback?.let { withHighlight(it, highlightLabel, onHighlight) })
 }.apply {
     setBackgroundColor(Color.TRANSPARENT)
     isVerticalScrollBarEnabled = false
@@ -279,32 +281,42 @@ internal fun WebView.sendToReader(message: JsonObject) {
     evaluateJavascript("window.novelReader && window.novelReader.receive($literal)", null)
 }
 
-/** Keeps the system's selection (handles, extend by drag) but none of its menu items. */
-private fun emptyMenu(inner: android.view.ActionMode.Callback): android.view.ActionMode.Callback =
-    object : android.view.ActionMode.Callback2() {
-        override fun onCreateActionMode(mode: android.view.ActionMode, menu: android.view.Menu): Boolean {
-            inner.onCreateActionMode(mode, menu)
-            menu.clear()
-            return true
-        }
+private const val HIGHLIGHT_ID = 0x4C48
 
-        override fun onPrepareActionMode(mode: android.view.ActionMode, menu: android.view.Menu): Boolean {
-            inner.onPrepareActionMode(mode, menu)
-            menu.clear()
-            return true
-        }
-
-        override fun onActionItemClicked(mode: android.view.ActionMode, item: android.view.MenuItem): Boolean =
-            inner.onActionItemClicked(mode, item)
-
-        override fun onDestroyActionMode(mode: android.view.ActionMode) = inner.onDestroyActionMode(mode)
-
-        override fun onGetContentRect(
-            mode: android.view.ActionMode,
-            view: android.view.View,
-            outRect: android.graphics.Rect,
-        ) {
-            (inner as? android.view.ActionMode.Callback2)?.onGetContentRect(mode, view, outRect)
-                ?: super.onGetContentRect(mode, view, outRect)
-        }
+/**
+ * The system's selection menu (copy, share, select all, translate or define from the system) with a Highlight item
+ * in front, which [onHighlight] answers.
+ */
+private fun withHighlight(
+    inner: android.view.ActionMode.Callback,
+    label: String,
+    onHighlight: () -> Unit,
+): android.view.ActionMode.Callback = object : android.view.ActionMode.Callback2() {
+    override fun onCreateActionMode(mode: android.view.ActionMode, menu: android.view.Menu): Boolean {
+        val created = inner.onCreateActionMode(mode, menu)
+        menu.add(android.view.Menu.NONE, HIGHLIGHT_ID, android.view.Menu.FIRST - 1, label)
+            .setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_IF_ROOM)
+        return created
     }
+
+    override fun onPrepareActionMode(mode: android.view.ActionMode, menu: android.view.Menu): Boolean =
+        inner.onPrepareActionMode(mode, menu)
+
+    override fun onActionItemClicked(mode: android.view.ActionMode, item: android.view.MenuItem): Boolean {
+        if (item.itemId != HIGHLIGHT_ID) return inner.onActionItemClicked(mode, item)
+        onHighlight()
+        mode.finish()
+        return true
+    }
+
+    override fun onDestroyActionMode(mode: android.view.ActionMode) = inner.onDestroyActionMode(mode)
+
+    override fun onGetContentRect(
+        mode: android.view.ActionMode,
+        view: android.view.View,
+        outRect: android.graphics.Rect,
+    ) {
+        (inner as? android.view.ActionMode.Callback2)?.onGetContentRect(mode, view, outRect)
+            ?: super.onGetContentRect(mode, view, outRect)
+    }
+}

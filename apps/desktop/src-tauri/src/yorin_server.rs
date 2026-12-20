@@ -14,6 +14,7 @@
 //! sends it to the webview except as the pairing QR code the user asked to see.
 
 use std::{
+    collections::HashMap,
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -849,6 +850,12 @@ struct ManagedAddon {
     addon_key: String,
     manifest_id: String,
     key: String,
+    /// The extension's `tvTypes` (Anime, Movie, ...): which Browse modes it lists under (`cloudstream_anime`).
+    #[serde(default)]
+    types: Vec<String>,
+    /// The extension's icon from its repository (`iconUrl`), for "Watching from".
+    #[serde(default)]
+    icon_url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -861,6 +868,9 @@ struct ServerAddon {
 fn registry_id() -> i64 {
     yorin_shares::source_id("yorin-server", "addons", "")
 }
+
+/// An extension's `tvTypes` and icon from the server's repositories.
+type ExtensionInfo = (Vec<String>, Option<String>);
 
 const ADDONS_KEY: &str = "managedAddons";
 
@@ -883,6 +893,15 @@ async fn sync_addons(media: &MediaState, origin: &str, base: &str) -> Result<usi
     let list: Vec<ServerAddon> =
         serde_json::from_slice(&resp.body).map_err(|e| AppError::Source(format!("addons: {e}")))?;
     let before = managed_addons(media);
+    // The extensions' types from the server's repositories; kept from before when they can't be read now.
+    let kinds: Option<HashMap<String, ExtensionInfo>> =
+        Bridge::new(net.clone(), base).repos(false).await.ok().map(|repos| {
+            repos
+                .into_iter()
+                .flat_map(|r| r.extensions)
+                .map(|e| (e.id, (e.kinds, e.icon_url)))
+                .collect()
+        });
     let mut now: Vec<ManagedAddon> = vec![];
     for a in &list {
         let manifest = media
@@ -891,10 +910,21 @@ async fn sync_addons(media: &MediaState, origin: &str, base: &str) -> Result<usi
             .await
             .map_err(|e| AppError::Network(e.to_string()))?;
         let key = media::commands::install_addon(media, &a.manifest_url, &manifest)?;
+        let addon_key = rules::Urls::new(origin, "").addon_key(&a.internal_name);
+        let (types, icon_url) = match &kinds {
+            Some(k) => k.get(&a.internal_name).cloned().unwrap_or_default(),
+            None => before
+                .iter()
+                .find(|b| b.addon_key == addon_key)
+                .map(|b| (b.types.clone(), b.icon_url.clone()))
+                .unwrap_or_default(),
+        };
         now.push(ManagedAddon {
-            addon_key: rules::Urls::new(origin, "").addon_key(&a.internal_name),
+            addon_key,
             manifest_id: manifest.id.clone(),
             key,
+            types,
+            icon_url,
         });
     }
     for old in &before {
@@ -913,6 +943,23 @@ async fn sync_addons(media: &MediaState, origin: &str, base: &str) -> Result<usi
     let json = serde_json::to_string(&now).map_err(|e| AppError::Db(e.to_string()))?;
     db::set_setting(&media.conn(), registry_id(), ADDONS_KEY, Some(&json))?;
     Ok(now.len())
+}
+
+/// The icons of the CloudStream extensions behind managed add-ons, by add-on row key.
+pub fn addon_icons(media: &MediaState) -> HashMap<String, String> {
+    managed_addons(media)
+        .into_iter()
+        .filter_map(|a| a.icon_url.filter(|u| !u.is_empty()).map(|u| (a.key, u)))
+        .collect()
+}
+
+/// The `tvTypes` of the CloudStream extensions behind managed add-ons, by add-on row key (empty: unknown).
+pub fn addon_types(media: &MediaState) -> HashMap<String, Vec<String>> {
+    managed_addons(media)
+        .into_iter()
+        .filter(|a| !a.types.is_empty())
+        .map(|a| (a.key, a.types))
+        .collect()
 }
 
 fn forget_secret(media: &MediaState, key: &str) {

@@ -43,6 +43,7 @@
   import { torboxApi } from '$lib/media/torbox';
   import type { MediaExtension, MediaRepo, PluginProvider, PluginRepo, StremioAddon } from '$lib/media/types';
   import { modes } from '$lib/nav';
+  import { addonHref, browsable } from '$lib/media/addon-browse';
   import { novelsApi } from '$lib/novels';
   import { passCheck as passSiteCheck } from '$lib/novels/challenge';
   import {
@@ -67,10 +68,14 @@
   import { langLabel, mangaAvailable, mediaAvailable, novelAvailable } from './builders';
   import { looksLikeLink } from './detect';
   import { groupAvailable } from './group';
+  import { healthMonitor } from './monitor.svelte';
+  import { errorSummary, statusLabel } from './monitor';
+  import { sourcePrefs } from './prefs.svelte';
   import { health, healthSummary, type Health } from './health';
   import { sourceLanguages } from './languages.svelte';
   import {
     addonItem,
+    addonTabs,
     asTab,
     forKind,
     isOrphan,
@@ -89,6 +94,8 @@
     serverItem,
     sourceTotals,
     suwayomiTitleCounts,
+    isGroupExpanded,
+    repositoryGroups,
     itemKey,
     type ManageItem,
     type ManageKind,
@@ -98,6 +105,7 @@
   import RemoveSheet from './RemoveSheet.svelte';
   import type { SourceRow } from './rows';
   import SourceSheet from './SourceSheet.svelte';
+  import SourceTiles from './SourceTiles.svelte';
   import { sourceSummary } from './summary.svelte';
 
   /**
@@ -291,7 +299,14 @@
 
   $effect(() => {
     untrack(() => {
-      void loadAll();
+      sourcePrefs.load();
+      healthMonitor.load();
+      // The lists wait at most a few seconds for slow repositories; when one kept them, ask again once it has answered.
+      const t0 = performance.now();
+      void loadAll().then(() => {
+        if (performance.now() - t0 < 2500) return;
+        for (const ms of [8000, 32000]) setTimeout(() => void loadAll(), ms);
+      });
       void loadTmdb();
       void torboxApi.connected().then(
         (on) => (torboxOn = on),
@@ -337,6 +352,23 @@
     return k === 'anime' ? 'ANIME' : k === 'movies' ? 'MOVIES & TV' : 'ANIME · MOVIES';
   };
 
+  /** What the daily and on-demand checks found for these source ids, as input to the row's health words. */
+  function monitorInput(ids: string[]): { broken?: string; slow?: boolean } {
+    const worst = ids
+      .map((id) => ({ id, st: healthMonitor.status(id) }))
+      .sort(
+        (a, b) =>
+          ['healthy', 'unknown', 'degraded', 'failing', 'needsCloudflare', 'dead'].indexOf(b.st) -
+          ['healthy', 'unknown', 'degraded', 'failing', 'needsCloudflare', 'dead'].indexOf(a.st),
+      )[0];
+    if (!worst) return {};
+    if (worst.st === 'degraded') return { slow: true };
+    if (worst.st === 'failing' || worst.st === 'dead')
+      return { broken: errorSummary(healthMonitor.records[worst.id]) ?? statusLabel(worst.st) };
+    if (worst.st === 'needsCloudflare') return { broken: 'site asked for a check' };
+    return {};
+  }
+
   function mangaRow(e: ExtensionInfo): SourceRow {
     const item = mangaSourceItem(e);
     const srcs = srcsOf(e.pkg);
@@ -348,7 +380,11 @@
       iconUrl: e.iconUrl,
       tag: 'MANGA',
       tabs: ['manga'],
-      health: health({ broken: e.broken, hasUpdate: e.hasUpdate }),
+      health: health({
+        ...monitorInput(srcs.map((x) => x.id)),
+        broken: e.broken ?? monitorInput(srcs.map((x) => x.id)).broken,
+        hasUpdate: e.hasUpdate,
+      }),
       meta: [
         langLabel(e.lang),
         e.hasUpdate ? `v${e.versionName} available` : `v${e.versionName}`,
@@ -448,7 +484,7 @@
       name: a.name,
       iconUrl: a.logo,
       tag: 'ADD-ON',
-      tabs: ['anime', 'movies'],
+      tabs: addonTabs(a),
       health: health({ needsLink: a.needsSetup }),
       meta: a.needsSetup
         ? serves(a)
@@ -458,7 +494,8 @@
         a.description ?? '',
         a.returnsTorrents ? 'Returns torrent streams: shown only with torrent streaming on.' : '',
       ].filter(Boolean),
-      href: null,
+      // An add-on that lists catalogs opens as a source (its own browse page).
+      href: browsable(a) ? addonHref(a.key) : null,
       fix: () => openAdd(''),
       menu: () => [],
       toggle: { on: a.enabled, disabled: a.needsSetup, set: (v) => void toggleAddon(a, v) },
@@ -701,9 +738,41 @@
       .sort((a, b) => (titleCounts.get(b.key) ?? 0) - (titleCounts.get(a.key) ?? 0)),
   );
   const tabCount = (t: ManageTab) => allRows.filter((r) => t === 'all' || r.tabs.includes(t)).length;
-  let showAll = $state(false);
-  const LIMIT = 8;
-  const listRows = $derived(showAll || q ? shownRows : shownRows.slice(0, LIMIT));
+  const listRows = $derived(shownRows);
+  /** Installed sources and add-ons under the repository they came from; servers and folders follow flat. */
+  const groupedRows = $derived(
+    repositoryGroups(
+      listRows
+        .filter((r) => r.item && (r.item.type === 'source' || r.item.type === 'addon'))
+        .map((r) => ({
+          row: r,
+          name: r.name,
+          repoUrl: r.item?.repoUrl ?? '',
+          broken: r.health.tone === 'bad',
+          looseKind: r.item?.type === 'addon' ? ('stremio' as const) : ('other' as const),
+        })),
+      (url) =>
+        mangaRepos?.find((x) => sameRepo(x.url, url))?.name ??
+        mediaRepos?.find((x) => sameRepo(x.url, url))?.name ??
+        novelRepos?.find((x) => sameRepo(x.url, url))?.name ??
+        hostOf(url),
+    ),
+  );
+  const otherRows = $derived(
+    listRows.filter((r) => !r.item || (r.item.type !== 'source' && r.item.type !== 'addon')),
+  );
+  let flipped = $state<Record<string, boolean>>({});
+  /** Pinned sources, then the last one you used (iOS Browse › Sources), as rows of this page. */
+  const pinnedRows = $derived(
+    sourcePrefs.showPinned && !q
+      ? sourcePrefs.pinned.map((h) => allRows.find((r) => r.href === h)).filter((r): r is SourceRow => !!r)
+      : [],
+  );
+  const lastUsedRow = $derived(
+    sourcePrefs.showLast && !q && sourcePrefs.lastUsed && !sourcePrefs.isPinned(sourcePrefs.lastUsed)
+      ? allRows.find((r) => r.href === sourcePrefs.lastUsed)
+      : undefined,
+  );
 
   const installedItems = $derived<ManageItem[]>([
     ...(mangaExts ?? []).filter((e) => e.installed).map(mangaSourceItem),
@@ -1272,6 +1341,15 @@
   }
   const rowMenu = (r: SourceRow): MenuItem[] => [
     { label: 'Details', icon: 'info', run: () => openSheet(r) },
+    ...(r.href
+      ? [
+          {
+            label: sourcePrefs.isPinned(r.href) ? 'Unpin' : 'Pin',
+            icon: sourcePrefs.isPinned(r.href) ? 'pin-off' : 'pin',
+            run: () => sourcePrefs.toggle(r.href!),
+          } as MenuItem,
+        ]
+      : []),
     ...(r.item ? itemMenu(r.item, r.menu()) : r.menu()),
   ];
   function rowClick(e: MouseEvent, r: SourceRow) {
@@ -1323,6 +1401,17 @@
   });
   function moreMenu(e: MouseEvent) {
     openMenu(e, [
+      {
+        label: sourcePrefs.showPinned ? 'Hide Pinned section' : 'Show Pinned section',
+        icon: 'pin',
+        run: () => sourcePrefs.setShow('pinned', !sourcePrefs.showPinned),
+      },
+      {
+        label: sourcePrefs.showLast ? 'Hide Last used section' : 'Show Last used section',
+        icon: 'history',
+        run: () => sourcePrefs.setShow('last', !sourcePrefs.showLast),
+      },
+      { label: 'Source health', icon: 'shield', run: () => void goto('/sources/health') },
       { label: 'Migration', icon: 'retry', run: () => void goto('/migrate') },
       { label: 'Select', icon: 'square-check', run: () => (selecting = true) },
     ]);
@@ -1854,6 +1943,10 @@
         </div>
       {/if}
 
+      {#if kind === 'anime' || kind === 'movies'}
+        <SourceTiles {addons} mode={kind} />
+      {/if}
+
       {#if isWatch}
         <div class="how">
           <div class="step">
@@ -2044,13 +2137,48 @@
           <section class="blk">
             <div class="bh">
               <h2>Installed <span class="n">{tabRows.length}</span></h2>
-              <span class="hint">Sorted by use</span>
+              <span class="hint">By repository</span>
             </div>
             {#if !loaded}
               {@render skeleton()}
             {:else}
               <div class="list">
-                {#each listRows as r (r.key)}{@render installedRow(r)}{:else}
+                {#if lastUsedRow}
+                  <div class="ghead static">
+                    <span class="gname">Last used</span>
+                    <button type="button" class="hide" onclick={() => sourcePrefs.setShow('last', false)}>
+                      Hide
+                    </button>
+                  </div>
+                  {@render installedRow(lastUsedRow)}
+                {/if}
+                {#if pinnedRows.length}
+                  <div class="ghead static">
+                    <span class="gname">Pinned</span>
+                    <button type="button" class="hide" onclick={() => sourcePrefs.setShow('pinned', false)}>
+                      Hide
+                    </button>
+                  </div>
+                  {#each pinnedRows as r (r.key)}{@render installedRow(r)}{/each}
+                {/if}
+                {#each groupedRows as g (g.id)}
+                  {@const open = isGroupExpanded(g.rows.length, !!q, !!flipped[g.id])}
+                  <button
+                    type="button"
+                    class="ghead"
+                    aria-expanded={open}
+                    onclick={() => (flipped = { ...flipped, [g.id]: !flipped[g.id] })}
+                  >
+                    <Icon name={open ? 'chevron-down' : 'forward'} size={12} stroke={2.4} />
+                    <span class="gname">{g.title}</span>
+                    <span class="gcount">{g.rows.length}</span>
+                  </button>
+                  {#if open}
+                    {#each g.rows as gr (gr.row.key)}{@render installedRow(gr.row)}{/each}
+                  {/if}
+                {/each}
+                {#each otherRows as r (r.key)}{@render installedRow(r)}{/each}
+                {#if !groupedRows.length && !otherRows.length}
                   <div class="row">
                     <span class="sub">
                       {q
@@ -2058,11 +2186,6 @@
                         : 'Nothing installed here yet. Get some from the list, or paste a link.'}
                     </span>
                   </div>
-                {/each}
-                {#if !showAll && !q && shownRows.length > LIMIT}
-                  <button type="button" class="foot" onclick={() => (showAll = true)}>
-                    Show all {shownRows.length}
-                  </button>
                 {/if}
               </div>
             {/if}
@@ -2494,6 +2617,42 @@
   }
   .dots:hover {
     background: var(--color-fill-2);
+  }
+  .ghead {
+    border: 0;
+    border-bottom: 1px solid var(--color-separator);
+    outline-offset: -2px;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    width: 100%;
+    padding: var(--space-2) var(--space-4);
+    background: var(--color-bg-raised);
+    color: var(--color-text-2);
+    font-weight: 600;
+    text-align: left;
+  }
+  .ghead:hover {
+    color: var(--color-text);
+  }
+  .ghead.static {
+    cursor: default;
+  }
+  .hide {
+    background: transparent;
+    border: 0;
+    color: var(--color-text-3);
+    font-size: 12px;
+  }
+  .hide:hover {
+    color: var(--color-text);
+  }
+  .gname {
+    flex: 1;
+  }
+  .gcount {
+    font-variant-numeric: tabular-nums;
+    opacity: 0.7;
   }
   .foot {
     display: flex;

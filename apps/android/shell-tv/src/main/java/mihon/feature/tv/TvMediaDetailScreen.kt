@@ -524,6 +524,7 @@ private fun TvDetailSheets(
             onPlayBest = onPlayBest,
             continueSource = playSource.ifBlank { null },
             note = pickerNote?.let { PlayPress.text(it) },
+            choices = state.watchChoices,
         )
     }
 }

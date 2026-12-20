@@ -94,7 +94,37 @@ export interface MangaDetails {
   initialized: boolean;
   lastUpdate: number | null;
   dateAdded: number | null;
+  /** Chapters from these scanlators are hidden on this title (kept in the database and synced). */
+  excludedScanlators: string[];
+  hasCustomCover: boolean;
 }
+
+/** What the edit sheet changes on a title; empty or unchanged fields keep the source's value. */
+export interface MangaInfoEdit {
+  title: string | null;
+  author: string | null;
+  artist: string | null;
+  description: string | null;
+  genres: string[] | null;
+  status: number | null;
+}
+
+/** The title as its source has it (the edit sheet's placeholders), and what the edit sheet may do. */
+export interface MangaSourceInfo {
+  title: string;
+  author: string | null;
+  artist: string | null;
+  description: string | null;
+  genres: string[];
+  status: number;
+  hasEdits: boolean;
+  hasCustomCover: boolean;
+  sourceCoverUrl: string | null;
+  canChangeCover: boolean;
+}
+
+/** What saving the edit sheet does to the cover: keep it, use an image file, or go back to the source's. */
+export type CoverChange = { kind: 'keep' } | { kind: 'set'; path: string } | { kind: 'reset' };
 
 export interface Chapter {
   id: number;
@@ -118,6 +148,8 @@ export interface LibraryEntry {
   id: number;
   sourceId: string;
   sourceName: string;
+  /** The title's URL on its source; with the source id it names the series across devices. */
+  url: string;
   title: string;
   author: string | null;
   thumbnailUrl: string | null;
@@ -199,6 +231,21 @@ export interface UpdateSchedule {
   nextUpdate: number | null;
 }
 
+/** One library title in "What gets updated": checked by a full update (`skip` null) or left out, and why. */
+export interface UpdatePreviewEntry {
+  entry: LibraryEntry;
+  /** Set to "never update this". */
+  never: boolean;
+  /** `excludedCategory`, `notIncluded`, `onlyFetchOnce`, `completed`, `trackerFinished`, `hasUnread`, `notStarted`, `outsideRelease`. */
+  skip: string | null;
+}
+
+/** When a library title's chapters came out (ms), for its release rhythm. */
+export interface ReleaseDates {
+  mangaId: number;
+  dates: number[];
+}
+
 export interface ReaderPage {
   index: number;
   src: string;
@@ -252,6 +299,27 @@ export interface RestoreSummary {
   tracks: number;
   anime: number;
   episodes: number;
+  /** Set when the file was a Paperback backup. */
+  paperback?: PaperbackOutcome | null;
+}
+
+/** A restored Paperback backup: the counts and each Paperback source's titles to connect. */
+export interface PaperbackOutcome {
+  titles: number;
+  categories: number;
+  chapters: number;
+  read: number;
+  sources: PaperbackSource[];
+}
+
+export interface PaperbackSource {
+  /** The placeholder source id the titles are stored under. */
+  id: string;
+  name: string;
+  titles: number;
+  /** The installed source with the same name: the suggested migration target. */
+  installedId: string | null;
+  installedName: string | null;
 }
 
 export interface ExportOptions {
@@ -283,3 +351,68 @@ export type ApiError =
   | { kind: 'Backup'; message: string }
   | { kind: 'Settings'; message: string }
   | { kind: 'Player'; message: string };
+
+/** One history entry (a chapter's last read and total reading time). */
+export interface ReadingSession {
+  mangaId: number;
+  lastRead: number;
+  timeRead: number;
+}
+
+/** A chapter's first finish (the habits log). */
+export interface ChapterFinishRow {
+  chapterId: number;
+  mangaId: number;
+  finishedAt: number;
+  chapterName: string;
+  chapterNumber: number;
+}
+
+/** Active reading time of one `YYYY-MM-DD` day. */
+export interface ReadingDayRow {
+  day: string;
+  timeRead: number;
+}
+
+/** A series the reading history mentions. */
+export interface StatsSeries {
+  id: number;
+  title: string;
+  genre: string | null;
+  status: number;
+  thumbnailUrl: string | null;
+  /** Every chapter read. */
+  caughtUp: boolean;
+}
+
+/** One queued series for today's reading plan. */
+export interface PlanSeries {
+  key: string;
+  mangaId: number;
+  title: string;
+  thumbnailUrl: string | null;
+  unread: number;
+  nextChapterId: number | null;
+}
+
+/** A chapter first finished in a window, with its series key. */
+export interface PlanFinish {
+  series: string;
+  chapter: string;
+}
+
+/** One series' reading record. */
+export interface SeriesReading {
+  timeRead: number;
+  finishTimes: number[];
+  firstRead: number | null;
+  lastRead: number | null;
+}
+
+/** What stats, habits, year in review and recaps are worked out from. */
+export interface ReadingStatsData {
+  sessions: ReadingSession[];
+  finishes: ChapterFinishRow[];
+  days: ReadingDayRow[];
+  series: StatsSeries[];
+}

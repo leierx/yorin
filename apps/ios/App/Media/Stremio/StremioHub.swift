@@ -83,7 +83,8 @@ final class StremioHub {
         self.database = database
         self.defaults = defaults
         defer { Self.current = self }
-        var transport: any MediaHTTP = LocalAniyomiHTTP(inner: http ?? URLSessionMediaHTTP(session: TrackerHTTP.session))
+        var transport: any MediaHTTP =
+            LocalAniyomiHTTP(inner: http ?? URLSessionMediaHTTP(session: TrackerHTTP.session))
         #if DEBUG
             transport = StremioFixture.wrap(transport)
         #endif
@@ -270,21 +271,33 @@ final class StremioHub {
 
     /// The show info: the first meta add-on that answers (Cinemeta by default), then the next on failure.
     func meta(type: String, id: String) async -> StremioMeta? {
+        await metaAnswer(type: type, id: id)?.meta
+    }
+
+    /// `meta`, with the key (`stremio_addon` row) of the add-on that answered.
+    func metaAnswer(type: String, id: String) async -> (meta: StremioMeta, addonKey: String?)? {
         await start()
+        lastMetaFailure = nil
         let answering = StremioSelection.answering(refs, resource: "meta", type: type, id: id)
         for addon in answering {
             do {
                 let meta = try await client.meta(manifestURL: addon.manifestURL, type: type, id: id)
                 record(addon, .details, error: nil)
                 if let meta {
-                    return meta
+                    return (meta, addons.first { $0.ref.manifestURL == addon.manifestURL }?.key)
                 }
             } catch {
                 record(addon, .details, error: error)
+                let reason = (error as? StremioError)?.description ?? error.localizedDescription
+                lastMetaFailure = "\(addon.name) couldn't open this title (\(reason)). "
+                    + "The add-on or its site may not work right now."
             }
         }
         return nil
     }
+
+    /// Why the last `metaAnswer` found nothing when an add-on that should have it failed, for the show page.
+    private(set) var lastMetaFailure: String?
 
     /// Every enabled stream add-on that answers, merged in add-on order.
     func streams(type: String, videoID: String) async -> StremioStreamResult {

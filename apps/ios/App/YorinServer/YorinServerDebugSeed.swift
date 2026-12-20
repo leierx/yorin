@@ -81,7 +81,8 @@
                     case "mihon-list":
                         guard let id = current.suwayomiServerID, let managed = app.suwayomi.server(id) else { continue }
                         let list = try await app.suwayomi.client(managed).extensions(refresh: true)
-                        note("\(step): " + list.map { "\($0.pkgName) installed=\($0.isInstalled)" }.joined(separator: "; "))
+                        note("\(step): " + list.map { "\($0.pkgName) installed=\($0.isInstalled)" }
+                            .joined(separator: "; "))
                     case "mihon-install":
                         guard let id = current.suwayomiServerID, let managed = app.suwayomi.server(id) else {
                             note("\(step): no suwayomi record")

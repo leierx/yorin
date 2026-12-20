@@ -13,7 +13,7 @@ import java.util.Base64
 @Serializable
 data class TransferPayload(
     val v: Int = 1,
-    /** "android" or "ios". */
+    /** "android", "ios" or "desktop"; nothing branches on it (diagnostics only). */
     val from: String,
     val device: String = "",
     /** The full backup (gzipped `.tachibk`), base64; null when the library wasn't picked. */

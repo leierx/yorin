@@ -350,7 +350,17 @@ async fn fetch_info(http: &reqwest::Client, cfg: &LaunchConfig) -> Option<Server
     ServerInfo::parse(&resp.text().await.ok()?)
 }
 
+/// Held while this process creates a listening socket or spawns a child. A new socket is not close-on-exec
+/// everywhere from its first instant (macOS sets the flag in a second call), so a child spawned on another
+/// thread in that gap inherits it and keeps the port bound after the socket is dropped. Taking turns closes the gap.
+static SOCKET_OR_SPAWN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn socket_or_spawn() -> std::sync::MutexGuard<'static, ()> {
+    SOCKET_OR_SPAWN.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn port_in_use(cfg: &LaunchConfig) -> bool {
+    let _turn = socket_or_spawn();
     std::net::TcpListener::bind((cfg.host.as_str(), cfg.port)).is_err()
 }
 
@@ -383,7 +393,10 @@ fn spawn_child(cfg: &LaunchConfig) -> std::io::Result<Child> {
         .kill_on_drop(true);
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    let child = cmd.spawn()?;
+    let child = {
+        let _turn = socket_or_spawn();
+        cmd.spawn()?
+    };
     #[cfg(windows)]
     if let Some(h) = child.raw_handle() {
         // The app's Job Object (KILL_ON_JOB_CLOSE) takes the server down with it.
@@ -664,9 +677,9 @@ mod tests {
         .unwrap_or_else(|_| panic!("timed out waiting for {what}; now {:?}", host.status()))
     }
 
+    /// As the host sees it: a killed child that is not reaped yet (a zombie) is gone.
     fn alive(pid: i32) -> bool {
-        // SAFETY: signal 0 only checks that the process exists.
-        unsafe { libc::kill(pid, 0) == 0 }
+        lifetime::alive(pid as u32)
     }
 
     #[test]
@@ -702,16 +715,24 @@ mod tests {
     async fn running_host(body: &str) -> (tempfile::TempDir, Arc<ServerHost>, tokio::task::JoinHandle<()>, u16) {
         let dir = tempfile::tempdir().unwrap();
         // Pick a free port, release it, let the "server" (the test's listener) take it once the script is up.
-        let port = {
-            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-            l.local_addr().unwrap().port()
-        };
+        let port = free_port();
         let exe = script(dir.path(), body);
         let host = ServerHost::with_tuning(tuning());
         host.start(config(exe, dir.path(), port)).await;
-        // Take the port only after the host's own free-port check passed (it checks before spawning).
-        tokio::time::sleep(Duration::from_millis(150)).await;
-        let listener = TcpListener::bind(("127.0.0.1", port)).await.unwrap();
+        // Take the port only after the host's own free-port check passed: it logs "Starting" right after it.
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while !host.log_lines(50).iter().any(|l| l.starts_with("Starting ")) {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap_or_else(|_| panic!("the host never started the script; status {:?}", host.status()));
+        let listener = {
+            let _turn = socket_or_spawn();
+            let std_listener = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+            std_listener.set_nonblocking(true).unwrap();
+            TcpListener::from_std(std_listener).unwrap()
+        };
         let handle = tokio::spawn(async move {
             loop {
                 let Ok((mut s, _)) = listener.accept().await else {
@@ -792,11 +813,7 @@ mod tests {
         );
         let host = ServerHost::with_tuning(tuning());
         // A free port nobody listens on: the child never answers.
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
+        let port = free_port();
         host.start(config(exe, dir.path(), port)).await;
         let s = wait_for(&host, "failure", |s| matches!(s.phase, Phase::Failed { .. })).await;
         let Phase::Failed { fail, reason } = s.phase else {
@@ -824,11 +841,7 @@ mod tests {
             &format!("echo x >> '{d}/runs'\necho 'unknown argument --nope' >&2\nexit 2"),
         );
         let host = ServerHost::with_tuning(tuning());
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
+        let port = free_port();
         host.start(config(exe, dir.path(), port)).await;
         let s = wait_for(&host, "failure", |s| matches!(s.phase, Phase::Failed { .. })).await;
         assert!(matches!(
@@ -852,8 +865,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let d = dir.path().display();
         let exe = script(dir.path(), &format!("echo x >> '{d}/runs'\nexec sleep 5"));
-        let blocker = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = blocker.local_addr().unwrap().port();
+        let port = free_port();
+        let _blocker = {
+            let _turn = socket_or_spawn();
+            std::net::TcpListener::bind(("127.0.0.1", port)).unwrap()
+        };
         let host = ServerHost::with_tuning(tuning());
         host.start(config(exe, dir.path(), port)).await;
         let s = wait_for(&host, "failure", |s| matches!(s.phase, Phase::Failed { .. })).await;
@@ -875,11 +891,7 @@ mod tests {
             "echo 'Error: address already in use (port 4610)' >&2\nexit 1",
         );
         let host = ServerHost::with_tuning(tuning());
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
+        let port = free_port();
         host.start(config(exe, dir.path(), port)).await;
         let s = wait_for(&host, "failure", |s| matches!(s.phase, Phase::Failed { .. })).await;
         assert!(
@@ -898,11 +910,7 @@ mod tests {
     async fn silent_host(body: &str) -> (tempfile::TempDir, Arc<ServerHost>, PathBuf) {
         let dir = tempfile::tempdir().unwrap();
         let exe = script(dir.path(), body);
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
+        let port = free_port();
         let host = ServerHost::with_tuning(tuning());
         let cfg = config(exe, dir.path(), port);
         let data = cfg.data_dir.clone();
@@ -966,6 +974,7 @@ mod tests {
 
     /// Starts a stand-in "stale server": `sleep` in the background, so its path is /bin/sleep or /usr/bin/sleep.
     fn stale_sleeper() -> std::process::Child {
+        let _turn = socket_or_spawn();
         std::process::Command::new("sleep").arg("60").spawn().unwrap()
     }
 
@@ -1051,23 +1060,31 @@ mod tests {
         assert!(lifetime::read_pid_file(&data).is_none());
     }
 
+    /// A port nobody else in this process will touch. Tests run in parallel and the host checks its port is free
+    /// by binding it, so a port picked with `bind(":0")` and released can be taken again by another test's own
+    /// `:0` probe (or a blocker) just when the host looks, which showed up as "port in use" in the crash tests.
+    /// Ports come from a counter in a range the OS doesn't hand out for `:0`; each is probed once for other
+    /// processes, and never given twice.
     fn free_port() -> u16 {
-        std::net::TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port()
+        use std::sync::atomic::{AtomicU16, Ordering};
+        const FIRST: u16 = 20_000;
+        const COUNT: u16 = 10_000;
+        static NEXT: AtomicU16 = AtomicU16::new(0);
+        loop {
+            let _turn = socket_or_spawn();
+            let n = NEXT.fetch_add(1, Ordering::SeqCst);
+            let port = FIRST + ((std::process::id() as u16).wrapping_mul(97).wrapping_add(n)) % COUNT;
+            if std::net::TcpListener::bind(("127.0.0.1", port)).is_ok() {
+                return port;
+            }
+        }
     }
 
     #[tokio::test]
     async fn a_launcher_that_is_missing_fails_to_spawn() {
         let dir = tempfile::tempdir().unwrap();
         let host = ServerHost::with_tuning(tuning());
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
+        let port = free_port();
         host.start(config(dir.path().join("nope"), dir.path(), port)).await;
         let s = wait_for(&host, "failure", |s| matches!(s.phase, Phase::Failed { .. })).await;
         assert!(matches!(

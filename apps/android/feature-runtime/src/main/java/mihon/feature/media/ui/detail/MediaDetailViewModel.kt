@@ -129,6 +129,14 @@ data class EpisodeRow(
             id = episode.id,
         )
 
+        /** A source's episodes before the title is stored; an anime's split into seasons as [MediaSync] stores them. */
+        fun remote(episodes: List<RemoteEpisode>, anime: Boolean): List<EpisodeRow> {
+            val seasons = if (anime) MediaSync.seasonsOf(episodes) else null
+            return episodes.mapIndexed { index, episode ->
+                remote(episode).let { row -> seasons?.let { row.copy(season = it[index]) } ?: row }
+            }
+        }
+
         fun remote(episode: RemoteEpisode) = EpisodeRow(
             url = episode.url,
             number = episode.number,
@@ -413,18 +421,23 @@ class MediaDetailViewModel(
                 val sourceExtras = remoteEpisodes.associate { it.url to EpisodeExtras.fromSource(it.raw) }
                     .filterValues { it != EpisodeExtra() }
                 _state.update { state ->
+                    val sourceKind = MediaKind.ANIME.takeIf { state.detectedAnime != null && isStremio }
+                        ?: MediaSync.kindOf(host.info, detail.item.type)
                     state.copy(
                         loading = false,
                         sourceExtras = sourceExtras,
                         detail = detail,
                         sourceName = host.name,
                         baseUrl = host.info.baseUrl,
-                        sourceKind = MediaKind.ANIME.takeIf { state.detectedAnime != null && isStremio }
-                            ?: MediaSync.kindOf(host.info, detail.item.type),
+                        sourceKind = sourceKind,
                         trailer = (detail.raw["trailer"] as? JsonPrimitive)?.content,
                         dubAvailable = (detail.item.dubCount ?: 0) > 0 ||
                             (detail.raw["hasDub"] as? JsonPrimitive)?.booleanOrNull == true,
-                        episodes = if (state.media == null) remoteEpisodes.map(EpisodeRow::remote) else state.episodes,
+                        episodes = if (state.media == null) {
+                            EpisodeRow.remote(remoteEpisodes, anime = sourceKind == MediaKind.ANIME && !isStremio)
+                        } else {
+                            state.episodes
+                        },
                     )
                 }
                 refreshTracking()
@@ -630,13 +643,15 @@ class MediaDetailViewModel(
 
     /** Loads the "Watching from" choices for an anime that can switch source. */
     fun loadWatchChoices(addonsName: String) {
-        if (sourceId == MediaSources.STREMIO_ID || _state.value.watchChoices.isNotEmpty()) return
+        // A Stremio entry switches only when "Watching from" moved it to a CloudStream extension
+        val extension = preferences.watchExtension(key).get().ifBlank { null }
+        if ((sourceId == MediaSources.STREMIO_ID && extension == null) || _state.value.watchChoices.isNotEmpty()) return
         viewModelScope.launch {
             val choices = runCatching { switcher.choices(addonsName) }.getOrDefault(emptyList())
-            val current = if (sourceId == MediaSources.ANILIST_ID) {
-                WatchChoice.ADDONS.takeIf { preferences.addonsOnly(key).get() }
-            } else {
-                WatchChoice.source(sourceId)
+            val current = when (sourceId) {
+                MediaSources.ANILIST_ID -> WatchChoice.ADDONS.takeIf { preferences.addonsOnly(key).get() }
+                MediaSources.STREMIO_ID -> extension?.let(WatchChoice::addon)
+                else -> WatchChoice.source(sourceId)
             }
             _state.update {
                 it.copy(watchChoices = choices, watchFrom = current, matchNote = switcher.note(sourceId, url))

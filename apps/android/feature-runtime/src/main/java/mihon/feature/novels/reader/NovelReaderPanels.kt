@@ -63,7 +63,6 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.SegmentedPicker
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.theme.IosColors
 import tachiyomi.presentation.core.util.tvFocusOnEnter
 import tachiyomi.presentation.core.util.tvInitialFocus
 import java.util.Date
@@ -234,7 +233,7 @@ internal fun NovelSearchPanel(model: NovelReaderModel, background: Color, text: 
                 onValueChange = model::searchChanged,
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = text),
-                cursorBrush = androidx.compose.ui.graphics.SolidColor(IosColors.Novels),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(NovelAccent),
                 modifier = Modifier.weight(1f).then(tvInitialFocus()).padding(vertical = 12.dp),
                 decorationBox = { inner ->
                     Box {
@@ -316,7 +315,7 @@ internal fun NovelSearchPanel(model: NovelReaderModel, background: Color, text: 
                             withStyle(
                                 SpanStyle(
                                     fontWeight = FontWeight.Bold,
-                                    background = IosColors.Novels.copy(alpha = 0.4f),
+                                    background = NovelAccent.copy(alpha = 0.4f),
                                 ),
                             ) {
                                 append(hit.hit)
@@ -396,7 +395,7 @@ internal fun NovelEndCard(
             }
             Button(
                 onClick = model::markFinished,
-                colors = ButtonDefaults.buttonColors(containerColor = IosColors.Novels, contentColor = Color.Black),
+                colors = ButtonDefaults.buttonColors(containerColor = NovelAccent, contentColor = OnNovelAccent),
             ) { Text(stringResource(MR.strings.novels_rd_mark_finished)) }
             OutlinedButton(onClick = model::readAgain) {
                 Text(stringResource(MR.strings.novels_rd_read_again), color = text)

@@ -33,6 +33,11 @@
   import SelectionBar from './SelectionBar.svelte';
   import VirtualGrid from './VirtualGrid.svelte';
   import { nextToRead } from './chapters';
+  import { seriesKey } from './personal';
+  import { personal } from './personal.svelte';
+  import { isStalled } from './surprise';
+  import { trackSummary } from './updatePreview';
+  import { trackBadge } from './extras/trackBadge';
   import { ago, plural, shortDate } from './format';
   import type { LibraryFilters, TriFilterKey } from './library';
   import {
@@ -47,7 +52,7 @@
     sortEntries,
     visibleCategories,
   } from './library';
-  import { defaultCovered, smartTabs } from './smart';
+  import { defaultCovered, smartTabs, trackStatuses } from './smart';
   import {
     backupUi,
     library,
@@ -67,7 +72,11 @@
   const prefs = $derived(libraryPrefs());
   const ctx = $derived(smartContext());
   /** Downloaded titles for the Downloaded filter (and badge). */
-  const fctx = $derived({ downloadedIds: ctx.downloadedIds });
+  const fctx = $derived({
+    downloadedIds: ctx.downloadedIds,
+    stalledDays: prefs.stalledEnabled ? prefs.stalledDays : undefined,
+    now: ctx.now,
+  });
   const filtered = $derived(filterEntries(library.entries, prefs.filters, fctx));
   // Smart tabs hold the whole library (each tab filters with its own view); counts are of the whole library.
   const smart = $derived(smartTabs(library.entries, prefs.smartCategories, ctx));
@@ -174,7 +183,9 @@
   const filtersOn = $derived(activeFilterCount(view.filters));
   const langOf = $derived(new Map(installedSources.list.map((s) => [String(s.id), s.lang])));
   const downloadedIds = $derived(prefs.downloadedBadge ? ctx.downloadedIds : new Set<number>());
-  const quickIds = $derived(shownIds(settings.value.layout.quickFilters));
+  const quickIds = $derived(
+    shownIds(settings.value.layout.quickFilters).filter((k) => k !== 'stalled' || prefs.stalledEnabled),
+  );
   const panels = $derived(shownIds(settings.value.layout.mangaPanels));
   $effect(() => {
     if (
@@ -330,6 +341,11 @@
           moveOpen = true;
         },
       },
+      {
+        label: personal.isQueued(seriesKey(e)) ? 'Take out of binge queue' : 'Add to binge queue',
+        icon: 'list-start',
+        run: () => personal.toggleQueued(seriesKey(e)),
+      },
       { label: 'Mark read', icon: 'check-circle', run: () => void markAll(ids, true) },
       { label: 'Mark unread', icon: 'circle-x', run: () => void markAll(ids, false) },
       { separator: true },
@@ -343,6 +359,46 @@
   }
 
   const compact = $derived(prefs.display === 'compact');
+
+  /** Library insights on a cover: a stalled series, and its tracker status (not "Reading": that is most of a library). */
+  function marks(e: LibraryEntry): { icon: string; label: string; tone?: string }[] {
+    const out: { icon: string; label: string; tone?: string }[] = [];
+    if (prefs.stalledEnabled && isStalled(e, prefs.stalledDays, ctx.now)) {
+      out.push({ icon: 'moon', label: `Stalled: not read for ${prefs.stalledDays} days or more` });
+    }
+    const track = prefs.statusBadges ? trackSummary(e) : null;
+    if (track !== null && track !== 1) {
+      out.push({
+        icon: trackBadge[track]?.icon ?? 'check',
+        label: trackStatuses.find((t) => t.value === track)?.title ?? '',
+        tone: trackBadge[track]?.tone,
+      });
+    }
+    return out;
+  }
+
+  /** The update menu's neighbours: what gets updated, the week ahead and the personal lists. */
+  function toolsMenu(ev: MouseEvent) {
+    const el = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+    menuState.show(
+      [
+        {
+          label: `Update ${updateName}`,
+          icon: 'refresh',
+          disabled: updateJob.running,
+          run: () => void updateJob.start(updateCategory),
+        },
+        { label: 'What gets updated', icon: 'list-checks', run: () => void goto('/library/update-preview') },
+        { label: 'Upcoming', icon: 'calendar', run: () => void goto('/library/upcoming') },
+        { separator: true },
+        { label: 'Surprise me', icon: 'dice', run: () => void goto('/library/surprise') },
+        { label: 'Binge queue', icon: 'list-start', run: () => void goto('/library/queue') },
+        { label: 'Top lists', icon: 'list-ordered', run: () => void goto('/library/lists') },
+      ],
+      el.left,
+      el.bottom + 4,
+    );
+  }
 
   // ── Header, quick filters, Up next ──
   const unreadTitles = $derived(library.entries.filter((e) => e.unread > 0).length);
@@ -372,6 +428,11 @@
       <SearchField bind:value={query} bind:el={searchEl} placeholder="Titles, authors, genres…" />
     </div>
     <IconButton icon="puzzle" label="Manage sources" onclick={() => goto('/sources?kind=manga')} />
+    <IconButton
+      icon="calendar"
+      label="Update preview, upcoming, surprise me, queue and lists"
+      onclick={toolsMenu}
+    />
     <IconButton icon="wand" label="Customize the library" onclick={() => (customizeOpen = true)} />
     <IconButton
       icon="sliders"
@@ -633,6 +694,7 @@
             unread={prefs.unreadBadge ? e.unread : 0}
             source={prefs.sourceBadge ? e.sourceName : undefined}
             downloaded={prefs.downloadedBadge && downloadedIds.has(e.id)}
+            marks={marks(e)}
             language={prefs.languageBadge ? langOf.get(e.sourceId) || undefined : undefined}
             {compact}
             progress={e.total ? e.readCount / e.total : 0}

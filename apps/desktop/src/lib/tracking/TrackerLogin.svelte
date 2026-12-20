@@ -109,7 +109,7 @@
       t.kinds.includes('manga') ? 'Manga' : null,
       t.kinds.includes('anime') ? 'Anime' : null,
       t.kinds.includes('tv') ? 'Movies & TV' : null,
-      t.kinds.includes('novel') ? 'Books' : null,
+      t.kinds.includes('novel') ? (t.loginKind === 'web' ? 'Novels' : 'Books') : null,
     ]
       .filter(Boolean)
       .join(' · ');
@@ -197,6 +197,24 @@
         {:else if !loginError}
           <p class="waiting t-2"><span class="spin"></span>Getting a code…</p>
         {/if}
+      {:else if login.loginKind === 'web'}
+        <ol class="steps">
+          <li>Log in on the {login.name} page in the window that opened.</li>
+          <li>
+            The window closes by itself once you are in. Yorin never sees your password, only the session.
+          </li>
+        </ol>
+        <p class="waiting t-2">
+          <span class="spin"></span>
+          <span>Waiting for your login on {host(start?.url) || login.name}…</span>
+        </p>
+        <Button size="sm" variant="secondary" onclick={() => login && begin(login)}>
+          Open the login window again
+        </Button>
+        <p class="t-footnote t-2 fine">
+          The session stays in your system keychain and is sent only to {login.name}, one request at a time,
+          when you search, link a novel or finish a chapter.
+        </p>
       {:else}
         {#if oob}
           <ol class="steps">

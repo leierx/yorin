@@ -1,3 +1,19 @@
+Sources you can tell apart, a library with more in it, and statistics, new reader tools and Send to TV, matching the iPhone.
+
+- **New · Sources:** a daily health check tells you which sources are slow or broken and which series are affected, with Find on another source. Pinned and Last used sections, an option to search only pinned sources, installed sources grouped by repository, and Install all.
+- **New · Source icons and kinds:** Watching from, the stream picker and the player's source switch show each source's icon and a small kind badge (Aniyomi, CloudStream, Stremio or Extension), and Playing from shows where the stream comes from.
+- **New · CloudStream for anime:** CloudStream extensions made for anime show up under Anime, in search and in Watching from. Switching a source keeps your progress, and Play uses the source you chose.
+- **New · Your CloudStream sources:** Sources › Anime and Movies & TV show your CloudStream extensions and add-ons as tiles. Open one to browse its catalogs and search inside it; its titles load their episodes from it and show where they come from.
+- **New · Seasons:** an anime source that lists one long episode list now groups it into seasons.
+- **New · Search by source:** Anime and Movies & TV results appear per source as each one answers. A source that hangs is marked as failed after 25 seconds.
+- **New · Library extras:** what gets updated and an update preview, release rhythm and the upcoming week, a binge queue and personal top lists, More like this, a warning when you add a duplicate, Surprise me, and stalled titles. Your personal data syncs with the phones.
+- **New · Edit titles:** change a title, pick your own cover and save a scanlator filter. Edits survive refreshes, and covers sync through the folder.
+- **New · Title pages:** customize the bar style, icon colour and buttons on the Manga, Anime and Movies pages, and Books pages follow the same layout. A show's Download is on the bar.
+- **New · Stats and habits:** statistics, streaks, a daily goal, a reading plan, a PIN lock, Pick up again, the year in review and shareable recaps you can save or copy as a picture.
+- **New · Reader:** panel by panel, page enhance, reading pace, a sleep timer, and live text: select and copy text on a manga page. The first use downloads the text model once.
+- **New · Paperback and Send to TV:** restore a Paperback backup, and send your library to a TV or another phone in one go.
+- **Fixed · Sources opens quickly:** the list appears right away instead of waiting for the slowest repository.
+
 Yorin Server built in, Discord status and Import from Stremio.
 
 - **New · Yorin Server:** Yorin now runs its own server, so you can add Mihon, Aniyomi and CloudStream repositories in Settings. This also fixes not being able to add a Mihon repository on the desktop.

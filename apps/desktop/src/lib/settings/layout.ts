@@ -6,7 +6,8 @@
 export type LayoutItem<T extends string> = { id: T; on: boolean };
 
 /** The manga library's quick filter chips under the header (the same tri-state filters as the Filter tab). */
-export type QuickFilterId = 'unread' | 'started' | 'completed' | 'bookmarked' | 'downloaded' | 'tracked';
+export type QuickFilterId =
+  'unread' | 'started' | 'completed' | 'bookmarked' | 'downloaded' | 'tracked' | 'stalled';
 /** The manga library's panels above the grid. */
 export type MangaPanelId = 'quickFilters' | 'upNext';
 /** The Anime and Movies & TV libraries' panels above the grid. */
@@ -28,6 +29,7 @@ export const quickFilterLabels: Record<QuickFilterId, string> = {
   bookmarked: 'Bookmarked',
   downloaded: 'Downloaded',
   tracked: 'Tracked',
+  stalled: 'Stalled',
 };
 export const mangaPanelLabels: Record<MangaPanelId, string> = {
   quickFilters: 'Quick filters',
@@ -55,7 +57,7 @@ const items = <T extends string>(on: T[], off: T[] = []): LayoutItem<T>[] => [
 export const layoutDefaults: LayoutPrefs = {
   quickFilters: items<QuickFilterId>(
     ['unread', 'started', 'completed', 'bookmarked'],
-    ['downloaded', 'tracked'],
+    ['downloaded', 'tracked', 'stalled'],
   ),
   mangaPanels: items<MangaPanelId>(['quickFilters', 'upNext']),
   videoPanels: items<VideoPanelId>(['upNext', 'servers', 'status']),

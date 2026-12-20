@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
+import mihon.feature.media.core.EpisodeSeasonInference
 import mihon.feature.media.core.StreamKind
 import mihon.feature.media.core.SubDubChoice
 import mihon.feature.media.jellyfin.JellyfinProvider
@@ -21,6 +22,7 @@ import shiori.domain.media.model.MediaEpisode
 import shiori.domain.media.model.MediaExternalId
 import shiori.domain.media.model.MediaKind
 import shiori.domain.media.model.MediaSources
+import shiori.domain.media.repository.MediaEpisodeMove
 import shiori.domain.media.repository.MediaEpisodeRepository
 import shiori.domain.media.repository.MediaRepository
 import mihon.feature.media.runtime.MediaEpisode as RemoteEpisode
@@ -71,7 +73,7 @@ class MediaSync(
             mediaRepository.update(updated)
             updated
         }
-        syncEpisodes(media.id, episodes, now)
+        syncEpisodes(media.id, episodes, now, anime = splitsSeasons(media))
         mergeServerState(media.id, episodes)
         listOfNotNull(
             detail.malId?.let { "mal" to it.toString() },
@@ -113,27 +115,22 @@ class MediaSync(
         episodes: List<RemoteEpisode>,
         now: Long = System.currentTimeMillis(),
     ): Media {
-        var stored = episodeRepository.getByMediaId(media.id)
-        mediaRepository.getByUrlAndSourceId(url, sourceId)?.takeIf { it.id != media.id }?.let { other ->
-            val theirs = episodeRepository.getByMediaId(other.id).filter { it.seen || it.positionMs > 0 }
-            val mine = stored.associateBy { it.episodeNumber }
-            theirs.forEach { episode ->
-                val own = mine[episode.episodeNumber] ?: return@forEach
-                if (!own.seen && (episode.seen || episode.positionMs > own.positionMs)) {
-                    episodeRepository.updateProgress(own.id, episode.seen, episode.positionMs, episode.durationMs)
-                }
-            }
-            mediaRepository.delete(other.id)
-            stored = episodeRepository.getByMediaId(media.id)
-        }
-        mediaRepository.moveSource(media.id, sourceId, url)
-        val remap = remap(media.id, stored, episodes, now)
-        if (remap.deletes.isNotEmpty()) episodeRepository.delete(remap.deletes)
-        remap.updates.forEach {
-            episodeRepository.updateUrl(it.id, it.url)
-            episodeRepository.update(it)
-        }
-        if (remap.inserts.isNotEmpty()) episodeRepository.insert(remap.inserts)
+        val other = mediaRepository.getByUrlAndSourceId(url, sourceId)?.takeIf { it.id != media.id }
+        val theirs = other?.let { episodeRepository.getByMediaId(it.id) }.orEmpty()
+        val stored = takeProgress(episodeRepository.getByMediaId(media.id), theirs)
+        val remap = remap(media.id, stored, episodes, now, anime = splitsSeasons(media.copy(sourceId = sourceId)))
+        // One transaction: a failure leaves the title on its old source with its old rows.
+        episodeRepository.move(
+            MediaEpisodeMove(
+                mediaId = media.id,
+                sourceId = sourceId,
+                url = url,
+                removeMediaId = other?.id,
+                deletes = remap.deletes,
+                updates = remap.updates,
+                inserts = remap.inserts,
+            ),
+        )
         listOfNotNull(
             detail.malId?.let { "mal" to it.toString() },
             detail.anilistId?.let { "anilist" to it.toString() },
@@ -143,14 +140,18 @@ class MediaSync(
         return moved
     }
 
-    /** @return the episodes that are new for the user: none on a title's first sync. */
+    /**
+     * [anime]: the title is anime, so a flat list is split into seasons (`contracts/fixtures/episode-seasons`).
+     * @return the episodes that are new for the user: none on a title's first sync.
+     */
     suspend fun syncEpisodes(
         mediaId: Long,
         remote: List<RemoteEpisode>,
         now: Long = System.currentTimeMillis(),
+        anime: Boolean = false,
     ): List<MediaEpisode> {
         val stored = episodeRepository.getByMediaId(mediaId)
-        val diff = diff(mediaId, stored, remote, now)
+        val diff = diff(mediaId, stored, remote, now, anime)
         if (diff.inserts.isNotEmpty()) episodeRepository.insert(diff.inserts)
         diff.updates.forEach { episodeRepository.update(it) }
         diff.progress.forEach { episodeRepository.updateProgress(it.id, it.seen, it.positionMs, it.durationMs) }
@@ -173,7 +174,13 @@ class MediaSync(
         fun episodeKey(url: String): String = SubDubChoice.episodeUrl(url, StreamKind.SUB)
 
         /** New episodes by sub/dub-agnostic address and refreshed metadata for known ones; progress is never lost. */
-        fun diff(mediaId: Long, stored: List<MediaEpisode>, remote: List<RemoteEpisode>, now: Long): Diff {
+        fun diff(
+            mediaId: Long,
+            stored: List<MediaEpisode>,
+            remote: List<RemoteEpisode>,
+            now: Long,
+            anime: Boolean = false,
+        ): Diff {
             // Stored duplicates of one episode: keep the one with the most progress, fold the others into it.
             val deletes = mutableListOf<Long>()
             val progress = mutableListOf<MediaEpisode>()
@@ -192,9 +199,8 @@ class MediaSync(
             }
             val inserts = mutableListOf<MediaEpisode>()
             val updates = mutableListOf<MediaEpisode>()
-            remote.distinctBy { episodeKey(it.url) }.forEachIndexed { index, episode ->
-                val fresh = fromRemote(mediaId, episode, index, now)
-                val known = byKey[episodeKey(episode.url)]
+            freshEpisodes(mediaId, remote, now, anime).forEach { fresh ->
+                val known = byKey[episodeKey(fresh.url)]
                 if (known == null) {
                     inserts += fresh
                 } else {
@@ -215,15 +221,34 @@ class MediaSync(
 
         data class Remap(val updates: List<MediaEpisode>, val inserts: List<MediaEpisode>, val deletes: List<Long>)
 
+        /** [mine] with the progress of [theirs] (a row left on the target) where it is further, by episode number. */
+        fun takeProgress(mine: List<MediaEpisode>, theirs: List<MediaEpisode>): List<MediaEpisode> {
+            val ahead = theirs.filter { it.seen || it.positionMs > 0 }.groupBy { it.episodeNumber }
+            return mine.map { own ->
+                ahead[own.episodeNumber].orEmpty().fold(own) { row, episode ->
+                    if (!row.seen && (episode.seen || episode.positionMs > row.positionMs)) {
+                        row.copy(seen = episode.seen, positionMs = episode.positionMs, durationMs = episode.durationMs)
+                    } else {
+                        row
+                    }
+                }
+            }
+        }
+
         /**
          * The stored episodes on a new source: each new episode takes over the stored row with its number (that row's
          * progress, a new address); rows the new source doesn't have go. When the numbers hardly overlap (a source that
          * counts on from the previous season), they pair up in order instead.
          */
-        fun remap(mediaId: Long, stored: List<MediaEpisode>, remote: List<RemoteEpisode>, now: Long): Remap {
-            val fresh = remote.distinctBy { episodeKey(it.url) }.mapIndexed { index, episode ->
-                fromRemote(mediaId, episode, index, now)
-            }
+        fun remap(
+            mediaId: Long,
+            stored: List<MediaEpisode>,
+            remote: List<RemoteEpisode>,
+            now: Long,
+            anime: Boolean = false,
+        ): Remap {
+            // A source may list one link twice (sub and dub, or per season): the first stays, as sync keeps it.
+            val fresh = freshEpisodes(mediaId, remote, now, anime).distinctBy { it.url }
             val ordered = stored.sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
             val numbers = stored.map { it.episodeNumber }.toSet()
             val overlap = fresh.count { it.episodeNumber in numbers }
@@ -271,7 +296,39 @@ class MediaSync(
                 previewUrl = episode.thumbnail,
             )
 
+        /**
+         * An anime from an anime source: its flat episode list is split into seasons. A Stremio title keeps the
+         * add-on's own season numbers (its streams are asked by season and episode).
+         */
+        fun splitsSeasons(media: Media): Boolean =
+            media.kind == MediaKind.ANIME && media.sourceId != MediaSources.STREMIO_ID
+
         fun seasonOf(episode: RemoteEpisode): Double? = (episode.raw["season"] as? JsonPrimitive)?.doubleOrNull
+
+        /**
+         * The source's episodes as rows, one per sub/dub-agnostic address. An anime's flat list is split into seasons
+         * where the source, the names or a restart in the numbering show them, so the page shows the season chips and
+         * cards as a Movies & TV show does; one season stays unnumbered.
+         */
+        fun freshEpisodes(mediaId: Long, remote: List<RemoteEpisode>, now: Long, anime: Boolean): List<MediaEpisode> {
+            val unique = remote.distinctBy { episodeKey(it.url) }
+            val seasons = if (anime) seasonsOf(unique) else null
+            return unique.mapIndexed { index, episode ->
+                val row = fromRemote(mediaId, episode, index, now)
+                seasons?.let { row.copy(seasonNumber = it[index]) } ?: row
+            }
+        }
+
+        /** One season per episode of an anime source's list (`EpisodeSeasonInference`). */
+        fun seasonsOf(remote: List<RemoteEpisode>): List<Double> = EpisodeSeasonInference.seasons(
+            remote.map {
+                EpisodeSeasonInference.Entry(
+                    title = it.title,
+                    number = it.number,
+                    season = seasonOf(it) ?: (it.raw["seasonNumber"] as? JsonPrimitive)?.doubleOrNull,
+                )
+            },
+        )
 
         fun isFiller(episode: RemoteEpisode): Boolean =
             (episode.raw["filler"] as? JsonPrimitive)?.booleanOrNull

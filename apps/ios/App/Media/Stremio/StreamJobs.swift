@@ -14,11 +14,23 @@ enum StreamJobs {
         cinemetaTMDB: Int?,
         season: Int?,
         number: Double,
+        entryURL: String? = nil,
         title: @escaping @MainActor (String) -> SkyStreamTitle?
     ) async -> [StreamProviderJob] {
         let hub = app.media.stremio
         await hub.start()
-        var jobs = hub.streamAddons(type: ref.type, videoID: ref.id).map { addon in
+        var answering = hub.streamAddons(type: ref.type, videoID: ref.id)
+        // An anime switched to a CloudStream extension ("Watching from") asks that extension first, whatever its
+        // manifest says about this id.
+        if let entryURL,
+           let key = UserDefaults.standard.string(forKey: MediaSourceSwitcher.extensionKey(url: entryURL)),
+           let chosen = hub.addons.first(where: { $0.key == key })?.ref, chosen.isUsable,
+           chosen.manifest.serves(resource: "stream") {
+            let pool = answering + (answering.contains { $0.manifestURL == chosen.manifestURL } ? [] : [chosen])
+            answering = CloudStreamChoice.ordered(pool.map(\.manifestURL), chosen: chosen.manifestURL)
+                .compactMap { url in pool.first { $0.manifestURL == url } }
+        }
+        var jobs = answering.map { addon in
             StreamProviderJob(id: addon.manifestURL, name: addon.name) {
                 try await hub.streams(from: addon, type: ref.type, videoID: ref.id)
             }

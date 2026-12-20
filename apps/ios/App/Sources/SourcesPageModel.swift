@@ -427,6 +427,7 @@ final class SourcesPageModel {
         let hub = app.media.stremio
         let animeKeys = Set(hub.animeAddons.map(\.key))
         // Aniyomi extensions on this iPhone are Anime sources; their add-on form only feeds Discover.
+        let hub0 = app.yorinServer
         var items: [SourceListItem] = hub.addons.filter { !LocalAniyomiAddons.isLocal($0.ref.manifestURL) }
             .map { addon in
                 let status = hub.health(addon)
@@ -441,12 +442,16 @@ final class SourcesPageModel {
                     id: "addon:\(addon.key)",
                     target: .addon(key: addon.key),
                     name: addon.name,
-                    detail: owner.map { "From \($0.name) · \(addon.servesLine)" } ?? addon.servesLine,
-                    badge: owner == nil ? "STREMIO" : "SERVER",
-                    iconURL: addon.manifest.logo.flatMap(URL.init(string:)),
-                    tabs: SourcesLogic.addonTabs(servesAnime: animeKeys.contains(addon.key)),
+                    detail: addon.servesLine,
+                    badge: owner == nil ? "STREMIO" : "CLOUDSTREAM",
+                    iconURL: (hub0.iconURL(forAddon: addon.key) ?? addon.manifest.logo).flatMap(URL.init(string:)),
+                    tabs: SourcesLogic.addonTabs(
+                        servesAnime: animeKeys.contains(addon.key),
+                        cloudStream: hub0.modes(forAddon: addon.key).cloudStream
+                    ),
                     health: owner?.isPaused == true
-                        ? SourceHealthLine(text: "Paused", tone: .warn, action: nil) : SourceHealthWords.line(facts)
+                        ? SourceHealthLine(text: "Paused", tone: .warn, action: nil) : SourceHealthWords.line(facts),
+                    group: owner == nil ? nil : hub0.repoName(forAddon: addon.key)
                 )
             }
         items += app.media.plugins.repos.map { repo in
@@ -463,6 +468,26 @@ final class SourcesPageModel {
                 health: .none,
                 repository: repo.url
             )
+        }
+        for server in app.yorinServer.servers {
+            for repo in app.yorinServer.repoCache[server.serverID] ?? [] {
+                let installed = repo.extensions.count(where: \.isInstalled)
+                let updates = repo.extensions.count(where: CloudStreamRepoLogic.hasUpdate)
+                let paused = server.isPaused
+                items.append(SourceListItem(
+                    id: "cloudstream:\(server.serverID):\(repo.url)",
+                    target: .cloudStreamRepo(serverID: server.serverID, url: repo.url),
+                    name: repo.name,
+                    detail: "\(installed) of \(repo.extensionCount) installed"
+                        + (updates > 0 ? " · \(updates) update\(updates == 1 ? "" : "s")" : ""),
+                    badge: "CLOUDSTREAM",
+                    iconURL: nil,
+                    tabs: [.anime, .moviesTV],
+                    health: paused ? SourceHealthLine(text: "Paused", tone: .warn, action: nil) : .none,
+                    repository: repo.url,
+                    group: repo.name
+                ))
+            }
         }
         return items
     }

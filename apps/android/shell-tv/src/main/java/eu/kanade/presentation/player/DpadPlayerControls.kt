@@ -70,8 +70,12 @@ import eu.kanade.tachiyomi.ui.player.PlayerPhase
 import eu.kanade.tachiyomi.ui.player.PlayerPosition
 import eu.kanade.tachiyomi.ui.player.PlayerState
 import eu.kanade.tachiyomi.ui.player.PlayerToast
+import eu.kanade.tachiyomi.ui.player.PlayingFrom
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import mihon.feature.media.switcher.PlayingFromLine
+import mihon.feature.media.ui.detail.StreamGroups
+import mihon.feature.media.ui.detail.rememberAddonLogos
 import mihon.feature.titles.displayTitle
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.FastForward
@@ -244,6 +248,13 @@ private fun DpadChrome(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
                 )
+            }
+            PlayingFrom.resolve(
+                state.activeStream?.let(StreamGroups::provider),
+                state.sourceChoices,
+                rememberAddonLogos(),
+            )?.let {
+                PlayingFromLine(it.name, it.kind, it.icon, Color.White, 15.sp)
             }
             state.torrent?.let { TorrentChip(it, fontSize = 14.sp) }
             val upTarget = aboveBar ?: titleFocus.takeIf { canOpenTitle }

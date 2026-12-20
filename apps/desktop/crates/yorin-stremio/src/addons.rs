@@ -65,6 +65,23 @@ pub fn meta_addon<'a>(addons: &'a [AddonRef], kind: &str, id: &str) -> Option<&'
     answering(addons, "meta", kind, Some(id)).into_iter().next()
 }
 
+/// The add-ons to ask for a title's meta (or episodes): the add-on the title was opened from first (usable, whatever
+/// its manifest says about the id: a CloudStream extension doesn't claim its own ids), then the `answering` ones.
+pub fn meta_targets<'a>(
+    addons: &'a [AddonRef],
+    origin: Option<&'a AddonRef>,
+    kind: &str,
+    id: &str,
+) -> Vec<&'a AddonRef> {
+    let mut out: Vec<&AddonRef> = origin.filter(|a| a.is_usable()).into_iter().collect();
+    for a in answering(addons, "meta", kind, Some(id)) {
+        if !out.iter().any(|o| o.manifest_url == a.manifest_url) {
+            out.push(a);
+        }
+    }
+    out
+}
+
 /// Catalogs that can be Discover rows: no required extra.
 pub fn discover_catalogs(addon: &AddonRef) -> Vec<&Catalog> {
     addon.manifest.catalogs.iter().filter(|c| c.is_discoverable()).collect()
@@ -130,4 +147,39 @@ pub fn host(url: &str) -> String {
     let rest = url.find("://").map(|i| &url[i + 3..]).unwrap_or(url);
     let end = rest.find(['/', '?']).unwrap_or(rest.len());
     rest[..end].to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn addon(id: &str, resources: &str, prefixes: &str, position: i64) -> AddonRef {
+        let json = format!(
+            r#"{{"id":"{id}","name":"{id}","version":"1","types":["series"],"resources":{resources},"idPrefixes":{prefixes},"catalogs":[]}}"#
+        );
+        AddonRef::new(
+            format!("https://{id}.test/manifest.json"),
+            Manifest::parse_str(&json).expect("manifest"),
+            true,
+            position,
+        )
+    }
+
+    #[test]
+    fn meta_asks_the_origin_add_on_first_even_when_it_does_not_claim_the_id() {
+        let cinemeta = addon("cinemeta", r#"["meta"]"#, r#"["tt"]"#, 0);
+        let cloud = addon("cloud", r#"["stream"]"#, r#"["cs:"]"#, 1);
+        let all = vec![cinemeta.clone(), cloud.clone()];
+        // Without an origin the extension isn't asked (its manifest doesn't claim the id).
+        let plain = meta_targets(&all, None, "series", "tt1");
+        assert_eq!(plain.len(), 1);
+        assert_eq!(plain[0].manifest.id, "cinemeta");
+        // With it, it comes first and Cinemeta stays as the fallback.
+        let from = meta_targets(&all, Some(&all[1]), "series", "tt1");
+        let ids: Vec<&str> = from.iter().map(|a| a.manifest.id.as_str()).collect();
+        assert_eq!(ids, ["cloud", "cinemeta"]);
+        // An origin that also answers isn't asked twice.
+        let twice = meta_targets(&all, Some(&all[0]), "series", "tt1");
+        assert_eq!(twice.len(), 1);
+    }
 }

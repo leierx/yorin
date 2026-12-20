@@ -36,6 +36,15 @@ class SearchSectionsTest {
     }
 
     @Test
+    fun `anime-only CloudStream extensions file under Anime`() {
+        SearchSections.ofAddonCatalog("movie", listOf("ova")) shouldBe SearchSection.ANIME
+        SearchSections.ofAddonCatalog("series", listOf("Anime", "AnimeMovie")) shouldBe SearchSection.ANIME
+        SearchSections.ofAddonCatalog("movie", listOf("OVA", "Movie")) shouldBe SearchSection.MOVIES
+        SearchSections.ofAddonCatalog("series", null) shouldBe SearchSection.TV
+        SearchSections.ofAddonCatalog("channel", listOf("Anime")) shouldBe null
+    }
+
+    @Test
     fun `library matches every word, ignoring case and punctuation, exact titles first`() {
         SearchSections.matches("frieren", "Frieren: Beyond Journey's End") shouldBe true
         SearchSections.matches("journey frieren", "Frieren: Beyond Journey's End") shouldBe true

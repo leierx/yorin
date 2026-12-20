@@ -241,6 +241,8 @@ pub struct LibraryEntry {
     pub id: u32,
     pub source_id: String,
     pub source_name: String,
+    /// The title's URL on its source: with the source id it names the series across devices (`source\nurl`).
+    pub url: String,
     pub title: String,
     pub author: Option<String>,
     pub thumbnail_url: Option<String>,
@@ -271,7 +273,32 @@ pub struct LibraryTrack {
 
 /// The iOS `librarySQL`: favourites with unread (scanlator filter applied), read, bookmark and total counts.
 pub fn library(conn: &Connection) -> Result<Vec<LibraryEntry>> {
-    let mut stmt = conn.prepare(
+    entries(conn, "m.favorite = 1", &[])
+}
+
+/// Stored titles that are not in the library, by series key (`source\nurl`): what the binge queue and top lists
+/// show for a series that was added from browsing or left the library (iOS `ResolvedSeries.load`). Keys of unknown
+/// titles and malformed keys are left out.
+pub fn stored_by_keys(conn: &Connection, keys: &[String]) -> Result<Vec<LibraryEntry>> {
+    let mut clauses = Vec::new();
+    let mut args: Vec<rusqlite::types::Value> = Vec::new();
+    for key in keys {
+        let Some((source, url)) = key.split_once('\n') else {
+            continue;
+        };
+        let Ok(source) = source.parse::<i64>() else { continue };
+        clauses.push("(m.source = ? AND m.url = ?)");
+        args.push(source.into());
+        args.push(url.to_string().into());
+    }
+    if clauses.is_empty() {
+        return Ok(vec![]);
+    }
+    entries(conn, &format!("m.favorite = 0 AND ({})", clauses.join(" OR ")), &args)
+}
+
+fn entries(conn: &Connection, filter: &str, args: &[rusqlite::types::Value]) -> Result<Vec<LibraryEntry>> {
+    let mut stmt = conn.prepare(&format!(
         "SELECT m._id, m.source, COALESCE(s.name, ''), m.title, m.author, m.thumbnail_url, m.status, \
          (SELECT COUNT(*) FROM chapters c WHERE c.manga_id = m._id AND c.read = 0 \
             AND COALESCE(instr(m.filtered_scanlators, '[' || c.scanlator || ']'), 0) = 0), \
@@ -283,10 +310,10 @@ pub fn library(conn: &Connection) -> Result<Vec<LibraryEntry>> {
          (SELECT MAX(c.date_fetch) FROM chapters c WHERE c.manga_id = m._id), \
          COALESCE(m.date_added, 0), COALESCE(m.last_update, 0), \
          (SELECT GROUP_CONCAT(mc.category_id) FROM mangas_categories mc WHERE mc.manga_id = m._id), m.genre, \
-         (SELECT GROUP_CONCAT(t.sync_id || ':' || t.status) FROM manga_sync t WHERE t.manga_id = m._id) \
-         FROM mangas m LEFT JOIN sources s ON s._id = m.source WHERE m.favorite = 1 ORDER BY m.title COLLATE NOCASE",
-    )?;
-    let rows = stmt.query_map([], |r| {
+         (SELECT GROUP_CONCAT(t.sync_id || ':' || t.status) FROM manga_sync t WHERE t.manga_id = m._id), m.url \
+         FROM mangas m LEFT JOIN sources s ON s._id = m.source WHERE {filter} ORDER BY m.title COLLATE NOCASE"
+    ))?;
+    let rows = stmt.query_map(rusqlite::params_from_iter(args), |r| {
         let cats: Option<String> = r.get(15)?;
         let genre: Option<String> = r.get(16)?;
         let tracks: Option<String> = r.get(17)?;
@@ -294,6 +321,7 @@ pub fn library(conn: &Connection) -> Result<Vec<LibraryEntry>> {
             id: r.get::<_, i64>(0)? as u32,
             source_id: r.get::<_, i64>(1)?.to_string(),
             source_name: r.get(2)?,
+            url: r.get(18)?,
             title: r.get(3)?,
             author: r.get(4)?,
             thumbnail_url: r.get(5)?,
@@ -789,19 +817,42 @@ pub fn record_read(conn: &Connection, chapter_id: i64, at: i64, time_read: i64) 
     Ok(())
 }
 
+/// The local day (`yyyy-MM-dd`, this computer's time zone) of an instant: the key iOS keeps `reading_days` by.
 fn day_of(ms: i64) -> String {
-    // UTC day key (yyyy-MM-dd) from days since the epoch (civil-from-days).
-    let days = ms.div_euclid(86_400_000);
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    format!("{y:04}-{m:02}-{d:02}")
+    use chrono::{Local, TimeZone};
+    match Local.timestamp_millis_opt(ms) {
+        chrono::LocalResult::Single(t) | chrono::LocalResult::Ambiguous(t, _) => t.format("%Y-%m-%d").to_string(),
+        chrono::LocalResult::None => day_in(ms, chrono::FixedOffset::east_opt(0).expect("utc")),
+    }
+}
+
+/// The day of an instant in the zone with this offset (what `day_of` does for the local one; testable).
+pub fn day_in(ms: i64, zone: chrono::FixedOffset) -> String {
+    use chrono::TimeZone;
+    zone.timestamp_millis_opt(ms)
+        .single()
+        .map_or_else(String::new, |t| t.format("%Y-%m-%d").to_string())
+}
+
+/// Active reading time of a chapter, by local day (the reader splits time at midnight): added to the chapter's
+/// history time and to each day in `reading_days`. Does not move the last read.
+pub fn record_reading_time(conn: &Connection, chapter_id: i64, days: &[(String, i64)]) -> Result<()> {
+    let total: i64 = days.iter().map(|(_, ms)| (*ms).max(0)).sum();
+    if total == 0 {
+        return Ok(());
+    }
+    conn.execute(
+        "UPDATE history SET history_time_read = COALESCE(history_time_read, 0) + ? WHERE history_chapter_id = ?",
+        params![total, chapter_id],
+    )?;
+    for (day, ms) in days.iter().filter(|(_, ms)| *ms > 0) {
+        conn.execute(
+            "INSERT INTO reading_days (day, time_read) VALUES (?, ?) \
+             ON CONFLICT(day) DO UPDATE SET time_read = time_read + excluded.time_read",
+            params![day, ms],
+        )?;
+    }
+    Ok(())
 }
 
 /// The latest read chapter per manga, newest first (iOS `recentHistory`), optionally filtered by title.
@@ -846,6 +897,36 @@ pub fn delete_history(conn: &Connection, chapter_id: i64) -> Result<()> {
 pub fn clear_history(conn: &Connection) -> Result<()> {
     conn.execute("DELETE FROM history", [])?;
     Ok(())
+}
+
+/// One read chapter's time and pages, for the personal reading pace (iOS `ReadingPaceSample`).
+#[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadingPaceSample {
+    /// Milliseconds spent reading it (a float: the bindings have no 64-bit integers).
+    pub time_read: f64,
+    pub last_page_read: i32,
+    pub pages_left: i32,
+    pub read: bool,
+}
+
+/// The most recently read chapters that have reading time, newest first.
+pub fn reading_pace_samples(conn: &Connection, limit: i64) -> Result<Vec<ReadingPaceSample>> {
+    let mut stmt = conn.prepare(
+        "SELECT h.history_time_read, c.last_page_read, c.pages_left, c.read \
+         FROM history h JOIN chapters c ON c._id = h.history_chapter_id \
+         WHERE COALESCE(h.history_time_read, 0) > 0 \
+         ORDER BY h.history_last_read DESC LIMIT ?1",
+    )?;
+    let rows = stmt.query_map([limit], |r| {
+        Ok(ReadingPaceSample {
+            time_read: r.get::<_, i64>(0)? as f64,
+            last_page_read: r.get(1)?,
+            pages_left: r.get(2)?,
+            read: r.get::<_, i64>(3)? != 0,
+        })
+    })?;
+    Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
 }
 
 // MARK: updates
@@ -1121,6 +1202,70 @@ pub fn update_queue(
     Ok(queue)
 }
 
+/// One library title in the update preview: whether a full update checks it, and if not, why. Titles the category
+/// settings leave out are here too (the phone's preview lists them).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PreviewRow {
+    pub entry: LibraryEntry,
+    /// Set to "never update this" (`update_strategy` = only fetch once).
+    pub never: bool,
+    pub reason: Option<yorin_core::library_update::SkipReason>,
+}
+
+/// The whole library through [`yorin_core::library_update::skip_reason`], in title order: "What gets updated".
+pub fn update_preview(conn: &Connection, rules: &yorin_core::library_update::UpdateRules) -> Result<Vec<PreviewRow>> {
+    use yorin_core::library_update::{skip_reason, Candidate, ONLY_FETCH_ONCE};
+    let info = update_info(conn)?;
+    let mut rows = vec![];
+    for e in library(conn)? {
+        let i = info.get(&(e.id as i64)).copied().unwrap_or_default();
+        let c = Candidate {
+            categories: e.category_ids.iter().map(|c| *c as i64).collect(),
+            update_strategy: i.update_strategy,
+            status: e.status,
+            total_chapters: e.total,
+            unread: e.unread,
+            read: e.read_count,
+            next_update: i.schedule.next_update,
+            tracker_finished: i.tracker_finished,
+        };
+        rows.push(PreviewRow {
+            reason: skip_reason(&c, rules),
+            never: i.update_strategy == ONLY_FETCH_ONCE,
+            entry: e,
+        });
+    }
+    rows.sort_by_key(|r| r.entry.title.to_lowercase());
+    Ok(rows)
+}
+
+/// "Never update this" / "Always update" on a title (`update_strategy`: 1 = only fetch once, 0 = always update).
+pub fn set_never_update(conn: &Connection, manga_id: i64, never: bool) -> Result<()> {
+    conn.execute(
+        "UPDATE mangas SET update_strategy = ? WHERE _id = ?",
+        params![i32::from(never), manga_id],
+    )?;
+    Ok(())
+}
+
+/// When each library title's chapters came out (upload time, else fetch time; scanlator filter applied), by manga id:
+/// what the release rhythm and the upcoming week are worked out from.
+pub fn library_release_dates(conn: &Connection) -> Result<std::collections::HashMap<i64, Vec<i64>>> {
+    let mut stmt = conn.prepare(
+        "SELECT c.manga_id, CASE WHEN c.date_upload > 0 THEN c.date_upload ELSE c.date_fetch END \
+         FROM chapters c JOIN mangas m ON m._id = c.manga_id \
+         WHERE m.favorite = 1 AND COALESCE(instr(m.filtered_scanlators, '[' || c.scanlator || ']'), 0) = 0",
+    )?;
+    let mut out: std::collections::HashMap<i64, Vec<i64>> = Default::default();
+    for row in stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))? {
+        let (id, at) = row?;
+        if at > 0 {
+            out.entry(id).or_default().push(at);
+        }
+    }
+    Ok(out)
+}
+
 /// A title's stored schedule and when its chapter list last changed.
 pub fn update_schedule(conn: &Connection, manga_id: i64) -> Result<(Schedule, Option<i64>)> {
     Ok(conn
@@ -1202,6 +1347,235 @@ pub fn chapter_count(conn: &Connection, manga_id: i64) -> Result<u32> {
             r.get(0)
         })?,
     )
+}
+
+// MARK: stats
+
+/// One history entry (a chapter's last read and total reading time), as iOS `ReadingSessionEntry`.
+#[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadingSession {
+    pub manga_id: u32,
+    pub last_read: f64,
+    pub time_read: f64,
+}
+
+/// A chapter's first finish (`chapter_finishes`), as iOS `ChapterFinish`.
+#[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ChapterFinishRow {
+    pub chapter_id: u32,
+    pub manga_id: u32,
+    pub finished_at: f64,
+    pub chapter_name: String,
+    pub chapter_number: f64,
+}
+
+/// Active reading time of one day (`reading_days`).
+#[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadingDayRow {
+    pub day: String,
+    pub time_read: f64,
+}
+
+/// A series the reading history mentions.
+#[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct StatsSeries {
+    pub id: u32,
+    pub title: String,
+    pub genre: Option<String>,
+    pub status: i32,
+    pub thumbnail_url: Option<String>,
+    /// Every chapter read (at least one chapter).
+    pub caught_up: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadingStatsData {
+    pub sessions: Vec<ReadingSession>,
+    pub finishes: Vec<ChapterFinishRow>,
+    pub days: Vec<ReadingDayRow>,
+    pub series: Vec<StatsSeries>,
+}
+
+/// Everything the stats, habits, year in review and recaps are worked out from, from the same history tables as iOS.
+pub fn reading_stats(conn: &Connection) -> Result<ReadingStatsData> {
+    let sessions = conn
+        .prepare(
+            "SELECT c.manga_id, h.history_last_read, COALESCE(h.history_time_read, 0) FROM history h \
+             JOIN chapters c ON c._id = h.history_chapter_id WHERE h.history_last_read >= 1 \
+             ORDER BY h.history_last_read ASC",
+        )?
+        .query_map([], |r| {
+            Ok(ReadingSession {
+                manga_id: r.get::<_, i64>(0)? as u32,
+                last_read: r.get::<_, i64>(1)? as f64,
+                time_read: r.get::<_, i64>(2)? as f64,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    let finishes = conn
+        .prepare(
+            "SELECT f.chapter_id, f.manga_id, f.finished_at, c.name, c.chapter_number FROM chapter_finishes f \
+             JOIN chapters c ON c._id = f.chapter_id ORDER BY f.finished_at ASC",
+        )?
+        .query_map([], |r| {
+            Ok(ChapterFinishRow {
+                chapter_id: r.get::<_, i64>(0)? as u32,
+                manga_id: r.get::<_, i64>(1)? as u32,
+                finished_at: r.get::<_, i64>(2)? as f64,
+                chapter_name: r.get(3)?,
+                chapter_number: r.get::<_, Option<f64>>(4)?.unwrap_or(-1.0),
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    let days = conn
+        .prepare("SELECT day, time_read FROM reading_days ORDER BY day")?
+        .query_map([], |r| {
+            Ok(ReadingDayRow {
+                day: r.get(0)?,
+                time_read: r.get::<_, i64>(1)? as f64,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    let series = conn
+        .prepare(
+            "SELECT m._id, m.title, m.genre, m.status, m.thumbnail_url, \
+             (SELECT COUNT(*) FROM chapters c WHERE c.manga_id = m._id), \
+             (SELECT COUNT(*) FROM chapters c WHERE c.manga_id = m._id AND c.read = 0) \
+             FROM mangas m WHERE m._id IN (SELECT manga_id FROM chapter_finishes \
+               UNION SELECT c.manga_id FROM history h JOIN chapters c ON c._id = h.history_chapter_id)",
+        )?
+        .query_map([], |r| {
+            let total: i64 = r.get(5)?;
+            let unread: i64 = r.get(6)?;
+            Ok(StatsSeries {
+                id: r.get::<_, i64>(0)? as u32,
+                title: r.get(1)?,
+                genre: r.get(2)?,
+                status: r.get(3)?,
+                thumbnail_url: r.get(4)?,
+                caught_up: total > 0 && unread == 0,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(ReadingStatsData {
+        sessions,
+        finishes,
+        days,
+        series,
+    })
+}
+
+// MARK: reading plan
+
+/// One queued series for today's plan: where it is and where to read next.
+#[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanSeries {
+    /// `source\nurl`, as the Binge queue names it.
+    pub key: String,
+    pub manga_id: u32,
+    pub title: String,
+    pub thumbnail_url: Option<String>,
+    /// Unread chapters (hidden scanlators left out).
+    pub unread: u32,
+    /// The next unread chapter in reading order (oldest first), for "Next in your plan".
+    pub next_chapter_id: Option<u32>,
+}
+
+/// The queue's series that are in the database, by `source\nurl`.
+pub fn plan_series(conn: &Connection, keys: &[String]) -> Result<Vec<PlanSeries>> {
+    let mut out = Vec::new();
+    for key in keys {
+        let Some((source, url)) = key.split_once('\n') else {
+            continue;
+        };
+        let Ok(source) = source.parse::<i64>() else { continue };
+        let Some(m) = manga_by_url(conn, source, url)? else {
+            continue;
+        };
+        let unread: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM chapters c JOIN mangas m ON m._id = c.manga_id WHERE c.manga_id = ?1 AND c.read = 0 \
+             AND COALESCE(instr(m.filtered_scanlators, '[' || c.scanlator || ']'), 0) = 0",
+            [m.id],
+            |r| r.get(0),
+        )?;
+        let next: Option<i64> = conn
+            .query_row(
+                "SELECT c._id FROM chapters c JOIN mangas m ON m._id = c.manga_id WHERE c.manga_id = ?1 AND c.read = 0 \
+                 AND COALESCE(instr(m.filtered_scanlators, '[' || c.scanlator || ']'), 0) = 0 \
+                 ORDER BY c.source_order DESC LIMIT 1",
+                [m.id],
+                |r| r.get(0),
+            )
+            .ok();
+        out.push(PlanSeries {
+            key: key.clone(),
+            manga_id: m.id,
+            title: m.title,
+            thumbnail_url: m.thumbnail_url,
+            unread: unread as u32,
+            next_chapter_id: next.map(|n| n as u32),
+        });
+    }
+    Ok(out)
+}
+
+/// A chapter first finished in a window, with its series key (iOS `planFinishes`).
+#[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanFinish {
+    pub series: String,
+    pub chapter: String,
+}
+
+pub fn plan_finishes(conn: &Connection, from: i64, to: i64) -> Result<Vec<PlanFinish>> {
+    let mut stmt = conn.prepare(
+        "SELECT m.source, m.url, c.url FROM chapter_finishes f JOIN chapters c ON c._id = f.chapter_id \
+         JOIN mangas m ON m._id = c.manga_id WHERE f.finished_at >= ? AND f.finished_at < ?",
+    )?;
+    let rows = stmt.query_map(params![from, to], |r| {
+        Ok(PlanFinish {
+            series: format!("{}\n{}", r.get::<_, i64>(0)?, r.get::<_, String>(1)?),
+            chapter: r.get(2)?,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// One series' reading record for its page (iOS `SeriesReadingRecord`).
+#[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SeriesReading {
+    /// Active reading time (ms) spent on its chapters.
+    pub time_read: f64,
+    /// When each chapter was first finished.
+    pub finish_times: Vec<f64>,
+    pub first_read: Option<f64>,
+    pub last_read: Option<f64>,
+}
+
+pub fn series_reading(conn: &Connection, manga_id: i64) -> Result<SeriesReading> {
+    let (time, first, last): (Option<i64>, Option<i64>, Option<i64>) = conn.query_row(
+        "SELECT SUM(COALESCE(h.history_time_read, 0)), MIN(NULLIF(h.history_last_read, 0)), MAX(h.history_last_read) \
+         FROM history h JOIN chapters c ON c._id = h.history_chapter_id WHERE c.manga_id = ?",
+        [manga_id],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
+    let finish_times = conn
+        .prepare("SELECT finished_at FROM chapter_finishes WHERE manga_id = ? ORDER BY finished_at")?
+        .query_map([manga_id], |r| Ok(r.get::<_, i64>(0)? as f64))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(SeriesReading {
+        time_read: time.unwrap_or(0) as f64,
+        finish_times,
+        first_read: first.map(|v| v as f64),
+        last_read: last.filter(|v| *v > 0).map(|v| v as f64),
+    })
 }
 
 #[cfg(test)]
@@ -1325,6 +1699,93 @@ mod tests {
         // Update everything.
         let q = update_queue(&conn, None, &UpdateRules::everything()).unwrap();
         assert_eq!((q.check.len(), q.skipped.len()), (titles.len(), 0));
+    }
+
+    #[test]
+    fn the_update_preview_lists_every_title_with_its_reason() {
+        use yorin_core::library_update::{Restrictions, SkipReason, UpdateRules};
+        let mut conn = crate::open_in_memory().unwrap();
+        let paused = create_category(&conn, "Paused").unwrap().id as i64;
+        let mut ids = vec![];
+        for (i, (title, cat)) in [("Beta", None), ("Alpha", None), ("Gamma", Some(paused))]
+            .iter()
+            .enumerate()
+        {
+            let m = network_to_local(&conn, 1, &nm(&format!("/{i}"), title)).unwrap();
+            set_favorite(&conn, m.id as i64, true, &cat.iter().copied().collect::<Vec<_>>()).unwrap();
+            let row = manga(&conn, m.id as i64).unwrap().unwrap();
+            sync_chapters(&mut conn, &row, &[nc(&format!("/{i}/0"), "Ch.", 1000)], 10_000).unwrap();
+            ids.push(m.id as i64);
+        }
+        let rules = UpdateRules {
+            included: Default::default(),
+            excluded: [paused].into(),
+            restrictions: Restrictions::NONE,
+            window_end: i64::MAX,
+        };
+        let rows = update_preview(&conn, &rules).unwrap();
+        let seen: Vec<_> = rows
+            .iter()
+            .map(|r| (r.entry.title.as_str(), r.reason, r.never))
+            .collect();
+        // Title order; titles the category settings leave out are listed too.
+        assert_eq!(
+            seen,
+            [
+                ("Alpha", None, false),
+                ("Beta", None, false),
+                ("Gamma", Some(SkipReason::ExcludedCategory), false)
+            ]
+        );
+        // "Never update this" skips a title that has chapters; "Always update" takes it back.
+        set_never_update(&conn, ids[0], true).unwrap();
+        let rows = update_preview(&conn, &rules).unwrap();
+        let beta = rows.iter().find(|r| r.entry.title == "Beta").unwrap();
+        assert_eq!((beta.never, beta.reason), (true, Some(SkipReason::OnlyFetchOnce)));
+        set_never_update(&conn, ids[0], false).unwrap();
+        let rows = update_preview(&conn, &rules).unwrap();
+        assert!(rows.iter().all(|r| !r.never));
+    }
+
+    #[test]
+    fn stored_titles_outside_the_library_are_found_by_series_key() {
+        let conn = crate::open_in_memory().unwrap();
+        let kept = network_to_local(&conn, 7, &nm("/kept", "Kept")).unwrap();
+        set_favorite(&conn, kept.id as i64, true, &[]).unwrap();
+        network_to_local(&conn, 7, &nm("/browsed", "Browsed")).unwrap();
+        let keys: Vec<String> = ["7\n/kept", "7\n/browsed", "7\n/never-seen", "bad", "x\n/y"]
+            .map(String::from)
+            .into();
+        let found = stored_by_keys(&conn, &keys).unwrap();
+        assert_eq!(
+            found.len(),
+            1,
+            "library titles come from the library, unknown ones are left out"
+        );
+        assert_eq!(
+            (found[0].title.as_str(), found[0].url.as_str()),
+            ("Browsed", "/browsed")
+        );
+        assert!(stored_by_keys(&conn, &[]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn release_dates_come_from_upload_else_fetch_time() {
+        let mut conn = crate::open_in_memory().unwrap();
+        let m = network_to_local(&conn, 1, &nm("/a", "Weekly")).unwrap();
+        set_favorite(&conn, m.id as i64, true, &[]).unwrap();
+        let row = manga(&conn, m.id as i64).unwrap().unwrap();
+        sync_chapters(&mut conn, &row, &[nc("/a/1", "One", 1000), nc("/a/2", "Two", 0)], 7_000).unwrap();
+        let other = network_to_local(&conn, 1, &nm("/b", "Not in library")).unwrap();
+        let row = manga(&conn, other.id as i64).unwrap().unwrap();
+        sync_chapters(&mut conn, &row, &[nc("/b/1", "One", 2000)], 7_000).unwrap();
+        let dates = library_release_dates(&conn).unwrap();
+        assert_eq!(dates.len(), 1);
+        let mut mine = dates[&(m.id as i64)].clone();
+        mine.sort();
+        assert_eq!(mine.len(), 2);
+        assert!(mine.contains(&1000));
+        assert!(mine.iter().all(|d| *d > 0));
     }
 
     fn nm(url: &str, title: &str) -> NetworkManga {
@@ -1579,7 +2040,96 @@ mod tests {
             0,
             "fetched before date_added? no: date_added is now"
         );
-        assert_eq!(day_of(0), "1970-01-01");
-        assert_eq!(day_of(1_764_460_800_000), "2025-11-30");
+        assert_eq!(day_in(0, chrono::FixedOffset::east_opt(0).unwrap()), "1970-01-01");
+    }
+
+    #[test]
+    fn reading_stats_reads_the_history_tables() {
+        let conn = crate::open_in_memory().unwrap();
+        let m = network_to_local(&conn, 42, &nm("/u", "Weekly")).unwrap();
+        conn.execute(
+            "INSERT INTO chapters (manga_id, url, name, read, bookmark, last_page_read, pages_left, chapter_number, source_order, date_fetch, date_upload) \
+             VALUES (?, '/c1', 'Ch 1', 0, 0, 0, 0, 1, 0, 0, 0)",
+            [m.id],
+        )
+        .unwrap();
+        let cid: i64 = conn.query_row("SELECT _id FROM chapters", [], |r| r.get(0)).unwrap();
+        set_progress(&conn, cid, 9, 0, true).unwrap();
+        record_read(&conn, cid, 5_000, 1_000).unwrap();
+        let data = reading_stats(&conn).unwrap();
+        assert_eq!(data.sessions.len(), 1);
+        assert_eq!(data.sessions[0].time_read, 1000.0);
+        assert_eq!(data.finishes.len(), 1);
+        assert_eq!(data.days[0].day, "1970-01-01");
+        assert!(data.series[0].caught_up);
+    }
+
+    #[test]
+    fn reading_days_follow_the_local_day_not_utc() {
+        use chrono::FixedOffset;
+        // 2026-12-09 23:30 in Berlin (UTC+1) is 22:30 UTC, and 07:30 the next day in Tokyo.
+        let at = 1_796_855_400_000;
+        let berlin = FixedOffset::east_opt(3600).unwrap();
+        let tokyo = FixedOffset::east_opt(9 * 3600).unwrap();
+        let new_york = FixedOffset::west_opt(5 * 3600).unwrap();
+        assert_eq!(day_in(at, berlin), "2026-12-09");
+        assert_eq!(day_in(at, tokyo), "2026-12-10");
+        assert_eq!(day_in(at, new_york), "2026-12-09");
+        // One minute past local midnight in Berlin is already the 10th, while UTC still says the 9th.
+        assert_eq!(day_in(at + 31 * 60_000, berlin), "2026-12-10");
+        assert_eq!(
+            day_in(at + 31 * 60_000, FixedOffset::east_opt(0).unwrap()),
+            "2026-12-09"
+        );
+        // The same shape as iOS `ReadingDay.key`.
+        assert_eq!(day_of(at).len(), 10);
+    }
+
+    #[test]
+    fn reading_time_is_added_per_day_and_the_plan_reads_its_series() {
+        let conn = crate::open_in_memory().unwrap();
+        let m = network_to_local(&conn, 42, &nm("/u", "Weekly")).unwrap();
+        for (i, n) in ["/c1", "/c2"].iter().enumerate() {
+            conn.execute(
+                "INSERT INTO chapters (manga_id, url, name, read, bookmark, last_page_read, pages_left, chapter_number, \
+                 source_order, date_fetch, date_upload) VALUES (?, ?, 'Ch', 0, 0, 0, 0, ?, ?, 0, 0)",
+                params![m.id, n, (i + 1) as f64, 1 - i as i64],
+            )
+            .unwrap();
+        }
+        let ids: Vec<i64> = conn
+            .prepare("SELECT _id FROM chapters ORDER BY source_order DESC")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        set_progress(&conn, ids[0], 9, 0, true).unwrap();
+        record_read(&conn, ids[0], 5_000, 1_000).unwrap();
+        record_reading_time(
+            &conn,
+            ids[0],
+            &[("2026-12-09".into(), 30_000), ("2026-12-10".into(), 15_000)],
+        )
+        .unwrap();
+        let days = reading_stats(&conn).unwrap().days;
+        assert_eq!(days.iter().find(|d| d.day == "2026-12-09").unwrap().time_read, 30_000.0);
+        let r = series_reading(&conn, m.id as i64).unwrap();
+        assert_eq!(r.time_read, 46_000.0);
+        assert_eq!(r.finish_times.len(), 1);
+
+        let key = "42\n/u".to_string();
+        let rows = plan_series(&conn, &[key.clone(), "9\n/nope".into()]).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].unread, 1);
+        assert_eq!(rows[0].next_chapter_id, Some(ids[1] as u32));
+        let finishes = plan_finishes(&conn, 0, i64::MAX).unwrap();
+        assert_eq!(
+            finishes,
+            vec![PlanFinish {
+                series: key,
+                chapter: "/c1".into()
+            }]
+        );
     }
 }

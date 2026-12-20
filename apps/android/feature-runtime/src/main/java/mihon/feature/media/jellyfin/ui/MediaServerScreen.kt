@@ -188,7 +188,7 @@ class MediaServerScreen(private val sourceId: Long) : Screen() {
                                         contentPadding = PaddingValues(horizontal = 16.dp),
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
-                                        items(row.items, key = { it.url }) { card ->
+                                        items(row.items.distinctBy { it.url }, key = { it.url }) { card ->
                                             MediaPosterCell(
                                                 title = card.title,
                                                 cover = card.posterUrl,

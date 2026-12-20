@@ -20,6 +20,8 @@
   import GripVertical from '@lucide/svelte/icons/grip-vertical';
   import ListChecks from '@lucide/svelte/icons/list-checks';
   import Pencil from '@lucide/svelte/icons/pencil';
+  import Pin from '@lucide/svelte/icons/pin';
+  import PinOff from '@lucide/svelte/icons/pin-off';
   import Puzzle from '@lucide/svelte/icons/puzzle';
   import RotateCcwClock from '@lucide/svelte/icons/rotate-ccw-clock';
   import SquareCheck from '@lucide/svelte/icons/square-check';
@@ -28,6 +30,10 @@
   import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
   import BadgeCheck from '@lucide/svelte/icons/badge-check';
   import Bell from '@lucide/svelte/icons/bell';
+  import Dices from '@lucide/svelte/icons/dices';
+  import ListOrdered from '@lucide/svelte/icons/list-ordered';
+  import ListStart from '@lucide/svelte/icons/list-start';
+  import StickyNote from '@lucide/svelte/icons/sticky-note';
   import Book from '@lucide/svelte/icons/book';
   import BookOpen from '@lucide/svelte/icons/book-open';
   import Bookmark from '@lucide/svelte/icons/bookmark';
@@ -202,7 +208,13 @@
     grip: GripVertical,
     'list-checks': ListChecks,
     pencil: Pencil,
+    pin: Pin,
+    'pin-off': PinOff,
     puzzle: Puzzle,
+    dice: Dices,
+    'list-ordered': ListOrdered,
+    'list-start': ListStart,
+    note: StickyNote,
     history: RotateCcwClock,
     'square-check': SquareCheck,
     alert: TriangleAlert,

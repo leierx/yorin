@@ -373,7 +373,8 @@ pub fn remap_episodes(stored: &[EpisodeRow], incoming: &[NetworkEpisode]) -> (Ve
 
 /// Moves the entry to `url` on `source_id` with that source's episodes, keeping progress per episode number and the
 /// entry's tracks, history, categories and library state ([`remap_episodes`]). A row already stored there (a browsed
-/// one) gives its progress by number and makes way.
+/// one) gives its progress by number and makes way. One transaction: when anything fails, the entry stays on its old
+/// source with its old rows.
 pub fn move_media(
     conn: &mut Connection,
     id: i64,
@@ -381,24 +382,41 @@ pub fn move_media(
     url: &str,
     incoming: &[NetworkEpisode],
 ) -> Result<()> {
-    if let Some(other) = media_by_url(conn, source_id, url)?.filter(|o| o.id != id) {
-        let theirs = episodes(conn, other.id)?;
-        let mine = episodes(conn, id)?;
+    move_media_checked(conn, id, source_id, url, incoming, |_| Ok(()))
+}
+
+/// [`move_media`] with `before_commit` run last inside the transaction (an error there rolls everything back).
+pub fn move_media_checked(
+    conn: &mut Connection,
+    id: i64,
+    source_id: i64,
+    url: &str,
+    incoming: &[NetworkEpisode],
+    before_commit: impl FnOnce(&Connection) -> Result<()>,
+) -> Result<()> {
+    // A source may list one link twice (sub and dub, or per season): the first stays, as sync keeps it. Two rows with
+    // one url would break the (media, url) key.
+    let mut seen_urls = std::collections::HashSet::new();
+    let incoming: Vec<&NetworkEpisode> = incoming.iter().filter(|e| seen_urls.insert(e.url.as_str())).collect();
+    let tx = conn.transaction()?;
+    if let Some(other) = media_by_url(&tx, source_id, url)?.filter(|o| o.id != id) {
+        let theirs = episodes(&tx, other.id)?;
+        let mine = episodes(&tx, id)?;
         for e in theirs.iter().filter(|e| e.seen || e.position_ms > 0.0) {
             if let Some(own) = mine.iter().find(|m| m.number == e.number && !m.seen) {
                 if e.seen || e.position_ms > own.position_ms {
-                    conn.execute(
+                    tx.execute(
                         "UPDATE media_episode SET seen = ?, position_ms = ?, duration_ms = ? WHERE _id = ?",
                         params![e.seen as i64, e.position_ms as i64, e.duration_ms as i64, own.id as i64],
                     )?;
                 }
             }
         }
-        conn.execute("DELETE FROM media WHERE _id = ?", params![other.id])?;
+        tx.execute("DELETE FROM media WHERE _id = ?", params![other.id])?;
     }
-    let stored = episodes(conn, id)?;
-    let (pairs, deletes) = remap_episodes(&stored, incoming);
-    let tx = conn.transaction()?;
+    let stored = episodes(&tx, id)?;
+    let owned: Vec<NetworkEpisode> = incoming.iter().map(|e| (*e).clone()).collect();
+    let (pairs, deletes) = remap_episodes(&stored, &owned);
     tx.execute(
         "UPDATE media SET source_id = ?, url = ? WHERE _id = ?",
         params![source_id, url, id],
@@ -406,8 +424,16 @@ pub fn move_media(
     for gone in deletes {
         tx.execute("DELETE FROM media_episode WHERE _id = ?", params![gone])?;
     }
+    // Rows take each other's addresses (a source whose urls overlap the stored ones): park them first, so the
+    // (media, url) key is never held twice while the updates run.
+    for row in pairs.iter().flatten() {
+        tx.execute(
+            "UPDATE media_episode SET url = ? WHERE _id = ?",
+            params![format!("\u{1}move:{row}"), row],
+        )?;
+    }
     let now = now_ms();
-    for (order, (e, own)) in incoming.iter().zip(pairs).enumerate() {
+    for (order, (e, own)) in owned.iter().zip(pairs).enumerate() {
         match own {
             Some(row) => tx.execute(
                 "UPDATE media_episode SET url = ?, name = ?, episode_number = ?, season_number = ?, source_order = ?, \
@@ -443,6 +469,7 @@ pub fn move_media(
             )?,
         };
     }
+    before_commit(&tx)?;
     tx.commit()?;
     Ok(())
 }
@@ -1277,6 +1304,104 @@ mod tests {
         assert_eq!(after[0].id as i64, first);
         assert!(after[0].seen);
         assert_eq!(media_by_url(&conn, 7, "/b").unwrap().unwrap().id, id);
+    }
+
+    #[test]
+    fn duplicate_incoming_urls_keep_the_first() {
+        let mut conn = db();
+        let id = upsert(&conn, 42, "/a", MediaKind::Anime, "A", None).unwrap().id;
+        sync_episodes(&mut conn, id, &[ep("old/1", 1.0)]).unwrap();
+        let first = episodes(&conn, id).unwrap()[0].id;
+        move_media(&mut conn, id, 7, "/b", &[ep("x", 1.0), ep("x", 2.0), ep("y", 3.0)]).unwrap();
+        let after = episodes(&conn, id).unwrap();
+        assert_eq!(after.iter().map(|e| e.url.as_str()).collect::<Vec<_>>(), ["x", "y"]);
+        assert_eq!(after[0].id, first);
+    }
+
+    #[test]
+    fn move_with_duplicate_and_overlapping_urls_does_not_collide() {
+        let mut conn = db();
+        let id = upsert(&conn, 42, "/a", MediaKind::Anime, "A", None).unwrap().id;
+        sync_episodes(&mut conn, id, &[ep("u/1", 1.0), ep("u/2", 2.0), ep("u/3", 3.0)]).unwrap();
+        // The new list reuses stored urls in another order, and lists one link twice.
+        move_media(
+            &mut conn,
+            id,
+            7,
+            "/b",
+            &[ep("u/2", 1.0), ep("u/1", 2.0), ep("u/1", 3.0), ep("u/4", 4.0)],
+        )
+        .unwrap();
+        let mut urls: Vec<String> = episodes(&conn, id).unwrap().into_iter().map(|e| e.url).collect();
+        urls.sort();
+        assert_eq!(urls, ["u/1", "u/2", "u/4"]);
+    }
+
+    /// `contracts/fixtures/cloudstream-anime` "moves" (iOS `MediaMoveTests` and Android `MediaSyncTest` run them too).
+    #[test]
+    fn every_fixture_move() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../../contracts/fixtures/cloudstream-anime/cases.json");
+        let fixture: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        let strings = |v: &serde_json::Value| -> Vec<String> {
+            v.as_array()
+                .unwrap()
+                .iter()
+                .map(|s| s.as_str().unwrap().to_string())
+                .collect()
+        };
+        for case in fixture["moves"].as_array().unwrap() {
+            let name = case["name"].as_str().unwrap();
+            let mut conn = db();
+            let id = upsert(&conn, 9, "/a", MediaKind::Anime, "A", None).unwrap().id;
+            let stored: Vec<NetworkEpisode> = strings(&case["stored"])
+                .iter()
+                .enumerate()
+                .map(|(i, u)| ep(u, (i + 1) as f64))
+                .collect();
+            sync_episodes(&mut conn, id, &stored).unwrap();
+            let before: std::collections::HashMap<String, i64> = episodes(&conn, id)
+                .unwrap()
+                .into_iter()
+                .map(|e| (e.url, e.id as i64))
+                .collect();
+            let incoming: Vec<NetworkEpisode> = case["incoming"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|e| ep(e["url"].as_str().unwrap(), e["number"].as_f64().unwrap()))
+                .collect();
+            move_media(&mut conn, id, 7, "/b", &incoming).unwrap();
+            let after = episodes(&conn, id).unwrap();
+            let urls: Vec<String> = after.iter().map(|e| e.url.clone()).collect();
+            assert_eq!(urls, strings(&case["expect"]), "{name}");
+            let kept = case["kept"].as_object().unwrap();
+            for (old, new) in kept {
+                let row = after.iter().find(|e| e.id as i64 == before[old]);
+                assert_eq!(row.map(|e| e.url.as_str()), new.as_str(), "{name}: {old}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_failure_mid_switch_leaves_the_old_source() {
+        let mut conn = db();
+        let id = upsert(&conn, 9, "/a", MediaKind::Anime, "A", None).unwrap().id;
+        sync_episodes(&mut conn, id, &[ep("/a/1", 1.0), ep("/a/2", 2.0)]).unwrap();
+        let failed = move_media_checked(&mut conn, id, 7, "/b", &[ep("/b/1", 1.0)], |_| {
+            Err(crate::Error::Sqlite(rusqlite::Error::InvalidQuery))
+        });
+        assert!(failed.is_err());
+        assert_eq!(media_by_url(&conn, 9, "/a").unwrap().unwrap().id, id);
+        assert!(media_by_url(&conn, 7, "/b").unwrap().is_none());
+        assert_eq!(
+            episodes(&conn, id)
+                .unwrap()
+                .iter()
+                .map(|e| e.url.as_str())
+                .collect::<Vec<_>>(),
+            ["/a/1", "/a/2"]
+        );
     }
 
     #[test]

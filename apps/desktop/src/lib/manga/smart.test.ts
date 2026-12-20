@@ -40,6 +40,7 @@ const item = (
   id,
   sourceId: o.source ?? '2',
   sourceName: 'Source',
+  url: `/manga-${id}`,
   title: `Manga ${id}`,
   author: null,
   thumbnailUrl: null,

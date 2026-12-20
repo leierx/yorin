@@ -8,16 +8,30 @@ public protocol YorinServerHTTP: Sendable {
 
 public struct URLSessionYorinServerHTTP: YorinServerHTTP {
     private let session: URLSession
+    /// For a server on this device (127.0.0.1: the CloudStream engine in the iPhone's own extension runtime), which
+    /// converts and loads an extension in its interpreter: an install takes tens of seconds there.
+    private let loopback: URLSession
 
-    public init(timeout: TimeInterval = 8) {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = timeout
-        configuration.timeoutIntervalForResource = timeout * 2
-        configuration.waitsForConnectivity = false
-        session = URLSession(configuration: configuration)
+    public init(timeout: TimeInterval = 8, loopbackTimeout: TimeInterval = 180) {
+        func make(_ timeout: TimeInterval) -> URLSession {
+            let configuration = URLSessionConfiguration.ephemeral
+            configuration.timeoutIntervalForRequest = timeout
+            configuration.timeoutIntervalForResource = timeout * 2
+            configuration.waitsForConnectivity = false
+            return URLSession(configuration: configuration)
+        }
+        session = make(timeout)
+        loopback = make(loopbackTimeout)
+    }
+
+    /// Whether a host is this device (the engine in the iPhone's runtime answers on any of these).
+    public static func isLoopback(host: String?) -> Bool {
+        guard let host = host?.lowercased() else { return false }
+        return ["127.0.0.1", "localhost", "::1", "[::1]"].contains(host)
     }
 
     public func send(_ request: URLRequest) async -> YorinServerRules.Answer {
+        let session = Self.isLoopback(host: request.url?.host) ? loopback : session
         guard let (data, response) = try? await session.data(for: request),
               let http = response as? HTTPURLResponse else { return .unreachable }
         return YorinServerRules.Answer(status: http.statusCode, body: String(decoding: data, as: UTF8.self))
@@ -36,7 +50,7 @@ public struct YorinServerAddon: Sendable, Equatable {
 }
 
 /// A CloudStream repository on the server, as `GET repos` lists it.
-public struct YorinServerRepo: Sendable, Equatable {
+public struct YorinServerRepo: Sendable, Equatable, Codable {
     public let url: String
     public let name: String
     public let extensions: [YorinServerExtension]
@@ -53,12 +67,16 @@ public struct YorinServerRepo: Sendable, Equatable {
 }
 
 /// A CloudStream extension a repository offers; `installedVersion` is nil until it is installed on the server.
-public struct YorinServerExtension: Sendable, Equatable, Identifiable {
+public struct YorinServerExtension: Sendable, Equatable, Identifiable, Codable {
     public let internalName: String
     public let name: String
     public let version: String?
     public let installedVersion: String?
     public let error: String?
+    /// What the repository's index says about the extension, when it does.
+    public let iconURL: String?
+    public let language: String?
+    public let types: [String]
 
     public var id: String {
         internalName
@@ -68,7 +86,13 @@ public struct YorinServerExtension: Sendable, Equatable, Identifiable {
         installedVersion != nil
     }
 
-    public init(internalName: String, name: String, version: String?, installedVersion: String?, error: String?) {
+    public init(
+        internalName: String, name: String, version: String?, installedVersion: String?, error: String?,
+        iconURL: String? = nil, language: String? = nil, types: [String] = []
+    ) {
+        self.iconURL = iconURL
+        self.language = language
+        self.types = types
         self.internalName = internalName
         self.name = name
         self.version = version
@@ -215,9 +239,26 @@ public struct YorinServerClient: Sendable {
         _ = try await json("\(urls.baseUrl)/\(urls.token)/\(path)", post: body)
     }
 
+    /// Removes a CloudStream repository and the extensions installed from it (`DELETE repos?url=`).
+    public func removeRepo(_ urls: YorinServerRules.Urls, url: String) async throws {
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&=+?#/:")
+        let encoded = url.addingPercentEncoding(withAllowedCharacters: allowed) ?? url
+        _ = try await json("\(urls.bridgeRepos)?url=\(encoded)", delete: true)
+    }
+
     /// Removes an installed extension (`DELETE extensions/<internalName>`).
     public func uninstall(_ urls: YorinServerRules.Urls, internalName: String) async throws {
         _ = try await json(urls.extensionUrl(internalName), delete: true)
+    }
+
+    /// A version as text: the engine sends CloudStream's numbers (`12`), older servers a string.
+    static func versionText(_ value: Any?) -> String? {
+        switch value {
+        case let text as String: text
+        case let number as NSNumber: number.stringValue
+        default: nil
+        }
     }
 
     private static func repo(_ item: Any) -> YorinServerRepo? {
@@ -225,8 +266,11 @@ public struct YorinServerClient: Sendable {
         let extensions = (o["extensions"] as? [Any] ?? []).compactMap { entry -> YorinServerExtension? in
             guard let e = entry as? [String: Any], let id = e["internalName"] as? String else { return nil }
             return YorinServerExtension(
-                internalName: id, name: (e["name"] as? String) ?? id, version: e["version"] as? String,
-                installedVersion: e["installedVersion"] as? String, error: e["error"] as? String
+                internalName: id, name: (e["name"] as? String) ?? id, version: versionText(e["version"]),
+                installedVersion: versionText(e["installedVersion"]), error: e["error"] as? String,
+                iconURL: (e["iconUrl"] as? String) ?? (e["icon"] as? String),
+                language: e["language"] as? String,
+                types: (e["tvTypes"] as? [String]) ?? (e["types"] as? [String]) ?? []
             )
         }
         return YorinServerRepo(url: url, name: (o["name"] as? String) ?? url, extensions: extensions)

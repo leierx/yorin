@@ -242,7 +242,7 @@
           </a>
         </li>
         <!-- History and Tracking under Home (History is manga-only for now); Sources has its own item below. -->
-        {#each subsections.filter((x) => x.parent === s.id && x.id !== 'sources' && (manga || novels || x.id !== 'history')) as sub (sub.id)}
+        {#each subsections.filter((x) => x.parent === s.id && x.id !== 'sources' && (manga || novels || x.id !== 'history') && (manga || x.id !== 'stats')) as sub (sub.id)}
           <li>
             <a
               href={sub.href}

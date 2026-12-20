@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import shiori.domain.media.model.MediaEpisode
 import shiori.domain.media.model.MediaHistory
+import shiori.domain.media.repository.MediaEpisodeMove
 import shiori.domain.media.repository.MediaEpisodeRepository
 
 @Inject
@@ -88,6 +89,23 @@ class MediaEpisodeRepositoryImpl(
 
     override suspend fun updateUrl(id: Long, url: String) {
         database.media_episodeQueries.updateUrl(url = url, id = id)
+    }
+
+    override suspend fun move(move: MediaEpisodeMove, beforeCommit: () -> Unit) {
+        database.transaction {
+            move.removeMediaId?.let { database.mediaQueries.delete(it) }
+            database.mediaQueries.moveSource(sourceId = move.sourceId, url = move.url, id = move.mediaId)
+            move.deletes.chunked(ID_CHUNK).forEach { database.media_episodeQueries.deleteByIds(it) }
+            // Rows take each other's addresses (a source whose urls overlap the stored ones): park them first, so the
+            // (media, url) key is never held twice while the updates run.
+            move.updates.forEach { database.media_episodeQueries.updateUrl(url = "\u0001move:${it.id}", id = it.id) }
+            move.updates.forEach {
+                database.media_episodeQueries.updateUrl(url = it.url, id = it.id)
+                update(it)
+            }
+            if (move.inserts.isNotEmpty()) insert(move.inserts)
+            beforeCommit()
+        }
     }
 
     override suspend fun updateProgress(id: Long, seen: Boolean, positionMs: Long, durationMs: Long) {

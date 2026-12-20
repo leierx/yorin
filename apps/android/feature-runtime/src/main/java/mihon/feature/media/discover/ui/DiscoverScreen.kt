@@ -234,7 +234,7 @@ private fun LazyListScope.sourceRow(
                     contentPadding = PaddingValues(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    items(latest.home.items, key = { it.url }) { item ->
+                    items(latest.home.items.distinctBy { it.url }, key = { it.url }) { item ->
                         MediaCarouselPoster(
                             title = item.title,
                             cover = item.cover,

@@ -7,6 +7,7 @@
   import Toggle from '$lib/ds/components/Toggle.svelte';
   import { keys } from '$lib/keys/scopes.svelte';
   import { autoScrollPxPerSecond, filterKeys, readerDefaults, readerRanges, type ReaderPrefs } from './prefs';
+  import { SLEEP_CHAPTER_END, SLEEP_CHOICES, sleepIsOn, sleepStatus, type SleepTimer } from './sleepTimer';
   import type { Direction, FitMode, PageLayout, ReadingMode } from './types';
 
   /**
@@ -26,6 +27,8 @@
     setMode,
     onjump,
     onunbookmark,
+    sleep,
+    onsleep,
   }: {
     open?: boolean;
     prefs: ReaderPrefs;
@@ -38,7 +41,27 @@
     setMode: (mode: ReadingMode) => void;
     onjump: (page: number) => void;
     onunbookmark: (page: number) => void;
+    /** The sleep timer's state and a way to set it (minutes; 0 off, -1 after this chapter). */
+    sleep: SleepTimer;
+    onsleep: (minutes: number) => void;
   } = $props();
+
+  // The "12 min left" line refreshes while the timer runs.
+  let now = $state(Date.now());
+  $effect(() => {
+    if (!open || !sleepIsOn(sleep)) return;
+    now = Date.now();
+    const id = setInterval(() => (now = Date.now()), 15_000);
+    return () => clearInterval(id);
+  });
+  const sleepLabels: Record<number, string> = {
+    0: 'Off',
+    15: '15 m',
+    30: '30 m',
+    45: '45 m',
+    60: '1 h',
+    [SLEEP_CHAPTER_END]: 'Chapter',
+  };
 
   $effect(() => {
     if (!open) return;
@@ -140,6 +163,14 @@
           />
         </label>
         <label class="row">
+          <span>Panel by panel<small>Next zooms to the next panel (P)</small></span>
+          <Toggle
+            label="Panel by panel"
+            checked={prefs.panelByPanel}
+            onchange={(v) => set('panelByPanel', v)}
+          />
+        </label>
+        <label class="row">
           <span>Reset zoom on page change</span>
           <Toggle
             label="Reset zoom on page change"
@@ -181,6 +212,14 @@
           />
         </label>
       {/if}
+      <label class="row">
+        <span>Enhance low-resolution pages<small>Sharpens scans narrower than the window</small></span>
+        <Toggle
+          label="Enhance low-resolution pages"
+          checked={prefs.enhancePages}
+          onchange={(v) => set('enhancePages', v)}
+        />
+      </label>
     </section>
 
     <section>
@@ -279,6 +318,23 @@
           />
         </div>
       {/if}
+    </section>
+
+    <section>
+      <h3>Sleep timer</h3>
+      <div class="field">
+        <span>{sleepIsOn(sleep) ? sleepStatus(sleep, now) : 'Stop and dim the pages after'}</span>
+        <Segmented
+          label="Sleep timer"
+          size="sm"
+          value={String(sleep.minutes)}
+          options={[...SLEEP_CHOICES, SLEEP_CHAPTER_END].map((m) => ({
+            value: String(m),
+            label: sleepLabels[m]!,
+          }))}
+          onchange={(v: string) => onsleep(Number(v))}
+        />
+      </div>
     </section>
 
     <section>

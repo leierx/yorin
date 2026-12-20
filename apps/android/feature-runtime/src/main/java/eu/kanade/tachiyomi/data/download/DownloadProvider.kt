@@ -71,7 +71,10 @@ class DownloadProvider(
         }
 
         val mangaDirName = getMangaDirName(mangaTitle)
-        val mangaDir = sourceDir.createDirectory(mangaDirName)
+        // A folder the user already has for this manga, with an id after its name, takes the new chapters
+        val mangaDir = sourceDir.findFile(mangaDirName)
+            ?: sourceDir.findFileLoosely(listOf(mangaDirName))?.takeIf { it.isDirectory }
+            ?: sourceDir.createDirectory(mangaDirName)
         if (mangaDir == null) {
             val displayablePath = sourceDir.displayablePath + "/$mangaDirName"
             logcat(LogPriority.ERROR) { "Failed to create manga download directory: $displayablePath" }
@@ -92,6 +95,14 @@ class DownloadProvider(
         downloadsDir?.findFile(getSourceDirName(source))
     }
 
+    /** The file in this folder that is named like one of [wanted], with a ` [id]` after the name if need be. */
+    private fun UniFile.findFileLoosely(wanted: List<String>): UniFile? {
+        wanted.firstNotNullOfOrNull { findFile(it) }?.let { return it }
+        val files = listFiles().orEmpty().filter { it.name != null }
+        val name = DownloadNameMatcher.resolve(wanted, files.map { it.name!! }) ?: return null
+        return files.firstOrNull { it.name == name }
+    }
+
     /**
      * Returns the download directory for a manga if it exists.
      *
@@ -99,7 +110,7 @@ class DownloadProvider(
      * @param source the source of the manga.
      */
     suspend fun findMangaDir(mangaTitle: String, source: Source): UniFile? = withContext(Dispatchers.IO) {
-        findSourceDir(source)?.findFile(getMangaDirName(mangaTitle))
+        findSourceDir(source)?.findFileLoosely(listOf(getMangaDirName(mangaTitle)))
     }
 
     /**
@@ -118,9 +129,7 @@ class DownloadProvider(
         source: Source,
     ): UniFile? = withContext(Dispatchers.IO) {
         val mangaDir = findMangaDir(mangaTitle, source)
-        getValidChapterDirNames(chapterName, chapterScanlator, chapterUrl).asSequence()
-            .mapNotNull { mangaDir?.findFile(it) }
-            .firstOrNull()
+        mangaDir?.findFileLoosely(getValidChapterDirNames(chapterName, chapterScanlator, chapterUrl))
     }
 
     /**
@@ -170,14 +179,18 @@ class DownloadProvider(
     private suspend fun findChapterDirs(chapters: List<Chapter>, mangaDir: UniFile): Map<Long, UniFile> {
         val isDocumentTree = mangaDir.uri.scheme == ContentResolver.SCHEME_CONTENT
         if (isDocumentTree && chapters.size >= LIST_CHAPTER_DIRS_MIN_CHAPTERS) {
-            val chapterDirs = mangaDir.listFiles().orEmpty()
-                .filter { it.name != null }
-                .associateByTo(sortedMapOf(String.CASE_INSENSITIVE_ORDER)) { it.name!! }
+            val files = mangaDir.listFiles().orEmpty().filter { it.name != null }
+            val chapterDirs = files.associateByTo(sortedMapOf(String.CASE_INSENSITIVE_ORDER)) { it.name!! }
+            val aliases = DownloadNameMatcher.aliases(chapterDirs.keys)
             return chapters
-                .mapNotNull { chapter -> chapter.findDir { chapterDirs[it] }?.let { chapter.id to it } }
+                .mapNotNull { chapter ->
+                    val dir = chapter.findDir { chapterDirs[it] }
+                        ?: chapter.findDir { aliases[it.lowercase()]?.let(chapterDirs::get) }
+                    dir?.let { chapter.id to it }
+                }
                 .toMap()
         }
-        return coroutineScope {
+        val found = coroutineScope {
             chapters
                 .map { chapter ->
                     async(chapterDirLookupDispatcher) { chapter.findDir(mangaDir::findFile)?.let { chapter.id to it } }
@@ -186,6 +199,17 @@ class DownloadProvider(
                 .filterNotNull()
                 .toMap()
         }
+        if (found.size == chapters.size) return found
+
+        // Some chapters may be saved with an id after their name; the folder is listed once for those
+        val files = mangaDir.listFiles().orEmpty().filter { it.name != null }
+        val byName = files.associateBy { it.name!! }
+        val aliases = DownloadNameMatcher.aliases(byName.keys)
+        if (aliases.isEmpty()) return found
+        val loose = chapters.filter { it.id !in found }.mapNotNull { chapter ->
+            chapter.findDir { aliases[it.lowercase()]?.let(byName::get) }?.let { chapter.id to it }
+        }
+        return found + loose
     }
 
     private fun Chapter.findDir(find: (String) -> UniFile?): UniFile? {

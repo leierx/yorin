@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { enhance } from './enhance';
+  import { panelsOf, panelView, stepPanel as nextPanel, type Rect } from './panels';
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
   import { onMount, untrack } from 'svelte';
   import { clickStep, type Step } from './navigation';
@@ -31,6 +33,8 @@
     sizes,
     fit,
     filter,
+    enhancePages = false,
+    panelByPanel = false,
     direction,
     resetZoom,
     onmeasure,
@@ -45,6 +49,10 @@
     sizes: Record<number, Size>;
     fit: FitMode;
     filter: string;
+    /** Sharpen low-resolution pages (see `enhance.ts`). */
+    enhancePages?: boolean;
+    /** Next zooms to the page's next panel, past the last the page turns (see `panels.ts`). */
+    panelByPanel?: boolean;
     direction: Direction;
     resetZoom: boolean;
     onmeasure?: (pageIndex: number, w: number, h: number) => void;
@@ -74,6 +82,46 @@
   const content = $derived(fitContent(natural, stageSize, fit));
   const widths = $derived(natSizes.map((s) => ((s.w * (natural.h / s.h)) / natural.w) * 100));
   const zoomed = $derived(view.s > 1.01);
+
+  // ── Panel by panel ──────────────────────────────────────────────────────────────────────────────────
+  // Only a page on its own (a spread of two reads as a normal spread). Panels are found once per page image.
+  let found = $state<Rect[] | null>(null);
+  let panelIndex = $state<number | null>(null);
+  let animating = $state(false);
+  let animTimer: ReturnType<typeof setTimeout> | undefined;
+  const panelSrc = $derived(
+    panelByPanel && pages.length === 1 && pages[0]?.kind === 'page' ? pages[0].page.src : null,
+  );
+  $effect(() => {
+    const src = panelSrc;
+    const rtl = direction === 'rtl';
+    found = null;
+    panelIndex = null;
+    if (!src) return;
+    let live = true;
+    void panelsOf(src, rtl).then((r) => live && (found = r));
+    return () => (live = false);
+  });
+
+  /** Moves to the next (or previous) panel; false when the page should turn instead. */
+  export function stepPanel(forward: boolean): boolean {
+    if (!panelSrc || !found) return false;
+    const step = nextPanel(panelIndex, found.length, forward);
+    if (step.kind === 'turn') return false;
+    panelIndex = step.index;
+    animating = true;
+    clearTimeout(animTimer);
+    animTimer = setTimeout(() => (animating = false), 650);
+    view =
+      step.index === null
+        ? initialView(content, stageSize, direction === 'rtl')
+        : clampView(panelView(found[step.index]!, content, stageSize), content, stageSize);
+    return true;
+  }
+  /** Whether a page is being read panel by panel (clicks step instead of panning). */
+  export function readsPanels(): boolean {
+    return panelSrc !== null;
+  }
 
   // A new spread: back to the fit view (or keep the zoom, moved to the page's start).
   let lastKey = '';
@@ -147,7 +195,8 @@
     const r = stage!.getBoundingClientRect();
     const step = clickStep((e.clientX - r.left) / r.width, direction);
     // Zoomed in, clicks never turn: the reader is panning and double-clicking.
-    if (step !== 0 && !zoomed) {
+    if (step !== 0 && (!zoomed || panelSrc)) {
+      if (panelSrc && stepPanel(step > 0)) return;
       onnav?.(step);
       return;
     }
@@ -192,7 +241,7 @@
     }
     wheelAcc += Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY * k : e.deltaX * k;
     if (Math.abs(wheelAcc) >= 60) {
-      onnav?.(wheelAcc > 0 ? 1 : -1);
+      if (!(panelSrc && stepPanel(wheelAcc > 0))) onnav?.(wheelAcc > 0 ? 1 : -1);
       wheelAcc = 0;
       wheelLock = now;
     }
@@ -264,6 +313,7 @@
   {:else}
     <div
       class="content"
+      class:animating
       style:width="{content.w * view.s}px"
       style:height="{content.h * view.s}px"
       style:transform="translate3d({view.x}px, {view.y}px, 0)"
@@ -293,7 +343,7 @@
                   decoding="async"
                   class:in={loaded[src]}
                   class:instant={isWarm(src)}
-                  style:filter={filter === 'none' ? null : filter}
+                  use:enhance={{ enabled: enhancePages, filter }}
                   onload={(e) => onload(it.page.index, src, e)}
                   onerror={() => (failed[src] = true)}
                 />
@@ -327,6 +377,17 @@
     left: 0;
     display: flex;
     transform-origin: 0 0;
+  }
+  .content.animating {
+    transition:
+      transform 0.6s var(--ease-out, ease-out),
+      width 0.6s var(--ease-out, ease-out),
+      height 0.6s var(--ease-out, ease-out);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .content.animating {
+      transition: none;
+    }
   }
   .page {
     position: relative;

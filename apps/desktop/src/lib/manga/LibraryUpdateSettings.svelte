@@ -6,6 +6,9 @@
   import { commands, type Category } from '$lib/ipc/bindings';
   import { isTauri } from '$lib/platform';
   import { downloads, type CorePrefs } from '$lib/downloads/store.svelte';
+  import { goto } from '$app/navigation';
+  import { libraryPrefs, setLibraryPrefs } from './stores.svelte';
+  import { stalledDayChoices } from './library';
 
   /**
    * Settings › Library › Global update: which titles a library update checks, with the Android app's settings,
@@ -125,6 +128,65 @@
         />{/snippet}
     </ListRow>
   {/each}
+</Group>
+
+<Group
+  header="Library insights"
+  footer="Stalled series were read before but not for a while, and still have chapters to read. The stalled mark and filter and Surprise me follow this."
+>
+  <ListRow
+    title="Mark stalled series"
+    subtitle="A moon on covers and a Stalled filter"
+    icon="moon"
+    color="indigo"
+  >
+    {#snippet trailing()}<Toggle
+        label="Mark stalled series"
+        checked={libraryPrefs().stalledEnabled}
+        onchange={(v) => setLibraryPrefs({ stalledEnabled: v })}
+      />{/snippet}
+  </ListRow>
+  {#if libraryPrefs().stalledEnabled}
+    <div class="cats" role="group" aria-label="Days until a series is stalled">
+      {#each stalledDayChoices as d (d)}
+        <Chip selected={libraryPrefs().stalledDays === d} onclick={() => setLibraryPrefs({ stalledDays: d })}>
+          {d} days
+        </Chip>
+      {/each}
+    </div>
+  {/if}
+  <ListRow
+    title="Tracker status on covers"
+    subtitle="Completed, dropped, on hold or plan to read"
+    icon="verified"
+    color="green"
+  >
+    {#snippet trailing()}<Toggle
+        label="Tracker status on covers"
+        checked={libraryPrefs().statusBadges}
+        onchange={(v) => setLibraryPrefs({ statusBadges: v })}
+      />{/snippet}
+  </ListRow>
+  <ListRow
+    title="Warn about duplicates"
+    subtitle="When adding a series whose title is already in the library"
+    icon="copy"
+    color="orange"
+  >
+    {#snippet trailing()}<Toggle
+        label="Warn about duplicates"
+        checked={libraryPrefs().warnDuplicates}
+        onchange={(v) => setLibraryPrefs({ warnDuplicates: v })}
+      />{/snippet}
+  </ListRow>
+  <ListRow
+    title="What gets updated"
+    subtitle="The series a library update checks, and why it skips the rest"
+    icon="list-checks"
+    color="blue"
+    chevron
+    onclick={() => void goto('/library/update-preview')}
+  />
 </Group>
 
 <style>

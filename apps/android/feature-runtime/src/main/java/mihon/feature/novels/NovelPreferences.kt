@@ -56,6 +56,9 @@ class NovelPreferences(private val store: PreferenceStore) {
     /** `novels.profiles`: the JSON of up to five named settings sets. */
     private val profileText = store.getString("pref_novels_reader_profiles", "")
 
+    /** Continuous scroll in the text reader: scroll mode that carries on into the next chapter. */
+    val readerContinuous = store.getBoolean("pref_novels_reader_continuous", false)
+
     /** The reading pace the reader measured (words a minute), sent back as its seed; 0 = none yet. */
     val readerPace = store.getInt("pref_novels_reader_wpm", 0)
 

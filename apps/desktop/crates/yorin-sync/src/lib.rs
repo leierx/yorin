@@ -3,7 +3,7 @@
 //! ```text
 //! <picked folder>/Shiori Sync/
 //!   devices/<installID>.json        manga, categories, extras (MangaSync format 3; plain JSON, gzip also read)
-//!   covers/<name>.jpg               custom covers, named by content (written by phones; desktop only reads)
+//!   covers/<name>.jpg               custom covers, named by content (the app writes its own; see `SharedSettings::covers`)
 //!   media/<installID>.json.gz       anime, TV, movies (docs/media-sync.md)
 //!   novels/<installID>.json.gz      web novels, light novels, books (docs/media-sync.md, "Novels")
 //! ```
@@ -12,7 +12,7 @@
 //! every other one; per field the latest change wins (`merge`); changes taken from other devices land with their
 //! times because the change-tracking triggers are suppressed while sync writes (`sync_flags.suppress`).
 //!
-//! **Extras.** Desktop has no iOS app settings and no custom covers. It publishes only its own settings under a
+//! **Extras.** Desktop has no iOS app settings. It publishes its custom covers and its own settings under a
 //! prefix (`desktop.*`, [`run_with_settings`]), merged per key with the other desktops' (latest wins); without any
 //! it leaves `"x"` out, as a device without an extras store does on iOS. The phones read `x.st` through an
 //! allowlist of their own keys, so `desktop.*` never reaches them. Other devices' merged settings and covers are

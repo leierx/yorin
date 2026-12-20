@@ -18,6 +18,8 @@ struct SourceListItem: Identifiable, Hashable {
         case novel(sourceID: Int64, pluginID: String)
         case addon(key: String)
         case pluginRepo(url: String)
+        /// A CloudStream repository on a Yorin server (this iPhone's engine or a paired one).
+        case cloudStreamRepo(serverID: Int64, url: String)
         case jellyfin(Int64)
         case share(Int64)
         case suwayomi(Int64)
@@ -38,6 +40,24 @@ struct SourceListItem: Identifiable, Hashable {
     var sourceIDs: [Int64] = []
     var repository: String?
     var version: String?
+    /// A header the page lists it under (a CloudStream repository's name), nil for the plain Add-ons list.
+    var group: String?
+
+    /// A plugin or CloudStream repository: listed under Repositories, apart from the sources it provides.
+    var isRepository: Bool {
+        switch target {
+        case .pluginRepo, .cloudStreamRepo: true
+        default: false
+        }
+    }
+
+    var isCloudStreamRepo: Bool {
+        if case .cloudStreamRepo = target {
+            true
+        } else {
+            false
+        }
+    }
 
     var isServer: Bool {
         switch target {
@@ -120,7 +140,9 @@ struct AvailableItem: Identifiable, Hashable {
         self.installed = installed
         self.hasUpdate = hasUpdate
         unverified = false
-        nsfw = entry.contentWarning != nil
+        // SAFE is a value too; only NSFW and MIXED (some sources are adult) count as 18+.
+        let warning = entry.contentWarning?.uppercased() ?? ""
+        nsfw = warning.hasSuffix("NSFW") || warning.hasSuffix("MIXED")
     }
 
     init(_ entry: MediaRepoEntry, installed: Bool, hasUpdate: Bool) {

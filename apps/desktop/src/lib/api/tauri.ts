@@ -31,6 +31,12 @@ export const tauriApi: MangaApi = {
   manga: (id) => commands.mangaGet(id),
   refreshManga: (id) => commands.mangaRefresh(id),
   chapters: (mangaId) => cast(commands.mangaChapters(mangaId)),
+  mangaSourceInfo: (id) => commands.mangaSourceInfo(id),
+  saveMangaEdit: async (id, edit, cover) => void (await commands.mangaEditSave(id, edit, cover)),
+  resetMangaEdit: async (id) => void (await commands.mangaEditReset(id)),
+  coverPreview: (path) => commands.coverPreview(path),
+  setExcludedScanlators: async (mangaId, names) =>
+    void (await commands.mangaSetExcludedScanlators(mangaId, names)),
   setFavorite: async (mangaId, favorite, categoryIds) =>
     void (await commands.mangaSetFavorite(mangaId, favorite, categoryIds)),
   setChaptersRead: async (ids, read) => void (await commands.chaptersSetRead(ids, read)),
@@ -58,13 +64,32 @@ export const tauriApi: MangaApi = {
   setPageBookmarks: async (chapterId, pages) => void (await commands.readerSetBookmarks(chapterId, pages)),
 
   history: (limit, offset, query) => cast(commands.historyList(limit, offset, query)),
+  stats: () => cast(commands.statsData()),
+  planSeries: (keys) => cast(commands.planSeries(keys)),
+  planFinishes: (from, to) => cast(commands.planFinishes(from, to)),
+  seriesReading: (mangaId) => cast(commands.seriesReading(mangaId)),
+  recordReadingTime: async (chapterId, days) => void (await commands.readingTimeRecord(chapterId, days)),
+  coverDataUrl: (mangaId) => commands.coverDataUrl(mangaId).catch(() => null),
+  pin: {
+    exists: () => commands.habitPinExists(),
+    set: async (pin) => void (await commands.habitPinSet(pin)),
+    check: (pin) => commands.habitPinCheck(pin),
+    clear: async () => void (await commands.habitPinClear()),
+  },
+  downloadedBytes: async () => (await commands.downloadsStorage()).usedBytes,
   removeHistory: async (chapterId) => void (await commands.historyRemove(chapterId)),
   clearHistory: async () => void (await commands.historyClear()),
+  readingPaceSamples: () => cast(commands.readingPaceSamples()),
   updates: (limit, offset) => cast(commands.updatesList(limit, offset)),
   startLibraryUpdate: async (categoryId, everything) =>
     void (await commands.libraryUpdateStart(categoryId, everything ?? false)),
   updateSchedule: (mangaId) => commands.mangaUpdateSchedule(mangaId),
   setFetchInterval: (mangaId, days) => commands.mangaSetFetchInterval(mangaId, days),
+  updatePreview: () => cast(commands.libraryUpdatePreview()),
+  setNeverUpdate: async (mangaId, never) => void (await commands.mangaSetNeverUpdate(mangaId, never)),
+  releaseDates: () => cast(commands.libraryReleaseDates()),
+  storedSeries: (keys) => cast(commands.libraryStoredSeries(keys)),
+  recommendations: (mangaId, title) => cast(commands.mangaRecommendations(mangaId, title)),
   libraryUpdateStatus: () => commands.libraryUpdateStatus(),
   onLibraryUpdate: (listener) => listen<LibraryUpdateProgress>('library-update', (e) => listener(e.payload)),
   onLibraryChanged: (listener) => listen('library-changed', () => listener()),
@@ -90,6 +115,7 @@ export const tauriReaderSource: ReaderDataSource = {
     >,
   saveProgress: (chapterId, page, total, read) => tauriApi.saveProgress(Number(chapterId), page, total, read),
   setBookmarks: (chapterId, pages) => tauriApi.setPageBookmarks(Number(chapterId), pages),
+  recordTime: (chapterId, days) => tauriApi.recordReadingTime(Number(chapterId), days),
   closed: (chapterId) => {
     void commands.continueOnReaderClosed(Number(chapterId)).catch(() => {});
     void commands.discordReaderClosed().catch(() => {});

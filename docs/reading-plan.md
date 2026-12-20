@@ -11,8 +11,8 @@ on). Everything is off by default. From a Discord suggestion (daily goals, readi
 - **Binge queue:** an ordered list of series with drag-to-reorder and "next in queue" at the end of a series (iOS
   `App/Personal`, Android `mihon/feature/queue`). It is synced as personal data.
 - **Longest streak:** computed for Year in review (`Recap.longestStreak`), not shown elsewhere.
-- **Desktop:** has none of these (PARITY: "Desktop: stats, habits and recaps" is a separate task), so it is out of
-  scope here.
+- **Desktop:** has the daily goal, plan, lock and streak too (`apps/desktop/src/lib/stats`), reading and writing the
+  same synced keys through folder sync (`src-tauri/src/desktop_settings.rs`).
 
 ## Behaviour
 
@@ -109,7 +109,7 @@ The contract is `contracts/fixtures/reading-plan/README.md`, with the cases in `
 
 ## Out of scope
 
-Desktop, locking video, per-series locks with a PIN, friends or social goals, weekly plans.
+Locking video, per-series locks with a PIN, friends or social goals, weekly plans.
 
 ## Decisions (2026-12-09)
 

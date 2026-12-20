@@ -22,11 +22,14 @@ const settings = (scheme, extra = {}) => ({
 const novels = {
   mode: 'novels',
   enabledModes: { manga: true, anime: true, movies: true, novels: true },
-  seenRelease: '2026-12-desktop-0.1.17',
+  seenRelease: '2026-12-desktop-0.1.19',
 };
 
 /** The latest release already seen, so no What's new sheet covers the screen. */
-const current = { seenRelease: '2026-12-desktop-0.1.18' };
+const current = { seenRelease: '2026-12-desktop-0.1.19' };
+
+/** The newest release already seen (library extras screens). */
+const fresh = { seenRelease: '2026-12-desktop-0.1.19' };
 
 /** Setup sync (docs/setup-sync.md): the browser mock's account, signed in and let in from the waitlist. */
 async function signedIn(p) {
@@ -38,15 +41,123 @@ async function signedIn(p) {
   await p.waitForTimeout(1200);
 }
 
+/** The mock catalogue's first titles as personal data names them (`source\nurl`): queue, lists and scores. */
+const mockSources = [
+  '4871203394512287041',
+  '4871203394512287041',
+  '6120558790013345312',
+  '2290017744560012238',
+  '5004433221100998877',
+  '4871203394512287041',
+];
+const mockTitles = [
+  'Lanternfall Station',
+  "The Clockmaker's Second Apprentice",
+  'Saltwind Ledger',
+  'Nine Bells Under Kessa',
+  'Moth and Meridian',
+  'Paper Crane Protocol',
+];
+const slug = (t) =>
+  t
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+const mockKey = (i) => `${mockSources[i]}\n/title/${slug(mockTitles[i])}`;
+const personal = {
+  ratings: {
+    [mockKey(0)]: { score: 9, note: 'Slow start, worth it.' },
+    [mockKey(2)]: { score: 8, note: '' },
+  },
+  queue: [mockKey(2), mockKey(0), mockKey(4), mockKey(3)],
+  lists: [
+    { id: 'l1', name: 'Top 10 mystery', series: [mockKey(0), mockKey(2), mockKey(5)] },
+    { id: 'l2', name: 'Comfort reads', series: [mockKey(4)] },
+  ],
+};
+
 /** [name, path, settings overrides, optional action] */
 const screens = [
   ['home-manga', '/', { mode: 'manga' }],
+  [
+    'stats',
+    '/stats',
+    { mode: 'manga', seenRelease: '2026-12-desktop-0.1.19' },
+    async (p) => {
+      await p.waitForTimeout(600);
+    },
+  ],
+  [
+    'home-habits',
+    '/',
+    { mode: 'manga', seenRelease: '2026-12-desktop-0.1.19', habits: { goalEnabled: true, dailyGoal: 5 } },
+    async (p) => {
+      await p.waitForTimeout(1500);
+    },
+  ],
+  [
+    'settings-habits',
+    '/settings/habits',
+    {
+      mode: 'manga',
+      seenRelease: '2026-12-desktop-0.1.19',
+      habits: { goalEnabled: true, readingLock: true },
+    },
+  ],
+  [
+    'stats-year',
+    `/stats/year/${new Date().getFullYear()}`,
+    { mode: 'manga', seenRelease: '2026-12-desktop-0.1.19' },
+  ],
+  ['recaps', '/recaps', { mode: 'manga', seenRelease: '2026-12-desktop-0.1.19' }],
+  [
+    'recap-detail',
+    '/recaps',
+    { mode: 'manga', seenRelease: '2026-12-desktop-0.1.19' },
+    async (p) => {
+      await p.waitForTimeout(600);
+      await p.locator('button.row').nth(1).click();
+      await p.waitForTimeout(800);
+    },
+  ],
   ['home-anime', '/', { mode: 'anime' }],
   ['home-movies', '/', { mode: 'movies' }],
   ['library-manga', '/library', { mode: 'manga' }],
   ['library-movies', '/library', { mode: 'movies' }],
+  ['update-preview', '/library/update-preview', { mode: 'manga', ...fresh }],
+  [
+    'update-preview-skipped',
+    '/library/update-preview',
+    { mode: 'manga', ...fresh },
+    async (p) => {
+      await p.getByRole('radio', { name: 'Skipped' }).click();
+    },
+  ],
+  ['upcoming', '/library/upcoming', { mode: 'manga', ...fresh }],
+  ['surprise-me', '/library/surprise', { mode: 'manga', ...fresh }],
+  [
+    'plan',
+    '/plan',
+    {
+      mode: 'manga',
+      personal: {
+        ...personal,
+        dailyCounts: { [mockKey(2)]: 2, [mockKey(0)]: 1, [mockKey(4)]: 3, [mockKey(3)]: 1 },
+      },
+      habits: { goalEnabled: true, goalMode: 'queue' },
+      ...fresh,
+    },
+    async (p) => {
+      await p.waitForTimeout(1200);
+    },
+  ],
+  ['binge-queue', '/library/queue', { mode: 'manga', personal, ...fresh }],
+  ['top-lists', '/library/lists', { mode: 'manga', personal, ...fresh }],
+  ['top-list', '/library/lists/l1', { mode: 'manga', personal, ...fresh }],
+  ['manga-extras', '/manga/1', { mode: 'manga', personal, ...fresh }],
   ['manga-page', '/title/manga/witch-hat', { mode: 'manga' }],
-  ['anime-page', '/title/anime/1', { mode: 'anime' }],
+  ['anime-page', '/title/anime/1', { mode: 'anime', ...current }],
   ['movie-page', '/title/movie/5', { mode: 'movies' }],
   [
     'watch-episode',
@@ -56,10 +167,128 @@ const screens = [
       await p.waitForTimeout(4000);
     },
   ],
+  [
+    'watch-playing-from',
+    '/watch?episode=2&media=1',
+    { mode: 'anime', ...current },
+    async (p) => {
+      await p.waitForTimeout(1200);
+    },
+  ],
+  [
+    'watch-switch-source',
+    '/watch?episode=2&media=1',
+    { mode: 'anime', ...current },
+    async (p) => {
+      await p.waitForTimeout(4000);
+      await p.getByRole('button', { name: 'Sources and quality' }).click();
+      await p.waitForTimeout(600);
+    },
+  ],
+  [
+    'addon-browse',
+    '/addon/https%3A%2F%2Fext.example.invalid%2Fanimehub%2Fmanifest.json',
+    { mode: 'anime', ...current },
+  ],
+  ['discover-movies', '/discover', { mode: 'movies', ...current }],
   ['tv-page', '/title/tv/3', { mode: 'movies' }],
-  ['sources-manga', '/sources?kind=manga', { mode: 'manga' }],
+  // Title pages (Settings › Appearance › Title pages) and the edit sheet.
+  [
+    'titlepages-editor',
+    '/settings/appearance',
+    { mode: 'manga', ...current },
+    async (p) => {
+      await p.getByRole('button', { name: /Customize title pages/ }).click();
+      await p.waitForTimeout(500);
+    },
+  ],
+  [
+    'titlepages-editor-compact',
+    '/settings/appearance',
+    {
+      mode: 'manga',
+      ...current,
+      titlePages: {
+        manga: {
+          barStyle: 'compact',
+          iconColor: 'white',
+          barButtons: ['library', 'tracking', 'webView', 'edit'],
+          topShare: true,
+        },
+      },
+    },
+    async (p) => {
+      await p.getByRole('button', { name: /Customize title pages/ }).click();
+      await p.waitForTimeout(500);
+    },
+  ],
+  [
+    'manga-title-tiles',
+    '/manga/1',
+    {
+      mode: 'manga',
+      ...current,
+      titlePages: { manga: { barStyle: 'tiles', barButtons: ['library', 'tracking', 'webView', 'edit'] } },
+    },
+    async (p) => {
+      await p.waitForTimeout(900);
+    },
+  ],
+  [
+    'books-title-bar',
+    '/novel/1',
+    {
+      ...novels,
+      ...current,
+      titlePages: {
+        books: { barStyle: 'tiles', barButtons: ['library', 'tracking', 'webView', 'download'] },
+      },
+    },
+    async (p) => {
+      await p.waitForTimeout(900);
+    },
+  ],
+  [
+    'show-title-bar',
+    '/title/anime/1',
+    {
+      mode: 'anime',
+      ...current,
+      titlePages: {
+        anime: {
+          barStyle: 'connected',
+          barButtons: ['library', 'tracking', 'download', 'selectChapters', 'webView'],
+        },
+      },
+    },
+    async (p) => {
+      await p.waitForTimeout(1200);
+    },
+  ],
+  [
+    'manga-edit',
+    '/manga/1',
+    { mode: 'manga', ...current, titlePages: { manga: { barButtons: ['library', 'tracking', 'edit'] } } },
+    async (p) => {
+      await p.waitForTimeout(800);
+      await p.getByRole('button', { name: 'Edit', exact: true }).first().click();
+      await p.waitForTimeout(600);
+    },
+  ],
+  ['sources-manga', '/sources?kind=manga', { mode: 'manga', ...current }],
   ['sources-movies', '/sources?kind=movies', { mode: 'movies' }],
   ['sources-all', '/sources?kind=all', { ...novels, mode: 'manga' }],
+  [
+    'sources-pinned',
+    '/sources?kind=manga',
+    { mode: 'manga', ...current },
+    async (p) => {
+      await p.getByRole('button', { name: 'Options for Atlas Scans' }).click();
+      await p.getByRole('menuitem', { name: 'Pin' }).click();
+      await p.waitForTimeout(400);
+    },
+  ],
+  ['sources-health', '/sources/health', { mode: 'manga', ...current }],
   ['sources-movies-tv', '/sources?kind=movies', { mode: 'movies', seenRelease: novels.seenRelease }],
   ['sources-anime', '/sources?kind=anime', { mode: 'anime', seenRelease: novels.seenRelease }],
   [
@@ -88,7 +317,7 @@ const screens = [
     },
   ],
   ['library-anime', '/library', { mode: 'anime' }],
-  ['discover-anime', '/discover', { mode: 'anime' }],
+  ['discover-anime', '/discover', { mode: 'anime', ...current }],
   [
     'search',
     '/search',
@@ -643,6 +872,84 @@ const screens = [
       if (more) await more(p);
     },
   ]),
+  [
+    'live-text-download',
+    '/reader?mock',
+    current,
+    async (p) => {
+      await p.waitForTimeout(600);
+      await p.keyboard.press('l');
+      await p.waitForTimeout(700);
+    },
+  ],
+  [
+    'live-text-selected',
+    '/reader?mock',
+    current,
+    async (p) => {
+      await p.waitForTimeout(600);
+      await p.keyboard.press('l');
+      await p.getByRole('button', { name: /Download/ }).click();
+      await p.getByText('Select text with the mouse').waitFor({ timeout: 8000 });
+      const line = p.locator('.live .line').first();
+      const box = await line.boundingBox();
+      await p.mouse.move(box.x + 2, box.y + box.height / 2);
+      await p.mouse.down();
+      await p.mouse.move(box.x + box.width * 0.6, box.y + box.height / 2, { steps: 8 });
+      await p.mouse.up();
+    },
+  ],
+  [
+    'parity-e-reader-panel',
+    '/reader?mock',
+    current,
+    async (p) => {
+      await p.waitForTimeout(600);
+      await p.keyboard.press('s');
+      await p.waitForTimeout(500);
+      await p.getByRole('radio', { name: '30 m' }).click();
+      await p.getByLabel('Enhance low-resolution pages').scrollIntoViewIfNeeded();
+    },
+  ],
+  [
+    'parity-e-reader-sleep',
+    '/reader?mock',
+    current,
+    async (p) => {
+      await p.waitForTimeout(600);
+      await p.keyboard.press('s');
+      await p.waitForTimeout(400);
+      await p.getByRole('radio', { name: 'Chapter' }).click();
+      await p.keyboard.press('Escape');
+      await p.keyboard.press('End');
+      await p.waitForTimeout(900);
+    },
+  ],
+  [
+    'parity-e-send-to-tv',
+    '/settings/sync',
+    current,
+    async (p) => {
+      await p.getByRole('button', { name: 'Send…' }).click();
+      await p
+        .getByLabel("The code's link")
+        .fill('yorin-transfer://192.168.1.20:41234?t=abc&k=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&v=1');
+      await p.getByRole('button', { name: 'Continue' }).click();
+      await p.waitForTimeout(600);
+    },
+  ],
+  [
+    'parity-e-paperback',
+    '/settings/sync',
+    current,
+    async (p) => {
+      await p.evaluate(() => localStorage.setItem('yorin-mock-pick', 'pas4'));
+      await p.getByRole('button', { name: 'Choose file…' }).click();
+      await p.waitForTimeout(1600);
+      await p.getByRole('button', { name: 'Restore', exact: true }).click();
+      await p.waitForTimeout(2600);
+    },
+  ],
   ['ds', '/dev/ds', {}],
   ['home-narrow', '/', { mode: 'anime' }, null, { width: 980, height: 640 }],
   ['home-ultrawide', '/', { mode: 'movies' }, null, { width: 2560, height: 1080 }],

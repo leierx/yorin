@@ -159,7 +159,7 @@ fun NovelReaderSettingsSheet(model: NovelReaderModel, onDismiss: () -> Unit) {
             Column(Modifier.heightIn(min = 420.dp)) {
                 when (current) {
                     Section.TEXT -> TextSection(settings, model, change)
-                    Section.PAGE -> PageSection(settings, change)
+                    Section.PAGE -> PageSection(settings, model, change)
                     Section.TURNING -> TurningSection(settings, change)
                     Section.STATUS -> StatusSection(settings, change)
                     Section.COLOURS -> ColourSection(settings, change)
@@ -438,7 +438,7 @@ private val FONT_TYPES = arrayOf(
 )
 
 @Composable
-private fun PageSection(settings: NovelReaderSettings, change: Change) {
+private fun PageSection(settings: NovelReaderSettings, model: NovelReaderModel, change: Change) {
     GroupedSection(modifier = Modifier.padding(top = 8.dp)) {
         SliderRow(MR.strings.novels_rs_margin_h, settings, "marginH", change, suffix = " px")
         GroupedDivider(startInset = 16.dp)
@@ -469,13 +469,14 @@ private fun PageSection(settings: NovelReaderSettings, change: Change) {
         GroupedDivider(startInset = 16.dp)
         PickerRow(
             title = stringResource(MR.strings.novels_layout),
-            ids = listOf("paged", "scroll"),
+            ids = NovelReaderModel.ReadingMode.entries.map { it.name },
             labels = listOf(
                 stringResource(MR.strings.novels_layout_paged),
                 stringResource(MR.strings.novels_layout_scroll),
+                stringResource(MR.strings.novels_layout_continuous),
             ),
-            selected = settings.string("mode"),
-        ) { change("mode", it) }
+            selected = model.readingMode.name,
+        ) { model.setReadingMode(NovelReaderModel.ReadingMode.valueOf(it)) }
     }
 }
 

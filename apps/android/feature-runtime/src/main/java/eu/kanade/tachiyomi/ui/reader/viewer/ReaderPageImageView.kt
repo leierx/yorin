@@ -155,7 +155,9 @@ open class ReaderPageImageView @JvmOverloads constructor(
             scale == minScale
         ) {
             handler?.postDelayed(500) {
-                val point = when (config.zoomStartPosition) {
+                // The config can be cleared while the delay runs
+                val zoomStart = this@ReaderPageImageView.config?.zoomStartPosition ?: return@postDelayed
+                val point = when (zoomStart) {
                     ZoomStartPosition.LEFT -> if (forward) PointF(0F, 0F) else PointF(sWidth.toFloat(), 0F)
                     ZoomStartPosition.RIGHT -> if (forward) PointF(sWidth.toFloat(), 0F) else PointF(0F, 0F)
                     ZoomStartPosition.CENTER -> center

@@ -12,6 +12,7 @@ import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.Extension
+import eu.kanade.tachiyomi.extension.model.awaitFinished
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.await
 import eu.kanade.tachiyomi.network.awaitSuccess
@@ -224,7 +225,7 @@ class SourcesViewModel(
             AvailableSource(
                 id = "novel:${entry.pluginId}",
                 name = entry.name,
-                lang = entry.lang,
+                lang = entry.languageCode,
                 runnable = true,
                 installed = entry.pluginId in installed,
                 kind = SourceKind.NOVELS,
@@ -347,8 +348,9 @@ class SourcesViewModel(
     private suspend fun run(source: AvailableSource) {
         when (val origin = source.origin) {
             is SourceOrigin.Apk -> {
-                val last = extensionManager.installExtension(origin.extension).first { it.isCompleted() }
-                check(last != ApkStep.Error) { "Install failed" }
+                check(extensionManager.installExtension(origin.extension).awaitFinished() != ApkStep.Error) {
+                    "Install failed"
+                }
             }
             is SourceOrigin.Js -> jsManager.install(origin.info)
             is SourceOrigin.Aniyomi -> check(aniyomi.installNow(origin.extension) != ApkStep.Error) {
@@ -374,13 +376,7 @@ class SourcesViewModel(
                 }
             }
             if (blocked.isNotEmpty()) askInstallPermission.value = true
-            for (key in allowed) {
-                setStep(key, InstallStep.WORKING)
-                val ok = runCatching { updateOne(key) }
-                    .onFailure { if (it is CancellationException) throw it }
-                    .isSuccess
-                setStep(key, if (ok) InstallStep.DONE else InstallStep.FAILED)
-            }
+            runUpdates(allowed.toSet(), ::setStep, ::updateOne)
             loadNovels()
         }
     }
@@ -389,9 +385,9 @@ class SourcesViewModel(
         when {
             key.startsWith("manga-ext:") -> {
                 val installed = installedApk(key.removePrefix("manga-ext:")) ?: return
-                // Empty when the listing has no newer version any more
-                val last = extensionManager.updateExtension(installed).firstOrNull { it.isCompleted() }
-                check(last != ApkStep.Error) { "Update failed" }
+                check(extensionManager.updateExtension(installed).awaitFinished() != ApkStep.Error) {
+                    "Update failed"
+                }
             }
             key.startsWith("js-ext:") -> {
                 val pkg = key.removePrefix("js-ext:")
@@ -639,7 +635,7 @@ class SourcesViewModel(
         }
         if (cloudStream.state.value.installed) {
             cloudStream.addRepository(info.url)
-            return AddState.Closed
+            return if (cloudStream.state.value.updateRequired) AddState.CloudStreamUpdate(link) else AddState.Closed
         }
         return AddState.CloudStream(link, info)
     }
@@ -818,7 +814,7 @@ class SourcesViewModel(
             AvailableSource(
                 id = "novel:${entry.pluginId}",
                 name = entry.name,
-                lang = entry.lang,
+                lang = entry.languageCode,
                 runnable = true,
                 installed = entry.pluginId in installed,
                 kind = SourceKind.NOVELS,
@@ -969,5 +965,24 @@ class SourcesViewModel(
         const val PROBE_BYTES = 64
         const val MAX_BODY = 24 * 1024 * 1024
         val ACTIVE = setOf(InstallStep.QUEUED, InstallStep.WORKING)
+    }
+}
+
+/**
+ * Runs [update] for every key in turn: all rows show as waiting at once, and a failure marks its row without
+ * stopping the rest.
+ */
+internal suspend fun runUpdates(
+    keys: Collection<String>,
+    setStep: (String, InstallStep) -> Unit,
+    update: suspend (String) -> Unit,
+) {
+    keys.forEach { setStep(it, InstallStep.QUEUED) }
+    for (key in keys) {
+        setStep(key, InstallStep.WORKING)
+        val ok = runCatching { update(key) }
+            .onFailure { if (it is CancellationException) throw it }
+            .isSuccess
+        setStep(key, if (ok) InstallStep.DONE else InstallStep.FAILED)
     }
 }

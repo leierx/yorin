@@ -241,7 +241,7 @@ fun TrackerSearch(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(
-                            items = availableTracks,
+                            items = availableTracks.distinctBy { it.hashCode() },
                             key = { it.hashCode() },
                         ) {
                             SearchResultItem(

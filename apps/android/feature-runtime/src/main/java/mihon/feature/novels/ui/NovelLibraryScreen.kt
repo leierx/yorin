@@ -27,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -43,6 +44,7 @@ import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.tabRootScrollBehavior
 import eu.kanade.tachiyomi.ui.main.LaunchReadyHost
 import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import mihon.feature.managesources.ManageSourcesScreen
 import mihon.feature.media.ui.MediaMode
@@ -54,11 +56,14 @@ import mihon.feature.sources.SourceKind
 import mihon.feature.sources.SourcesScreen
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
+import mihon.icons.materialsymbols.rounded.Autorenew
 import mihon.icons.materialsymbols.rounded.Book
 import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.Delete
 import mihon.icons.materialsymbols.rounded.Folder
 import mihon.icons.materialsymbols.rounded.Public
+import mihon.icons.materialsymbols.rounded.Refresh
+import mihon.icons.materialsymbols.rounded.Sync
 import mihon.icons.materialsymbols.rounded.Tune
 import shiori.domain.novel.model.LibraryNovel
 import tachiyomi.core.common.i18n.stringResource
@@ -93,6 +98,11 @@ fun NovelLibraryScreen() {
     var menuFor by remember { mutableStateOf<LibraryNovel?>(null) }
     val sort by preferences.librarySort.collectAsState()
     val descending by preferences.librarySortDescending.collectAsState()
+
+    val scope = rememberCoroutineScope()
+    val updatingLibrary = stringResource(MR.strings.updating_library)
+    val updatingCategory = stringResource(MR.strings.updating_category)
+    val noEntries = stringResource(MR.strings.information_no_entries_found)
 
     LaunchedEffect(Unit) { (context as? LaunchReadyHost)?.ready = true }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -143,6 +153,38 @@ fun NovelLibraryScreen() {
                                 title = stringResource(MR.strings.action_display),
                                 icon = MaterialSymbols.Rounded.Tune,
                                 onClick = { sortSheet = true },
+                            ),
+                            AppBar.OverflowAction(
+                                title = stringResource(MR.strings.action_update_library),
+                                icon = MaterialSymbols.Rounded.Refresh,
+                                onClick = {
+                                    viewModel.refresh()
+                                    scope.launch { snackbar.showSnackbar(updatingLibrary) }
+                                },
+                            ),
+                            AppBar.OverflowAction(
+                                title = stringResource(MR.strings.action_update_category),
+                                icon = MaterialSymbols.Rounded.Sync,
+                                onClick = {
+                                    viewModel.refreshCategory()
+                                    scope.launch {
+                                        snackbar.showSnackbar(
+                                            if (state.categoryId != null) updatingCategory else updatingLibrary,
+                                        )
+                                    }
+                                },
+                            ),
+                            AppBar.OverflowAction(
+                                title = stringResource(MR.strings.action_open_random_manga),
+                                icon = MaterialSymbols.Rounded.Autorenew,
+                                onClick = {
+                                    val id = viewModel.randomEntry()
+                                    if (id != null) {
+                                        navigator.push(NovelDetailScreen(id))
+                                    } else {
+                                        scope.launch { snackbar.showSnackbar(noEntries) }
+                                    }
+                                },
                             ),
                             AppBar.OverflowAction(
                                 title = stringResource(MR.strings.manage_sources),

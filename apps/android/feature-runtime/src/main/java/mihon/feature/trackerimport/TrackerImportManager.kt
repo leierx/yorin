@@ -129,7 +129,8 @@ class TrackerImportManager(
             .associate { api -> api.trackerId to fetch(api.name) { api.list() }.filter(mediaImporter::isTv) }
 
         val novels = if (mediaPreferences.novelsEnabled.get()) {
-            novelTracking.loggedIn().associate { api -> api.trackerId to fetch(api.name) { api.list() } }
+            novelTracking.loggedIn().filter { it.canImport }
+                .associate { api -> api.trackerId to fetch(api.name) { api.list() } }
         } else {
             emptyMap()
         }

@@ -51,3 +51,7 @@ graphify-out/
 
 # The Discord Social SDK wiring (scripts/discord-sdk.sh); the SDK itself is never in the repo
 apps/ios/Config/Discord.local.xcconfig
+
+# JVM crash dumps (local paths and environment)
+hs_err_pid*.log
+replay_pid*.log

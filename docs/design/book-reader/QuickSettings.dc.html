@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Book reader, quick settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,600&display=swap">
+<style>
+body{margin:0}
+.chip{height:36px;border-radius:18px;border:0;background:rgba(255,255,255,0.14);color:#fff;font:600 13px -apple-system,system-ui,sans-serif;padding:0 14px;display:flex;align-items:center;gap:6px;cursor:pointer}
+.chip.on{background:#FFC27A;color:#2A1C0C}
+.lab{color:rgba(255,255,255,0.72);font-size:11px;font-weight:700;letter-spacing:0.8px}
+.row{display:flex;align-items:center;justify-content:space-between;min-height:44px}
+.sw{width:50px;height:50px;border-radius:25px;border:2px solid transparent;display:flex;align-items:center;justify-content:center;font:600 17px Newsreader,Georgia,serif;cursor:pointer;padding:0}
+</style>
+</helmet>
+<div style="width:390px;height:844px;position:relative;overflow:hidden;background:#F3E7D0;font-family:-apple-system,system-ui,sans-serif">
+<div style="position:absolute;inset:0;padding:24px 26px 0;color:#3E3226;font-family:Newsreader,Georgia,serif;font-size:19px;line-height:1.62">
+<p style="margin:0 0 16px">The rain found them on the third switchback, a fine grey rain that did not fall so much as hang in the air and wait for someone to walk into it.</p>
+<p style="margin:0">Mira pulled her hood lower. Below, the valley had already vanished; above, the pass was a pale notch in the cloud.</p>
+</div>
+<div style="position:absolute;left:0;right:0;bottom:0;border-radius:28px 28px 0 0;background:rgba(22,22,26,0.78);backdrop-filter:blur(24px) saturate(1.4);-webkit-backdrop-filter:blur(24px) saturate(1.4);border-top:1px solid rgba(255,255,255,0.12);padding:10px 18px 34px;display:flex;flex-direction:column;gap:14px;color:#fff">
+<div style="width:36px;height:5px;border-radius:3px;background:rgba(255,255,255,0.35);align-self:center"></div>
+<div style="display:flex;background:rgba(255,255,255,0.1);border-radius:12px;padding:3px">
+<button style="flex:1;height:32px;border:0;border-radius:9px;background:rgba(255,255,255,0.22);color:#fff;font:600 13px -apple-system,system-ui,sans-serif">Reading</button>
+<button style="flex:1;height:32px;border:0;border-radius:9px;background:transparent;color:rgba(255,255,255,0.75);font:600 13px -apple-system,system-ui,sans-serif">Text</button>
+<button style="flex:1;height:32px;border:0;border-radius:9px;background:transparent;color:rgba(255,255,255,0.75);font:600 13px -apple-system,system-ui,sans-serif">Colours</button>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px">
+<div class="lab">MODE</div>
+<div style="display:flex;gap:8px">
+<button class="chip">Paged</button>
+<button class="chip">Scroll</button>
+<button class="chip on">Continuous</button>
+</div>
+<div style="font-size:12px;color:rgba(255,255,255,0.72)">Chapters follow each other as you scroll, like the manga long strip.</div>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px">
+<div class="lab">TEXT SIZE</div>
+<div style="display:flex;align-items:center;gap:12px">
+<button aria-label="Smaller text" style="width:44px;height:44px;border-radius:22px;border:0;background:rgba(255,255,255,0.14);color:#fff;font:600 14px Newsreader,Georgia,serif">A</button>
+<div style="flex:1;position:relative;height:18px;display:flex;align-items:center">
+<div style="height:4px;width:100%;border-radius:2px;background:rgba(255,255,255,0.25)"></div>
+<div style="position:absolute;width:40%;height:4px;border-radius:2px;background:#FFC27A"></div>
+<div style="position:absolute;left:calc(40% - 9px);width:18px;height:18px;border-radius:9px;background:#fff"></div>
+</div>
+<button aria-label="Larger text" style="width:44px;height:44px;border-radius:22px;border:0;background:rgba(255,255,255,0.14);color:#fff;font:600 21px Newsreader,Georgia,serif">A</button>
+</div>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px">
+<div class="lab">THEME</div>
+<div style="display:flex;justify-content:space-between">
+<button class="sw" aria-label="Paper" style="background:#FBF8F1;color:#1E1B16">Aa</button>
+<button class="sw" aria-label="Sepia" style="background:#F3E7D0;color:#3E3226;border-color:#FFC27A;box-shadow:0 0 0 2px rgba(22,22,26,0.78) inset">Aa</button>
+<button class="sw" aria-label="Night" style="background:#1B1C21;color:#D8D4CC;border-color:rgba(255,255,255,0.18)">Aa</button>
+<button class="sw" aria-label="Black" style="background:#000;color:#CFCAC0;border-color:rgba(255,255,255,0.18)">Aa</button>
+<button class="sw" aria-label="Custom colours" style="background:rgba(255,255,255,0.14);color:#fff;border-color:rgba(255,255,255,0.18)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+</div>
+</div>
+<div class="row"><span style="font-size:15px">Keep screen on</span>
+<div style="width:51px;height:31px;border-radius:16px;background:#FFC27A;position:relative"><div style="position:absolute;right:2px;top:2px;width:27px;height:27px;border-radius:14px;background:#fff"></div></div>
+</div>
+<button style="height:46px;border-radius:14px;border:0;background:rgba(255,255,255,0.14);color:#fff;font:600 15px -apple-system,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;gap:8px">All reader settings
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

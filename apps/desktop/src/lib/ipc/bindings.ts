@@ -75,7 +75,26 @@ export const commands = {
 	/**  "Custom update frequency": check this title every `days` days (1–28), or 0 to go back to the estimate. */
 	mangaSetFetchInterval: (mangaId: number, days: number, options?: InvokeOptions) => __TAURI_INVOKE<UpdateScheduleInfo_Serialize>("manga_set_fetch_interval", { mangaId, days }, options),
 	mangaChapters: (mangaId: number, options?: InvokeOptions) => __TAURI_INVOKE<ChapterRow_Serialize[]>("manga_chapters", { mangaId }, options),
+	/**  What a library update would check and what it would skip, by Settings › Library › Global update. */
+	libraryUpdatePreview: (options?: InvokeOptions) => __TAURI_INVOKE<UpdatePreviewEntry_Serialize[]>("library_update_preview", undefined, options),
+	/**  "Never update this" / "Always update" from the update preview. */
+	mangaSetNeverUpdate: (mangaId: number, never: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("manga_set_never_update", { mangaId, never }, options),
+	libraryReleaseDates: (options?: InvokeOptions) => __TAURI_INVOKE<ReleaseDates[]>("library_release_dates", undefined, options),
+	/**
+	 *  Stored titles outside the library for these series keys (`source\nurl`): the binge queue and top lists show them
+	 *  like iOS.
+	 */
+	libraryStoredSeries: (keys: string[], options?: InvokeOptions) => __TAURI_INVOKE<LibraryEntry_Serialize[]>("library_stored_series", { keys }, options),
 	mangaSetFavorite: (mangaId: number, favorite: boolean, categoryIds: number[], options?: InvokeOptions) => __TAURI_INVOKE<null>("manga_set_favorite", { mangaId, favorite, categoryIds }, options),
+	mangaSourceInfo: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<MangaSourceInfo_Serialize>("manga_source_info", { id }, options),
+	/**  Saves the user's edits to a title and its cover (iOS `EditMangaSheet`). */
+	mangaEditSave: (id: number, edit: MangaInfoEdit_Deserialize, cover: CoverChange, options?: InvokeOptions) => __TAURI_INVOKE<null>("manga_edit_save", { id, edit, cover }, options),
+	/**  "Reset to source info": drops the edits and puts the source's values back. */
+	mangaEditReset: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("manga_edit_reset", { id }, options),
+	/**  A small preview (a data URL) of an image the user picked, before it is saved as a cover. */
+	coverPreview: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("cover_preview", { path }, options),
+	/**  Hides (or shows again) scanlators' chapters on a title. */
+	mangaSetExcludedScanlators: (id: number, names: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("manga_set_excluded_scanlators", { id, names }, options),
 	chaptersSetRead: (chapterIds: number[], read: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("chapters_set_read", { chapterIds, read }, options),
 	chaptersSetBookmark: (chapterIds: number[], bookmark: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("chapters_set_bookmark", { chapterIds, bookmark }, options),
 	chaptersMarkPreviousRead: (chapterId: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("chapters_mark_previous_read", { chapterId }, options),
@@ -103,6 +122,26 @@ export const commands = {
 	readerSaveProgress: (chapterId: number, page: number, total: number, read: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("reader_save_progress", { chapterId, page, total, read }, options),
 	readerSetBookmarks: (chapterId: number, pages: number[], options?: InvokeOptions) => __TAURI_INVOKE<null>("reader_set_bookmarks", { chapterId, pages }, options),
 	historyList: (limit: number, offset: number, query: string, options?: InvokeOptions) => __TAURI_INVOKE<HistoryEntry_Serialize[]>("history_list", { limit, offset, query }, options),
+	/**  Reading history, finishes, reading time per day and the series behind them: the input of stats, year in review and recaps. */
+	statsData: (options?: InvokeOptions) => __TAURI_INVOKE<ReadingStatsData_Serialize>("stats_data", undefined, options),
+	/**  The queue's series for today's reading plan, by `source\nurl` (those in the library database). */
+	planSeries: (keys: string[], options?: InvokeOptions) => __TAURI_INVOKE<PlanSeries_Serialize[]>("plan_series", { keys }, options),
+	/**  Chapters first finished from `from` up to `to` (ms), with their series keys. */
+	planFinishes: (from: number | null, to: number | null, options?: InvokeOptions) => __TAURI_INVOKE<PlanFinish[]>("plan_finishes", { from, to }, options),
+	/**  One series' reading record (time, finishes, first and last read) for its page. */
+	seriesReading: (mangaId: number, options?: InvokeOptions) => __TAURI_INVOKE<SeriesReading_Serialize>("series_reading", { mangaId }, options),
+	/**  The reader's active reading time of a chapter since it last reported, by local day. */
+	readingTimeRecord: (chapterId: number, days: ReadingDayRow[], options?: InvokeOptions) => __TAURI_INVOKE<null>("reading_time_record", { chapterId, days }, options),
+	/**  A series' cover as a `data:` URL, so a canvas can draw it without being tainted (recap pictures). */
+	coverDataUrl: (mangaId: number, options?: InvokeOptions) => __TAURI_INVOKE<string>("cover_data_url", { mangaId }, options),
+	/**  Whether a PIN is set on this computer. */
+	habitPinExists: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("habit_pin_exists", undefined, options),
+	/**  Sets (or changes) the PIN: 4 to 6 digits. */
+	habitPinSet: (pin: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("habit_pin_set", { pin }, options),
+	/**  Whether `pin` is the PIN. */
+	habitPinCheck: (pin: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("habit_pin_check", { pin }, options),
+	/**  Forgets the PIN (the lock turned off, or the 24-hour reset ran out). */
+	habitPinClear: (options?: InvokeOptions) => __TAURI_INVOKE<null>("habit_pin_clear", undefined, options),
 	historyRemove: (chapterId: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("history_remove", { chapterId }, options),
 	historyClear: (options?: InvokeOptions) => __TAURI_INVOKE<null>("history_clear", undefined, options),
 	updatesList: (limit: number, offset: number, options?: InvokeOptions) => __TAURI_INVOKE<UpdateEntry_Serialize[]>("updates_list", { limit, offset }, options),
@@ -114,13 +153,24 @@ export const commands = {
 	 *  title regardless ("Update everything").
 	 */
 	libraryUpdateStart: (categoryId: number | null, everything: boolean | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("library_update_start", { categoryId, everything }, options),
+	readingPaceSamples: (options?: InvokeOptions) => __TAURI_INVOKE<ReadingPaceSample[]>("reading_pace_samples", undefined, options),
+	liveTextStatus: (options?: InvokeOptions) => __TAURI_INVOKE<LiveTextStatus>("live_text_status", undefined, options),
+	/**  Downloads the models (progress on `live-text://progress`), verifying each before it is kept. */
+	liveTextDownload: (options?: InvokeOptions) => __TAURI_INVOKE<null>("live_text_download", undefined, options),
+	/**  The text of a page by its image address (`yorin://…/page/<chapter>/<index>`), kept per page. */
+	liveTextRead: (src: string, options?: InvokeOptions) => __TAURI_INVOKE<TextLine[]>("live_text_read", { src }, options),
+	/**  Reads a pasted code; fails with the message the sheet shows when it isn't a Yorin TV code. */
+	tvInvite: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<TvInvite>("tv_invite", { text }, options),
+	tvSend: (text: string, options: TvSendOptions, _options?: InvokeOptions) => __TAURI_INVOKE<null>("tv_send", { text, options }, _options),
 	backupPreview: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<BackupPreview_Serialize>("backup_preview", { path }, options),
-	backupRestore: (path: string, options: RestoreOptions, _options?: InvokeOptions) => __TAURI_INVOKE<RestoreSummary>("backup_restore", { path, options }, _options),
+	backupRestore: (path: string, options: RestoreOptions, _options?: InvokeOptions) => __TAURI_INVOKE<RestoreSummary_Serialize>("backup_restore", { path, options }, _options),
 	backupExport: (path: string, options: ExportOptions, _options?: InvokeOptions) => __TAURI_INVOKE<null>("backup_export", { path, options }, _options),
 	localImport: (paths: string[], options?: InvokeOptions) => __TAURI_INVOKE<LocalImportResult>("local_import", { paths }, options),
 	dialogPickFile: (title: string, extensions: string[], options?: InvokeOptions) => __TAURI_INVOKE<string | null>("dialog_pick_file", { title, extensions }, options),
 	dialogPickFolder: (title: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("dialog_pick_folder", { title }, options),
 	dialogSaveFile: (title: string, defaultName: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("dialog_save_file", { title, defaultName }, options),
+	/**  Writes a picture the user chose a place for (a recap's PNG from the save dialog); `data` is base64. */
+	fileWriteBase64: (path: string, data: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("file_write_base64", { path, data }, options),
 	openExternal: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_external", { url }, options),
 	/**
 	 *  The visible challenge window (plan §2.4): the user completes the site's check themselves; when they close
@@ -142,8 +192,23 @@ export const commands = {
 	 *  starting at `skip` (Search's "Show all" grid pages through it). Catalogs without `skip` answer only `skip` 0.
 	 */
 	mediaCatalogPage: (rowId: string, skip: number, options?: InvokeOptions) => __TAURI_INVOKE<MediaCard_Serialize[]>("media_catalog_page", { rowId, skip }, options),
+	/**
+	 *  An add-on opened as a source: the first page of each catalog (the shelves) and whether it searches. A shelf that
+	 *  fails stays empty; the page shows the rest.
+	 */
+	mediaAddonBrowse: (key: string, options?: InvokeOptions) => __TAURI_INVOKE<AddonBrowse_Serialize>("media_addon_browse", { key }, options),
+	/**  The next page of one shelf from `skip` (empty at the end, or for a catalog without `skip`). */
+	mediaAddonPage: (key: string, shelfId: string, skip: number, options?: InvokeOptions) => __TAURI_INVOKE<MediaCard_Serialize[]>("media_addon_page", { key, shelfId, skip }, options),
+	/**  Search within one add-on: every catalog of it that searches, one card per title. */
+	mediaAddonSearch: (key: string, query: string, options?: InvokeOptions) => __TAURI_INVOKE<MediaCard_Serialize[]>("media_addon_search", { key, query }, options),
 	mediaSearch: (provider: string, query: string, page: number, options?: InvokeOptions) => __TAURI_INVOKE<MediaCard_Serialize[]>("media_search", { provider, query, page }, options),
-	mediaSearchAll: (mode: string, query: string, options?: InvokeOptions) => __TAURI_INVOKE<MediaHomeRow_Serialize[]>("media_search_all", { mode, query }, options),
+	/**
+	 *  The providers the global search asks for `mode`, in display order: anime has AniList's catalog first, then each
+	 *  anime source; movies and TV have your own servers first, then Stremio catalogs, then the other sources.
+	 */
+	mediaSearchProviders: (mode: string, options?: InvokeOptions) => __TAURI_INVOKE<SearchProvider[]>("media_search_providers", { mode }, options),
+	/**  One provider's search as a row (`None` when it found nothing), capped at 25 s: a slow one answers `Timeout`. */
+	mediaSearchOne: (provider: string, name: string, query: string, options?: InvokeOptions) => __TAURI_INVOKE<MediaHomeRow_Serialize | null>("media_search_one", { provider, name, query }, options),
 	stremioAddons: (options?: InvokeOptions) => __TAURI_INVOKE<StremioAddon_Serialize[]>("stremio_addons", undefined, options),
 	stremioPreview: (link: string, options?: InvokeOptions) => __TAURI_INVOKE<StremioPreview_Serialize>("stremio_preview", { link }, options),
 	stremioInstall: (link: string, options?: InvokeOptions) => __TAURI_INVOKE<StremioAddon_Serialize>("stremio_install", { link }, options),
@@ -588,6 +653,12 @@ export const commands = {
 	trackerImportRun: (items: ImportItem_Deserialize[], sourceIds: string[], options?: InvokeOptions) => __TAURI_INVOKE<ImportResult_Serialize[]>("tracker_import_run", { items, sourceIds }, options),
 	/**  The Discover rows for a mode (`manga`, `anime`, `movies`). */
 	discoverRows: (mode: string, options?: InvokeOptions) => __TAURI_INVOKE<DiscoverRow_Serialize[]>("discover_rows", { mode }, options),
+	/**
+	 *  "More like this" on a manga page (iOS `RecommendationsModel`): AniList's recommendations for the series, by its
+	 *  tracked AniList entry, otherwise AniList's best match for `title`. Public, so it needs no login. Cached 6 h; a
+	 *  failed request is an error the page offers to retry, an unknown series is an empty row.
+	 */
+	mangaRecommendations: (mangaId: number, title: string, options?: InvokeOptions) => __TAURI_INVOKE<DiscoverCard_Serialize[]>("manga_recommendations", { mangaId, title }, options),
 	/**  Anime airing from `from` (ms) for `days` days, soonest first (AniList schedule, cached 1 h). */
 	discoverSchedule: (from: number | null, days: number, options?: InvokeOptions) => __TAURI_INVOKE<AiringSlot_Serialize[]>("discover_schedule", { from, days }, options),
 	/**
@@ -895,6 +966,51 @@ export type Activity_Serialize = {
 	createdAt: number | null,
 };
 
+export type AddonBrowse = AddonBrowse_Serialize | AddonBrowse_Deserialize;
+
+export type AddonBrowse_Deserialize = {
+	key: string,
+	name: string,
+	logo?: string | null,
+	searchable: boolean,
+	shelves: AddonShelf_Deserialize[],
+};
+
+export type AddonBrowse_Serialize = {
+	key: string,
+	name: string,
+	logo: string | null,
+	searchable: boolean,
+	shelves: AddonShelf_Serialize[],
+};
+
+export type AddonModes = {
+	anime: boolean,
+	moviesTV: boolean,
+};
+
+export type AddonShelf = AddonShelf_Serialize | AddonShelf_Deserialize;
+
+export type AddonShelf_Deserialize = {
+	/**  `<type>/<catalog id>`. */
+	id: string,
+	name: string,
+	type: string,
+	/**  The catalog pages with `skip`. */
+	pages: boolean,
+	items: MediaCard_Deserialize[],
+};
+
+export type AddonShelf_Serialize = {
+	/**  `<type>/<catalog id>`. */
+	id: string,
+	name: string,
+	type: string,
+	/**  The catalog pages with `skip`. */
+	pages: boolean,
+	items: MediaCard_Serialize[],
+};
+
 export type Ahead = {
 	tracker: TrackerId,
 	progress: number | null,
@@ -1175,6 +1291,15 @@ export type Category = {
 	flags: number,
 };
 
+/**  A chapter's first finish (`chapter_finishes`), as iOS `ChapterFinish`. */
+export type ChapterFinishRow = {
+	chapterId: number,
+	mangaId: number,
+	finishedAt: number | null,
+	chapterName: string,
+	chapterNumber: number | null,
+};
+
 export type ChapterRow = ChapterRow_Serialize | ChapterRow_Deserialize;
 
 export type ChapterRow_Deserialize = {
@@ -1392,6 +1517,11 @@ export type CorePrefs_Serialize = {
 	discord: DiscordPrefs_Serialize,
 	libraryUpdate: LibraryUpdatePrefs_Serialize,
 };
+
+/**  What saving the edit sheet does to the cover. */
+export type CoverChange = { kind: "keep" } | 
+/**  An image file the user picked. */
+{ kind: "set"; path: string } | { kind: "reset" };
 
 export type Dashboard = Dashboard_Serialize | Dashboard_Deserialize;
 
@@ -2059,6 +2189,8 @@ export type LibraryEntry_Deserialize = {
 	id: number,
 	sourceId: string,
 	sourceName: string,
+	/**  The title's URL on its source: with the source id it names the series across devices (`source\nurl`). */
+	url: string,
 	title: string,
 	author?: string | null,
 	thumbnailUrl?: string | null,
@@ -2085,6 +2217,8 @@ export type LibraryEntry_Serialize = {
 	id: number,
 	sourceId: string,
 	sourceName: string,
+	/**  The title's URL on its source: with the source id it names the series across devices (`source\nurl`). */
+	url: string,
 	title: string,
 	author: string | null,
 	thumbnailUrl: string | null,
@@ -2205,6 +2339,12 @@ export type Link = {
 	url: string,
 };
 
+export type LiveTextStatus = {
+	ready: boolean,
+	/**  What the first-use download is, in bytes. */
+	downloadBytes: number | null,
+};
+
 export type LocalImportResult = {
 	added: number,
 	titles: string[],
@@ -2220,7 +2360,9 @@ export type LoginKind =
 /**  A code shown in the app, entered on the tracker's site (Simkl). */
 "pin" | 
 /**  A personal API token pasted in the app (Hardcover). */
-"token";
+"token" | 
+/**  The site's own login page in a window; the session cookie or token it leaves is kept (Novel Updates, NovelList). */
+"web";
 
 export type LoginStart = LoginStart_Serialize | LoginStart_Deserialize;
 
@@ -2278,6 +2420,9 @@ export type MangaDetails_Deserialize = {
 	initialized: boolean,
 	lastUpdate?: number | null,
 	dateAdded?: number | null,
+	/**  Chapters from these scanlators are hidden on this title (synced with the phones). */
+	excludedScanlators: string[],
+	hasCustomCover: boolean,
 };
 
 export type MangaDetails_Serialize = {
@@ -2298,6 +2443,67 @@ export type MangaDetails_Serialize = {
 	initialized: boolean,
 	lastUpdate: number | null,
 	dateAdded: number | null,
+	/**  Chapters from these scanlators are hidden on this title (synced with the phones). */
+	excludedScanlators: string[],
+	hasCustomCover: boolean,
+};
+
+/**  What the user typed in the edit sheet. `None` or blank keeps the source's value. */
+export type MangaInfoEdit = MangaInfoEdit_Serialize | MangaInfoEdit_Deserialize;
+
+/**  What the user typed in the edit sheet. `None` or blank keeps the source's value. */
+export type MangaInfoEdit_Deserialize = {
+	title?: string | null,
+	author?: string | null,
+	artist?: string | null,
+	description?: string | null,
+	genres?: string[] | null,
+	status?: number | null,
+};
+
+/**  What the user typed in the edit sheet. `None` or blank keeps the source's value. */
+export type MangaInfoEdit_Serialize = {
+	title: string | null,
+	author: string | null,
+	artist: string | null,
+	description: string | null,
+	genres: string[] | null,
+	status: number | null,
+};
+
+/**  What the edit sheet shows as placeholders: the title as the source has it, and whether there are edits. */
+export type MangaSourceInfo = MangaSourceInfo_Serialize | MangaSourceInfo_Deserialize;
+
+/**  What the edit sheet shows as placeholders: the title as the source has it, and whether there are edits. */
+export type MangaSourceInfo_Deserialize = {
+	title: string,
+	author?: string | null,
+	artist?: string | null,
+	description?: string | null,
+	genres: string[],
+	status: number,
+	hasEdits: boolean,
+	hasCustomCover: boolean,
+	/**  The source's own cover, for "Reset cover" previews. */
+	sourceCoverUrl?: string | null,
+	/**  iOS lets library and Local titles change their cover. */
+	canChangeCover: boolean,
+};
+
+/**  What the edit sheet shows as placeholders: the title as the source has it, and whether there are edits. */
+export type MangaSourceInfo_Serialize = {
+	title: string,
+	author: string | null,
+	artist: string | null,
+	description: string | null,
+	genres: string[],
+	status: number,
+	hasEdits: boolean,
+	hasCustomCover: boolean,
+	/**  The source's own cover, for "Reset cover" previews. */
+	sourceCoverUrl: string | null,
+	/**  iOS lets library and Local titles change their cover. */
+	canChangeCover: boolean,
 };
 
 export type MediaCard = MediaCard_Serialize | MediaCard_Deserialize;
@@ -2312,6 +2518,8 @@ export type MediaCard_Deserialize = {
 	mediaId?: number | null,
 	inLibrary: boolean,
 	caption?: string | null,
+	/**  The add-on (row key) whose catalog or search listed the title: its meta is asked first. */
+	originAddon?: string | null,
 };
 
 export type MediaCard_Serialize = {
@@ -2324,6 +2532,8 @@ export type MediaCard_Serialize = {
 	mediaId: number | null,
 	inLibrary: boolean,
 	caption: string | null,
+	/**  The add-on (row key) whose catalog or search listed the title: its meta is asked first. */
+	originAddon: string | null,
 };
 
 export type MediaCategory = MediaCategory_Serialize | MediaCategory_Deserialize;
@@ -2357,6 +2567,11 @@ export type MediaDetails_Deserialize = {
 	kind: MediaKind,
 	provider: string,
 	sourceName: string,
+	/**
+	 *  The add-on or CloudStream extension the title came from (its meta, else the add-on it was opened from), when
+	 *  not a built-in: the page shows its icon and kind instead of Cinemeta.
+	 */
+	sourceAddon?: SourceAddon_Deserialize | null,
 	url: string,
 	webUrl?: string | null,
 	title: string,
@@ -2402,6 +2617,11 @@ export type MediaDetails_Serialize = {
 	kind: MediaKind,
 	provider: string,
 	sourceName: string,
+	/**
+	 *  The add-on or CloudStream extension the title came from (its meta, else the add-on it was opened from), when
+	 *  not a built-in: the page shows its icon and kind instead of Cinemeta.
+	 */
+	sourceAddon: SourceAddon_Serialize | null,
 	url: string,
 	webUrl: string | null,
 	title: string,
@@ -3763,6 +3983,8 @@ export type OpenCard_Deserialize = {
 	title: string,
 	kind: MediaKind,
 	thumbnailUrl?: string | null,
+	/**  The add-on the card came from (see `MediaCard::origin_addon`). */
+	originAddon?: string | null,
 };
 
 export type OpenCard_Serialize = {
@@ -3771,6 +3993,8 @@ export type OpenCard_Serialize = {
 	title: string,
 	kind: MediaKind,
 	thumbnailUrl: string | null,
+	/**  The add-on the card came from (see `MediaCard::origin_addon`). */
+	originAddon: string | null,
 };
 
 /**  Where a recommended or posted title opens. */
@@ -3786,10 +4010,88 @@ export type PairingView = {
 	qrSvg: string,
 };
 
+/**  A restored Paperback backup (`.pas4`): the counts and each Paperback source's titles to connect. */
+export type PaperbackOutcome = PaperbackOutcome_Serialize | PaperbackOutcome_Deserialize;
+
+/**  A restored Paperback backup (`.pas4`): the counts and each Paperback source's titles to connect. */
+export type PaperbackOutcome_Deserialize = {
+	titles: number,
+	categories: number,
+	chapters: number,
+	read: number,
+	sources: PaperbackSource_Deserialize[],
+};
+
+/**  A restored Paperback backup (`.pas4`): the counts and each Paperback source's titles to connect. */
+export type PaperbackOutcome_Serialize = {
+	titles: number,
+	categories: number,
+	chapters: number,
+	read: number,
+	sources: PaperbackSource_Serialize[],
+};
+
+export type PaperbackSource = PaperbackSource_Serialize | PaperbackSource_Deserialize;
+
+export type PaperbackSource_Deserialize = {
+	/**  The placeholder source id the titles are stored under. */
+	id: string,
+	name: string,
+	titles: number,
+	/**  The installed source with the same name: the suggested migration target. */
+	installedId?: string | null,
+	installedName?: string | null,
+};
+
+export type PaperbackSource_Serialize = {
+	/**  The placeholder source id the titles are stored under. */
+	id: string,
+	name: string,
+	titles: number,
+	/**  The installed source with the same name: the suggested migration target. */
+	installedId: string | null,
+	installedName: string | null,
+};
+
 /**  A provider still being asked. */
 export type PendingProvider = {
 	id: string,
 	name: string,
+};
+
+/**  A chapter first finished in a window, with its series key (iOS `planFinishes`). */
+export type PlanFinish = {
+	series: string,
+	chapter: string,
+};
+
+/**  One queued series for today's plan: where it is and where to read next. */
+export type PlanSeries = PlanSeries_Serialize | PlanSeries_Deserialize;
+
+/**  One queued series for today's plan: where it is and where to read next. */
+export type PlanSeries_Deserialize = {
+	/**  `source\nurl`, as the Binge queue names it. */
+	key: string,
+	mangaId: number,
+	title: string,
+	thumbnailUrl?: string | null,
+	/**  Unread chapters (hidden scanlators left out). */
+	unread: number,
+	/**  The next unread chapter in reading order (oldest first), for "Next in your plan". */
+	nextChapterId?: number | null,
+};
+
+/**  One queued series for today's plan: where it is and where to read next. */
+export type PlanSeries_Serialize = {
+	/**  `source\nurl`, as the Binge queue names it. */
+	key: string,
+	mangaId: number,
+	title: string,
+	thumbnailUrl: string | null,
+	/**  Unread chapters (hidden scanlators left out). */
+	unread: number,
+	/**  The next unread chapter in reading order (oldest first), for "Next in your plan". */
+	nextChapterId: number | null,
 };
 
 /**  What the player shows while it finds and opens a stream: the title's logo over its backdrop, as Stremio does. */
@@ -4169,6 +4471,44 @@ export type ReaderPage_Serialize = {
 	height: number | null,
 };
 
+/**  Active reading time of one day (`reading_days`). */
+export type ReadingDayRow = {
+	day: string,
+	timeRead: number | null,
+};
+
+/**  One read chapter's time and pages, for the personal reading pace (iOS `ReadingPaceSample`). */
+export type ReadingPaceSample = {
+	/**  Milliseconds spent reading it (a float: the bindings have no 64-bit integers). */
+	timeRead: number | null,
+	lastPageRead: number,
+	pagesLeft: number,
+	read: boolean,
+};
+
+/**  One history entry (a chapter's last read and total reading time), as iOS `ReadingSessionEntry`. */
+export type ReadingSession = {
+	mangaId: number,
+	lastRead: number | null,
+	timeRead: number | null,
+};
+
+export type ReadingStatsData = ReadingStatsData_Serialize | ReadingStatsData_Deserialize;
+
+export type ReadingStatsData_Deserialize = {
+	sessions: ReadingSession[],
+	finishes: ChapterFinishRow[],
+	days: ReadingDayRow[],
+	series: StatsSeries_Deserialize[],
+};
+
+export type ReadingStatsData_Serialize = {
+	sessions: ReadingSession[],
+	finishes: ChapterFinishRow[],
+	days: ReadingDayRow[],
+	series: StatsSeries_Serialize[],
+};
+
 export type Recommendation = Recommendation_Serialize | Recommendation_Deserialize;
 
 export type Recommendation_Deserialize = {
@@ -4199,6 +4539,12 @@ export type Recommendation_Serialize = {
 export type Redeem = 
 /**  Approved now (or already was): sync. */
 "approved" | "invalid" | "expired" | "used_up" | "blocked";
+
+/**  When each library title's chapters came out (ms), for the release rhythm and the upcoming week. */
+export type ReleaseDates = {
+	mangaId: number,
+	dates: (number | null)[],
+};
 
 export type ReminderItem = ReminderItem_Serialize | ReminderItem_Deserialize;
 
@@ -4237,7 +4583,9 @@ export type RestoreOptions = {
 	settings: boolean,
 };
 
-export type RestoreSummary = {
+export type RestoreSummary = RestoreSummary_Serialize | RestoreSummary_Deserialize;
+
+export type RestoreSummary_Deserialize = {
 	mangas: number,
 	chapters: number,
 	categories: number,
@@ -4246,6 +4594,21 @@ export type RestoreSummary = {
 	anime: number,
 	episodes: number,
 	errors: string[],
+	/**  Set when the file was a Paperback backup: what to show on its result screen. */
+	paperback?: PaperbackOutcome_Deserialize | null,
+};
+
+export type RestoreSummary_Serialize = {
+	mangas: number,
+	chapters: number,
+	categories: number,
+	history: number,
+	tracks: number,
+	anime: number,
+	episodes: number,
+	errors: string[],
+	/**  Set when the file was a Paperback backup: what to show on its result screen. */
+	paperback: PaperbackOutcome_Serialize | null,
 };
 
 /**  A search result (or a Discover card) on a tracker. */
@@ -4299,6 +4662,12 @@ export type SearchHit_Serialize = {
 	englishTitle: string | null,
 };
 
+/**  One provider the global search asks for a mode (the UI asks each with `media_search_one`). */
+export type SearchProvider = {
+	id: string,
+	name: string,
+};
+
 /**  One season's own art and name, for the season cards. `number` 0 is Specials. */
 export type SeasonArt = SeasonArt_Serialize | SeasonArt_Deserialize;
 
@@ -4316,6 +4685,29 @@ export type SeasonArt_Serialize = {
 	/**  Nil when it is only the generic "Season 2". */
 	name: string | null,
 	posterUrl: string | null,
+};
+
+/**  One series' reading record for its page (iOS `SeriesReadingRecord`). */
+export type SeriesReading = SeriesReading_Serialize | SeriesReading_Deserialize;
+
+/**  One series' reading record for its page (iOS `SeriesReadingRecord`). */
+export type SeriesReading_Deserialize = {
+	/**  Active reading time (ms) spent on its chapters. */
+	timeRead: number | null,
+	/**  When each chapter was first finished. */
+	finishTimes: (number | null)[],
+	firstRead?: number | null,
+	lastRead?: number | null,
+};
+
+/**  One series' reading record for its page (iOS `SeriesReadingRecord`). */
+export type SeriesReading_Serialize = {
+	/**  Active reading time (ms) spent on its chapters. */
+	timeRead: number | null,
+	/**  When each chapter was first finished. */
+	finishTimes: (number | null)[],
+	firstRead: number | null,
+	lastRead: number | null,
 };
 
 /**  One extension of a repository, as the page shows it. */
@@ -4559,6 +4951,22 @@ export type SkipSegmentOut = {
 	endMs: number | null,
 };
 
+export type SourceAddon = SourceAddon_Serialize | SourceAddon_Deserialize;
+
+export type SourceAddon_Deserialize = {
+	name: string,
+	iconUrl?: string | null,
+	/**  `cloudstream` or `stremio`. */
+	kind: string,
+};
+
+export type SourceAddon_Serialize = {
+	name: string,
+	iconUrl: string | null,
+	/**  `cloudstream` or `stremio`. */
+	kind: string,
+};
+
 export type SourceInfo = SourceInfo_Serialize | SourceInfo_Deserialize;
 
 export type SourceInfo_Deserialize = {
@@ -4620,6 +5028,31 @@ export type SourceMatch_Serialize = {
 	note: string,
 	/**  AniList couldn't identify the title: the match came from the source's own search. */
 	fallback: boolean,
+};
+
+/**  A series the reading history mentions. */
+export type StatsSeries = StatsSeries_Serialize | StatsSeries_Deserialize;
+
+/**  A series the reading history mentions. */
+export type StatsSeries_Deserialize = {
+	id: number,
+	title: string,
+	genre?: string | null,
+	status: number,
+	thumbnailUrl?: string | null,
+	/**  Every chapter read (at least one chapter). */
+	caughtUp: boolean,
+};
+
+/**  A series the reading history mentions. */
+export type StatsSeries_Serialize = {
+	id: number,
+	title: string,
+	genre: string | null,
+	status: number,
+	thumbnailUrl: string | null,
+	/**  Every chapter read (at least one chapter). */
+	caughtUp: boolean,
 };
 
 export type StorageInfo = {
@@ -4817,6 +5250,11 @@ export type StremioAddon_Deserialize = {
 	 *  takes them is asked for anime episodes.
 	 */
 	anime: string,
+	/**
+	 *  A CloudStream extension on the Yorin server with known types: the Browse modes it lists under
+	 *  (`cloudstream_anime`). `None` for any other add-on.
+	 */
+	cloudStream?: AddonModes | null,
 };
 
 export type StremioAddon_Serialize = {
@@ -4841,6 +5279,11 @@ export type StremioAddon_Serialize = {
 	 *  takes them is asked for anime episodes.
 	 */
 	anime: string,
+	/**
+	 *  A CloudStream extension on the Yorin server with known types: the Browse modes it lists under
+	 *  (`cloudstream_anime`). `None` for any other add-on.
+	 */
+	cloudStream: AddonModes | null,
 };
 
 export type StremioPreview = StremioPreview_Serialize | StremioPreview_Deserialize;
@@ -5150,6 +5593,24 @@ export type SyncStatus_Serialize = {
 	devices: SyncDeviceInfo[],
 	/**  Changes taken from other devices in the last pass. */
 	received: number,
+};
+
+/**  A line of text with boxes as fractions of the page. */
+export type TextLine = {
+	text: string,
+	x: number | null,
+	y: number | null,
+	w: number | null,
+	h: number | null,
+	words: TextWord[],
+};
+
+export type TextWord = {
+	text: string,
+	x: number | null,
+	y: number | null,
+	w: number | null,
+	h: number | null,
 };
 
 /**  A cached English title, keyed by the normalised library title and kind. */
@@ -5500,7 +5961,9 @@ export type Track_Serialize = {
 /**  Tracker ids as stored in `manga_sync.sync_id`, `media_track.tracker_id` and backups (iOS `TrackerID`). */
 export type TrackerId = "myanimelist" | "anilist" | "kitsu" | "mangaupdates" | "simkl" | "trakt" | 
 /**  Books (`novel_track` only): a personal API token the user pastes, no OAuth. */
-"hardcover";
+"hardcover" | 
+/**  Websites without an api (`novel_track` only), logged in through the site's own page in a window. */
+"novelupdates" | "novellist";
 
 export type TrackerInfo = TrackerInfo_Serialize | TrackerInfo_Deserialize;
 
@@ -5536,6 +5999,20 @@ export type TrackerInfo_Serialize = {
 	setupHint: string | null,
 };
 
+/**  What the sheet shows once a code is read: where it sends to, and whether MyAnimeList stays behind. */
+export type TvInvite = {
+	host: string,
+	malLoggedIn: boolean,
+};
+
+export type TvSendOptions = {
+	library: boolean,
+	trackers: boolean,
+	addons: boolean,
+	mediaSources: boolean,
+	mangaSources: boolean,
+};
+
 export type UpdateEntry = UpdateEntry_Serialize | UpdateEntry_Deserialize;
 
 export type UpdateEntry_Deserialize = {
@@ -5564,6 +6041,33 @@ export type UpdateEntry_Serialize = {
 	lastPageRead: number,
 	dateFetch: number | null,
 	dateUpload: number | null,
+};
+
+/**  One title in "What gets updated". */
+export type UpdatePreviewEntry = UpdatePreviewEntry_Serialize | UpdatePreviewEntry_Deserialize;
+
+/**  One title in "What gets updated". */
+export type UpdatePreviewEntry_Deserialize = {
+	entry: LibraryEntry_Deserialize,
+	/**  Set to "never update this". */
+	never: boolean,
+	/**
+	 *  Why a full update leaves it out (`excludedCategory`, `notIncluded`, `onlyFetchOnce`, `completed`,
+	 *  `trackerFinished`, `hasUnread`, `notStarted`, `outsideRelease`); none when it is checked.
+	 */
+	skip?: string | null,
+};
+
+/**  One title in "What gets updated". */
+export type UpdatePreviewEntry_Serialize = {
+	entry: LibraryEntry_Serialize,
+	/**  Set to "never update this". */
+	never: boolean,
+	/**
+	 *  Why a full update leaves it out (`excludedCategory`, `notIncluded`, `onlyFetchOnce`, `completed`,
+	 *  `trackerFinished`, `hasUnread`, `notStarted`, `outsideRelease`); none when it is checked.
+	 */
+	skip: string | null,
 };
 
 /**
@@ -5604,10 +6108,28 @@ export type VpnStatus_Serialize = {
 	interface: string | null,
 };
 
-export type WatchChoice = {
+export type WatchChoice = WatchChoice_Serialize | WatchChoice_Deserialize;
+
+export type WatchChoice_Deserialize = {
 	/**  `addons` or `source:<id>`. */
 	key: string,
 	name: string,
+	/**
+	 *  The source's own icon: the CloudStream extension's repository icon (else its manifest logo) or the media
+	 *  extension's icon; `None` for the Stremio add-ons (the page shows the kind's generic icon).
+	 */
+	iconUrl?: string | null,
+};
+
+export type WatchChoice_Serialize = {
+	/**  `addons` or `source:<id>`. */
+	key: string,
+	name: string,
+	/**
+	 *  The source's own icon: the CloudStream extension's repository icon (else its manifest logo) or the media
+	 *  extension's icon; `None` for the Stremio add-ons (the page shows the kind's generic icon).
+	 */
+	iconUrl: string | null,
 };
 
 export type WatchChoices = WatchChoices_Serialize | WatchChoices_Deserialize;
@@ -5615,7 +6137,7 @@ export type WatchChoices = WatchChoices_Serialize | WatchChoices_Deserialize;
 export type WatchChoices_Deserialize = {
 	/**  The current choice; `None` for an AniList title that lists every source and add-on ("All sources"). */
 	current?: string | null,
-	choices: WatchChoice[],
+	choices: WatchChoice_Deserialize[],
 	/**  The entry has an AniList id (else the page offers Match with AniList). */
 	anilistLinked: boolean,
 };
@@ -5623,7 +6145,7 @@ export type WatchChoices_Deserialize = {
 export type WatchChoices_Serialize = {
 	/**  The current choice; `None` for an AniList title that lists every source and add-on ("All sources"). */
 	current: string | null,
-	choices: WatchChoice[],
+	choices: WatchChoice_Serialize[],
 	/**  The entry has an AniList id (else the page offers Match with AniList). */
 	anilistLinked: boolean,
 };

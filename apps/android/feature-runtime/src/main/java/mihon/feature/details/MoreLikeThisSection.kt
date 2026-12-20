@@ -122,7 +122,7 @@ private fun Covers(items: List<Recommendation>, showEnglishTitles: Boolean, onSe
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        items(items, key = { it.title }) { item ->
+        items(items.distinctBy { it.title }, key = { it.title }) { item ->
             // English instead of romaji when that's on and AniList has a different English title.
             val title = if (showEnglishTitles) item.englishTitle ?: item.title else item.title
             Column(

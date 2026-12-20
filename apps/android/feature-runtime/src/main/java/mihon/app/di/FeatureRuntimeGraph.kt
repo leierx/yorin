@@ -25,6 +25,8 @@ import eu.kanade.tachiyomi.data.library.MetadataUpdateWorker
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.hardcover.HardcoverTracker
+import eu.kanade.tachiyomi.data.track.novellist.NovelListTracker
+import eu.kanade.tachiyomi.data.track.novelupdates.NovelUpdatesTracker
 import eu.kanade.tachiyomi.data.updater.AppUpdateChecker
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.util.ExtensionInstallActivity
@@ -61,6 +63,7 @@ import mihon.feature.habits.ReadingPlanCenter
 import mihon.feature.library.LibraryExtrasPreferences
 import mihon.feature.media.anilist.AniListAnimeProvider
 import mihon.feature.media.aniyomi.AniyomiExtensionManager
+import mihon.feature.media.cloudstream.CloudStreamAddonTypes
 import mihon.feature.media.cloudstream.CloudStreamCompanion
 import mihon.feature.media.discover.AniListCatalogClient
 import mihon.feature.media.discover.CatalogLibrary
@@ -214,6 +217,8 @@ interface FeatureRuntimeGraph : ViewModelGraph {
     val mediaTrackingPreferences: MediaTrackingPreferences
     val tvTrackers: TvTrackers
     val hardcover: HardcoverTracker
+    val novelUpdates: NovelUpdatesTracker
+    val novelList: NovelListTracker
     val tvRecommendations: TvRecommendations
     val titleAliases: TitleAliases
     val discoverPreferences: DiscoverPreferences
@@ -225,6 +230,7 @@ interface FeatureRuntimeGraph : ViewModelGraph {
     val torBox: TorBox
     val stremioAddonManager: StremioAddonManager
     val cloudStreamCompanion: CloudStreamCompanion
+    val cloudStreamAddonTypes: CloudStreamAddonTypes
     val stremioProvider: StremioProvider
     val animeDetector: AnimeDetector
     val jellyfinServers: JellyfinServers

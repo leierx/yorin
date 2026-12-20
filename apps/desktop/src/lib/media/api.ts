@@ -26,6 +26,7 @@ import type {
   SubtitleCatFile,
   SubtitleCatRelease,
   WatchChoices,
+  AddonBrowse,
 } from './types';
 
 /** Library mode on the media side: Anime, or Movies & TV (tv + movie). */
@@ -51,9 +52,17 @@ export interface MediaApi {
   sourceHome(provider: string): Promise<MediaHomeRow[]>;
   /** More of a Stremio catalog row (`catalog:…` id from `sourceHome`) from `skip`; empty at the end. */
   catalogPage(rowId: string, skip: number): Promise<MediaCard[]>;
+  /** An add-on opened as a source: a shelf per catalog (first page) and whether it searches. */
+  addonBrowse(key: string): Promise<AddonBrowse>;
+  /** The next page of one of its shelves (`shelfId` from `addonBrowse`) from `skip`; empty at the end. */
+  addonPage(key: string, shelfId: string, skip: number): Promise<MediaCard[]>;
+  /** Search within the add-on (every searching catalog of it). */
+  addonSearch(key: string, query: string): Promise<MediaCard[]>;
   search(provider: string, query: string, page: number): Promise<MediaCard[]>;
-  /** Every enabled provider for the mode, one row per provider (Search screen). */
-  searchAll(mode: MediaMode, query: string): Promise<MediaHomeRow[]>;
+  /** The providers the Search screen asks for a mode, in display order. */
+  searchProviders(mode: MediaMode): Promise<{ id: string; name: string }[]>;
+  /** One provider's results as a row (null when it found nothing); the app caps it at 25 s. */
+  searchOne(provider: string, name: string, query: string): Promise<MediaHomeRow | null>;
 
   // Stremio add-ons
   addons(): Promise<StremioAddon[]>;
@@ -76,7 +85,9 @@ export interface MediaApi {
   setPluginEnabled(repoUrl: string, id: string, enabled: boolean): Promise<void>;
 
   // Opening a title: stores the row (not in the library) and returns its id.
-  open(card: Pick<MediaCard, 'provider' | 'url' | 'title' | 'kind' | 'thumbnailUrl'>): Promise<number>;
+  open(
+    card: Pick<MediaCard, 'provider' | 'url' | 'title' | 'kind' | 'thumbnailUrl' | 'originAddon'>,
+  ): Promise<number>;
   details(id: number): Promise<MediaDetails>;
   /** Meta + episodes from the provider, merged into the database. Returns the new episode count. */
   refresh(id: number): Promise<number>;

@@ -74,9 +74,11 @@ import mihon.feature.media.seasons.AnimeSeasonRowActions
 import mihon.feature.media.seasons.AnimeSeasonRowModel
 import mihon.feature.media.switcher.EntryChoice
 import mihon.feature.media.switcher.MatchedNote
+import mihon.feature.media.switcher.PrefetchSourceIcons
 import mihon.feature.media.switcher.SourceChooseSheet
 import mihon.feature.media.switcher.WatchChoice
 import mihon.feature.media.switcher.WatchNeedsChoice
+import mihon.feature.media.switcher.WatchSourceFailed
 import mihon.feature.media.switcher.WatchingFromPill
 import mihon.feature.media.torrent.TorrentWarningDialog
 import mihon.feature.media.tracking.TrackRow
@@ -324,16 +326,16 @@ class MediaDetailScreen(
                     throw e
                 } catch (e: WatchNeedsChoice) {
                     choosing = EntryChoice(e.sourceId, e.sourceName, e.query, e.identity, e.reason)
-                } catch (_: Exception) {
+                } catch (e: Exception) {
                     val currentName = state.watchChoices
                         .firstOrNull { it.key == state.watchFrom }?.name
                         ?: context.stringResource(MR.strings.media_watch_all_sources)
                     snackbar.showSnackbar(
-                        context.stringResource(
-                            MR.strings.media_watch_not_found,
-                            choice.name,
-                            currentName,
-                        ),
+                        if (e is WatchSourceFailed) {
+                            context.stringResource(MR.strings.media_watch_failed, choice.name, e.reason, currentName)
+                        } else {
+                            context.stringResource(MR.strings.media_watch_not_found, choice.name, currentName)
+                        },
                     )
                 } finally {
                     switchingTo = null
@@ -683,6 +685,7 @@ private fun Sheets(
     val context = LocalContext.current
     val torrentPreferences = remember { context.appGraph.torrentPreferences }
     // The first torrent the user picks waits for the P2P warning.
+    PrefetchSourceIcons(state.watchChoices)
     var torrentWarning by remember { mutableStateOf<Pair<EpisodeRow, MediaStream>?>(null) }
     torrentWarning?.let { (row, stream) ->
         TorrentWarningDialog(
@@ -748,6 +751,7 @@ private fun Sheets(
             onPlayBest = onPlayBest,
             continueSource = playSource.ifBlank { null },
             note = pickerNote?.let { PlayPress.text(it) },
+            choices = state.watchChoices,
         )
     }
 }

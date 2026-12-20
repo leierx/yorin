@@ -221,7 +221,7 @@ struct YorinServerPage: View {
                 }
                 ForEach(repos, id: \.url) { repo in
                     NavigationLink {
-                        YorinServerExtensionsView(serverID: serverID)
+                        CloudStreamRepoPage(serverID: serverID, url: repo.url)
                     } label: {
                         repoLine(repo.name, badge: "CLOUDSTREAM", tint: .orange, count: repo.extensionCount)
                     }
@@ -276,6 +276,7 @@ struct YorinServerPage: View {
             Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.tertiary)
                 .padding(.trailing, 14)
         }
+        .contentShape(Rectangle())
     }
 
     private func removeRow(_ server: YorinServerRecord) -> some View {
@@ -464,7 +465,6 @@ struct YorinServerExtensionsView: View {
     @Environment(AppModel.self) private var app
     @State private var repos: [YorinServerRepo] = []
     @State private var loading = true
-    @State private var working: Set<String> = []
     @State private var error: String?
 
     var body: some View {
@@ -478,7 +478,7 @@ struct YorinServerExtensionsView: View {
             ForEach(repos, id: \.url) { repo in
                 Section(repo.name) {
                     ForEach(repo.extensions) { ext in
-                        row(repo, ext)
+                        CloudStreamExtensionRow(serverID: serverID, repoUrl: repo.url, ext: ext)
                     }
                 }
                 .themedRows()
@@ -501,32 +501,6 @@ struct YorinServerExtensionsView: View {
         .refreshable { await load() }
     }
 
-    private func row(_ repo: YorinServerRepo, _ ext: YorinServerExtension) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(ext.name).lineLimit(1)
-                Text(ext.error ?? ext.installedVersion.map { "Installed · v\($0)" } ?? ext.version
-                    .map { "v\($0)" } ?? "")
-                    .font(.caption)
-                    .foregroundStyle(ext.error == nil ? Color.secondary : Color.orange)
-            }
-            Spacer(minLength: 4)
-            if working.contains(ext.internalName) {
-                ProgressView()
-            } else if ext.isInstalled {
-                Button("Remove", role: .destructive) {
-                    Task { await run(ext) { try await $0.uninstall($1, extension: ext) } }
-                }
-                .buttonStyle(.bordered)
-            } else {
-                Button("Install") {
-                    Task { await run(ext) { try await $0.install($1, repoUrl: repo.url, extension: ext) } }
-                }
-                .buttonStyle(.borderedProminent)
-            }
-        }
-    }
-
     private func load() async {
         guard let record = app.yorinServer.server(serverID) else { return }
         do {
@@ -536,22 +510,6 @@ struct YorinServerExtensionsView: View {
             self.error = error.localizedDescription
         }
         loading = false
-    }
-
-    private func run(
-        _ ext: YorinServerExtension,
-        _ action: (YorinServerHub, YorinServerRecord) async throws -> Void
-    ) async {
-        guard let record = app.yorinServer.server(serverID) else { return }
-        working.insert(ext.internalName)
-        defer { working.remove(ext.internalName) }
-        do {
-            try await action(app.yorinServer, record)
-            error = nil
-        } catch {
-            self.error = error.localizedDescription
-        }
-        await load()
     }
 }
 
@@ -570,7 +528,7 @@ struct YorinServerAddonsView: View {
                 ForEach(addons) { addon in
                     NavigationLink(value: Route.stremioAddon(key: addon.key)) {
                         HStack(spacing: 12) {
-                            StremioAddonLogo(url: addon.manifest.logo)
+                            StremioAddonLogo(url: app.yorinServer.iconURL(forAddon: addon.key) ?? addon.manifest.logo)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(addon.name).lineLimit(1)
                                 Text(server?.isPaused == true ? "Paused" : addon.servesLine)

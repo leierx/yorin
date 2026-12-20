@@ -1,7 +1,8 @@
 import SourceRuntime
 import SwiftUI
 
-/// Settings › Sources › Manga and Anime, "On this iPhone" (boards ios-ExtOff, ios-ExtDownloading, ios-ExtOn, ios-ExtFailed in
+/// Settings › Sources › Manga and Anime, "On this iPhone" (boards ios-ExtOff, ios-ExtDownloading, ios-ExtOn,
+/// ios-ExtFailed in
 /// docs/design/ios-on-device-extensions): the beta switch and the runtime's download and state. Installed
 /// extensions and repositories are listed like any other, in Browse and under Extension repositories.
 struct LocalExtensionsSection: View {
@@ -229,9 +230,10 @@ struct LocalExtensionsSection: View {
 
     private var downloadTitle: String {
         switch hub.download.state {
-        case .checking: "Checking the extension runtime…"
+        case .checking:
+            hub.download.isOutdated ? "Updating extensions on this iPhone…" : "Checking the extension runtime…"
         case .verifying: "Checking and unpacking…"
-        default: "Downloading the extension runtime…"
+        default: hub.download.isOutdated ? "Updating extensions on this iPhone…" : "Downloading the extension runtime…"
         }
     }
 

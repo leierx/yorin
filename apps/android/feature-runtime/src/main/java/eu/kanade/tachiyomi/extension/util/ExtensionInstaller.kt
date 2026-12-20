@@ -29,6 +29,10 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
+import mihon.feature.media.cloudstream.CompanionFailure
+import mihon.feature.media.cloudstream.CompanionFailureException
+import mihon.feature.media.cloudstream.InstallFailures
+import mihon.feature.media.cloudstream.failureOf
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import tachiyomi.core.common.util.system.logcat
@@ -102,7 +106,7 @@ class ExtensionInstaller(
                 val request = Request.Builder().url(apkUrl).build()
                 httpClient.newCall(request).await().use { response ->
                     if (!response.isSuccessful) {
-                        throw Exception("Failed to download extension")
+                        throw CompanionFailureException(CompanionFailure.NETWORK, "Failed to download extension")
                     }
                     // Interruptible so cancelInstall stops the body read too
                     runInterruptible {
@@ -119,7 +123,10 @@ class ExtensionInstaller(
                     ?.takeIf { info -> ExtensionLoader.getSignatures(info).orEmpty().any { it in signingKeys } }
                 if (packageInfo == null) {
                     tmpFile.delete()
-                    throw Exception("Extension isn't signed with the key of $storeName")
+                    throw CompanionFailureException(
+                        CompanionFailure.SIGNATURE,
+                        "Extension isn't signed with the key of $storeName",
+                    )
                 }
 
                 ensureActive()
@@ -134,6 +141,7 @@ class ExtensionInstaller(
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 logcat(LogPriority.INFO, e)
+                InstallFailures.note(downloadId, failureOf(e))
                 step.value = InstallStep.Error
             }
         }

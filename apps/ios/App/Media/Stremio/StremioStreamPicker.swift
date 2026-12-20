@@ -131,6 +131,7 @@ struct StremioStreamPicker: View {
         }
         .disabled(startingTorrent != nil)
         .navigationTitle(title)
+        .task { await WatchSourceIconCache.prefetch(MediaSourceSwitcher.infos(app: app).map(\.iconURL)) }
         .navigationBarTitleDisplayMode(.inline)
         .task {
             if lookup == nil {
@@ -372,11 +373,11 @@ struct StremioStreamPicker: View {
     }
 
     private func addonLabel(_ group: StremioAddonGroup) -> some View {
-        HStack(spacing: 12) {
-            SettingsIcon(systemImage: "puzzlepiece.extension.fill", color: .purple)
+        let source = WatchSourceInfo.match(provider: group.name, in: MediaSourceSwitcher.infos(app: app))
+        return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(group.name)
+                    SourceLabel(name: group.name, kind: source?.kind, iconURL: source?.iconURL, size: 22)
                     if group.hasTorrents, !group.hasWeb {
                         TorrentP2PChip()
                     }
@@ -384,6 +385,11 @@ struct StremioStreamPicker: View {
                 Text(group.qualities).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(
+            [WatchSourceKind.spoken(name: group.name, kind: source?.kind), group.qualities]
+                .filter { !$0.isEmpty }.joined(separator: ", ")
+        )
     }
 
     private func choose(_ item: StremioPick, addon: String, all: [MediaStream]) {

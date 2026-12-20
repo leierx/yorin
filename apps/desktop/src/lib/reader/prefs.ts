@@ -34,6 +34,10 @@ export type ReaderPrefs = {
   /** Seconds between the paged viewer's timed page turns, 2…30. */
   autoPageInterval: number;
   resetZoomOnPage: boolean;
+  /** Sharpen pages that are narrower than they are shown (iOS "Enhance low-resolution pages"). */
+  enhancePages: boolean;
+  /** Paged modes: next zooms to the page's next panel (iOS "Panel by panel"). */
+  panelByPanel: boolean;
   /** The thumbnail strip (T) stays open. */
   thumbnails: boolean;
 };
@@ -58,6 +62,8 @@ export const readerDefaults: ReaderPrefs = {
   autoScrollSpeed: 4,
   autoPageInterval: 8,
   resetZoomOnPage: true,
+  enhancePages: false,
+  panelByPanel: false,
   thumbnails: false,
 };
 
@@ -100,6 +106,8 @@ const validators: { [K in keyof ReaderPrefs]: (v: unknown) => boolean } = {
   autoScrollSpeed: (v) => inRange(...readerRanges.autoScrollSpeed)(v) && Number.isInteger(v),
   autoPageInterval: (v) => inRange(...readerRanges.autoPageInterval)(v) && Number.isInteger(v),
   resetZoomOnPage: isBool,
+  enhancePages: isBool,
+  panelByPanel: isBool,
   thumbnails: isBool,
 };
 

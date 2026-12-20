@@ -8,6 +8,7 @@
   import { contextMenu, type MenuItem } from '$lib/ds/components/contextmenu.svelte';
   import { reducedMotion } from '$lib/ds/components/motion';
   import Shelf from '$lib/components/Shelf.svelte';
+  import HabitHome from '$lib/stats/HabitHome.svelte';
   import ContinueOn from '$lib/continueOn/ContinueOn.svelte';
   import { continueOn } from '$lib/continueOn/store.svelte';
   import { readerHref, mangaHref } from '$lib/manga/stores.svelte';
@@ -330,6 +331,7 @@
 
 <div class="sections">
   <ContinueOn />
+  <HabitHome />
   {#each order as row (row)}
     {#if row === 'quickLinks'}
       <nav class="chips flat" aria-label="Quick links">

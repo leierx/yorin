@@ -36,6 +36,9 @@ interface NovelTrackerApi {
 
     suspend fun delete(track: NovelTrack)
 
+    /** Whether [list] reads the user's whole list for Import from trackers; a tracker without an api says no. */
+    val canImport: Boolean get() = true
+
     /** The user's novels (no manga), for Import from trackers. */
     suspend fun list(): List<AnimeListEntry>
 }
@@ -46,10 +49,37 @@ object NovelTrackers {
     const val ANILIST = 2L
     const val HARDCOVER = 7702L
 
+    /** Android only: websites without an api, logged in through a WebView (docs/media-backup-format.md). */
+    const val NOVEL_UPDATES = 7710L
+    const val NOVELLIST = 7711L
+
+    /** Every id a novel track can carry. */
+    val ALL = listOf(MAL, ANILIST, HARDCOVER, NOVEL_UPDATES, NOVELLIST)
+
+    /** The tracker's display name; never blank, also for an id this build no longer knows. */
+    fun name(trackerId: Long): String = when (trackerId) {
+        MAL -> "MyAnimeList"
+        ANILIST -> "AniList"
+        HARDCOVER -> "Hardcover"
+        NOVEL_UPDATES -> "Novel Updates"
+        NOVELLIST -> "NovelList"
+        else -> "Tracker $trackerId"
+    }
+
+    /** Brand colour (0xAARRGGBB) of the lettered badge shown where a tracker has no logo drawable. */
+    fun brandColor(trackerId: Long): Long = when (trackerId) {
+        HARDCOVER -> 0xFF2B2B3A
+        NOVEL_UPDATES -> 0xFF1B6EA8
+        NOVELLIST -> 0xFF6D4AFF
+        else -> 0xFF1C1C1E
+    }
+
     fun initial(trackerId: Long): String = when (trackerId) {
         MAL -> "MAL"
         ANILIST -> "AL"
         HARDCOVER -> "HC"
+        NOVEL_UPDATES -> "NU"
+        NOVELLIST -> "NL"
         else -> "?"
     }
 

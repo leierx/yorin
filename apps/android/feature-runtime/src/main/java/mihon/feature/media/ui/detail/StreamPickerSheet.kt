@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import eu.kanade.presentation.components.AdaptiveSheet
+import eu.kanade.tachiyomi.ui.player.SourceChoice
 import mihon.feature.media.core.MediaStream
 import mihon.feature.media.core.StreamKind
 import mihon.feature.media.core.StreamLane
@@ -39,7 +40,8 @@ import mihon.feature.media.core.StreamOffer
 import mihon.feature.media.download.DownloadStreamFilter
 import mihon.feature.media.download.NoDownloadReason
 import mihon.feature.media.download.ui.NoDownloadMessage
-import mihon.feature.media.stremio.ui.AddonLogo
+import mihon.feature.media.switcher.SourceLabel
+import mihon.feature.media.switcher.WatchChoice
 import mihon.feature.media.torrent.TorrentGate
 import mihon.feature.media.torrent.TorrentPickerRows
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -100,6 +102,8 @@ fun StreamPickerSheet(
     continueSource: String? = null,
     /** Why Play opened it instead of playing from the last source (`PlayPress.Note`). */
     note: String? = null,
+    /** The title's switchable sources, to name a group's source and kind. */
+    choices: List<WatchChoice> = emptyList(),
 ) {
     val download = mode == StreamPickerMode.DOWNLOAD
     val context = LocalContext.current
@@ -205,7 +209,7 @@ fun StreamPickerSheet(
                                 PickCard { StreamPickRow(stream, download) { onPick(stream) } }
                             }
                         },
-                        header = { server -> ServerHeader(server, logos[server.name]) },
+                        header = { server -> ServerHeader(server, PickerSource.of(server.name, choices, logos)) },
                         row = { _, stream -> PickCard { StreamPickRow(stream, download) { onPick(stream) } } },
                         toggle = { label, onClick -> ToggleRow(label, onClick) },
                         note = { text -> NoteText(text) },
@@ -281,37 +285,33 @@ private fun PickCard(content: @Composable () -> Unit) {
 
 /** A group's header: the add-on's logo, its name (P2P when it only has torrents), qualities and stream count. */
 @Composable
-private fun ServerHeader(server: StreamGroups.Server, logo: String?) {
-    Row(
+private fun ServerHeader(server: StreamGroups.Server, source: SourceChoice?) {
+    Column(
         Modifier
             .fillMaxWidth()
             .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        AddonLogo(logo, Modifier.size(28.dp))
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    server.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (server.torrentOnly) StreamChip("P2P", IosColors.Orange)
-            }
-            Text(
-                listOfNotNull(
-                    server.qualities,
-                    pluralStringResource(MR.plurals.media_stream_count, server.streams.size, server.streams.size),
-                ).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SourceLabel(
+                server.name,
+                source?.kind,
+                source?.icon,
+                textStyle = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.weight(1f, fill = false),
             )
+            if (server.torrentOnly) StreamChip("P2P", IosColors.Orange)
         }
+        Text(
+            listOfNotNull(
+                server.qualities,
+                pluralStringResource(MR.plurals.media_stream_count, server.streams.size, server.streams.size),
+            ).joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

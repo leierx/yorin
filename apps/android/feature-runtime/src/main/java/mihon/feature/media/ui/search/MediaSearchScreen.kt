@@ -94,6 +94,7 @@ fun MediaSearchScreen(scope: SearchScopeState) {
     val withManga = SearchScopes.includesManga(scope.scope)
     val movies = scope.scope == SearchScope.MOVIES_TV
     viewModel.includeMovies = scope.scope == SearchScope.ALL || movies
+    viewModel.includeAnimeAddons = scope.scope == SearchScope.ANIME
     val novelsOn by LocalContext.current.appGraph.mediaPreferences.novelsEnabled.collectAsState()
     viewModel.includeNovels = scope.scope == SearchScope.ALL && novelsOn
     val coroutines = rememberCoroutineScope()
@@ -523,7 +524,7 @@ private fun SourceResults(result: MediaSearchViewModel.SourceResult, title: Stri
                 contentPadding = PaddingValues(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                items(result.items, key = { it.url }) { item ->
+                items(result.items.distinctBy { it.url }, key = { it.url }) { item ->
                     MediaCarouselPoster(
                         title = item.title,
                         cover = item.cover,

@@ -50,6 +50,8 @@ fun YorinDropdownMenuItem(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     selected: Boolean? = null,
+    subtitle: String? = null,
+    labelContent: (@Composable () -> Unit)? = null,
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
     colors: MenuItemColors = MenuDefaults.itemColors(),
@@ -58,14 +60,22 @@ fun YorinDropdownMenuItem(
         { RadioButton(selected = it, onClick = null, enabled = enabled) }
     }
     if (LocalDeviceCapabilities.current.isDpad) {
-        YorinRow(label, onClick, modifier, enabled = enabled, leading = leading, trailing = trailingIcon)
+        YorinRow(
+            title = label,
+            onClick = onClick,
+            modifier = modifier,
+            subtitle = subtitle,
+            enabled = enabled,
+            leading = leading,
+            trailing = trailingIcon,
+        )
     } else {
         DropdownMenuItem(
-            text = { Text(label) },
+            text = labelContent ?: { Text(label) },
             onClick = onClick,
             modifier = modifier,
             enabled = enabled,
-            leadingIcon = leading,
+            leadingIcon = if (labelContent != null) null else leading,
             trailingIcon = trailingIcon,
             colors = colors,
         )

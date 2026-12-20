@@ -21,6 +21,49 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    id: '2026-12-desktop-0.1.20',
+    version: '0.1.20',
+    title: 'As on the iPhone',
+    date: 'December 2026',
+    highlights: [
+      {
+        icon: 'server',
+        color: 'blue',
+        title: 'Sources you can tell apart',
+        detail:
+          'A daily health check, Pinned and Last used sections, sources grouped by repository, Install all, and an icon and kind badge (Aniyomi, CloudStream, Stremio, Extension) on each source in Watching from, the stream picker and the player, plus a Playing from line.',
+      },
+      {
+        icon: 'film',
+        color: 'purple',
+        title: 'CloudStream for anime, seasons and search per source',
+        detail:
+          'CloudStream extensions made for anime show up under Anime and in Watching from, and you can browse an add-on from Your sources. Long episode lists group into seasons, and search shows each source as it answers.',
+      },
+      {
+        icon: 'library',
+        color: 'orange',
+        title: 'A library with more in it',
+        detail:
+          'Release rhythm, binge queue, top lists, More like this, duplicate warnings, Surprise me, editing titles and covers, a saved scanlator filter and customizable title pages. Your personal data syncs with the phones.',
+      },
+      {
+        icon: 'chart',
+        color: 'green',
+        title: 'Stats, recaps and habits',
+        detail:
+          'Statistics, streaks, a daily goal, a reading plan, a PIN lock, the year in review and shareable recaps.',
+      },
+      {
+        icon: 'book',
+        color: 'indigo',
+        title: 'Reader tools, Paperback and Send to TV',
+        detail:
+          'Panel by panel, page enhance, reading pace, a sleep timer and live text to select and copy text on a page. Restore a Paperback backup, and send your library to a TV in one go.',
+      },
+    ],
+  },
+  {
     id: '2026-12-desktop-0.1.19',
     version: '0.1.19',
     title: 'Yorin Server',

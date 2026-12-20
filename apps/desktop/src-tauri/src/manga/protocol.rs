@@ -54,7 +54,7 @@ fn respond(result: Result<Bytes, AppError>) -> Response<Bytes> {
 pub async fn handle(state: Arc<MangaState>, path: String, query: String) -> Response<Bytes> {
     let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
     let result = match parts.as_slice() {
-        ["cover", id] => cover(&state, id.parse().unwrap_or(-1)).await,
+        ["cover", id] => cover(&state, id.parse().unwrap_or(-1), query.contains("source=1")).await,
         ["page", chapter, index] => page(&state, chapter.parse().unwrap_or(-1), index.parse().unwrap_or(-1)).await,
         ["icon"] => icon(&state, &query).await,
         ["suwayomi", server] => suwayomi_icon(&state, server.parse().unwrap_or(-1), &query).await,
@@ -130,7 +130,16 @@ pub(crate) fn looks_like_image(body: &[u8]) -> bool {
     !(head.starts_with("<!doctype") || head.starts_with("<html") || head.starts_with("<head") || head.starts_with('{'))
 }
 
-async fn cover(state: &MangaState, id: i64) -> Result<Bytes, AppError> {
+pub(crate) async fn cover_bytes(state: &MangaState, id: i64) -> Result<Bytes, AppError> {
+    cover(state, id, false).await
+}
+
+async fn cover(state: &MangaState, id: i64, source_only: bool) -> Result<Bytes, AppError> {
+    if !source_only {
+        if let Some(custom) = u32::try_from(id).ok().and_then(super::custom_covers::read) {
+            return Ok(custom);
+        }
+    }
     let manga = db::manga(&state.conn(), id)?.ok_or_else(|| AppError::NotFound(format!("manga {id}")))?;
     let thumb = manga
         .thumbnail_url
