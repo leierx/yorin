@@ -3399,6 +3399,10 @@
     <string name="whats_new_87_update">Update all in Sources updates every extension in one tap instead of stopping after the first.</string>
     <string name="whats_new_87_addon_title">CloudStream add-on install</string>
     <string name="whats_new_87_addon">The install no longer spins forever: it has an Install add-on button with the download size, progress, and an error with Retry.</string>
+    <string name="whats_new_88_install_title">CloudStream add-on installs again</string>
+    <string name="whats_new_88_install">The add-on was published with the wrong signature; the fixed add-on is out now. When an install fails, Yorin says why, with an Open settings or Remove old add-on button when that helps.</string>
+    <string name="whats_new_88_remove_title">Remove works without the add-on</string>
+    <string name="whats_new_88_remove">Remove repository on a CloudStream repository works right away, even without the add-on, and so does removing a single extension.</string>
     <string name="whats_new_83_cloudstream_title">CloudStream extensions</string>
     <string name="whats_new_83_cloudstream">Add a CloudStream repository and Yorin offers to install the Yorin CloudStream add-on. Backups keep your CloudStream repositories and extensions.</string>
     <string name="whats_new_83_stremio_title">Import from Stremio</string>
