@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
@@ -57,6 +58,8 @@ data class CloudStreamState(
     /** What the add-on said last (kept while it is away), with the repositories added here. */
     val repos: List<CloudStreamRepo> = emptyList(),
     val companion: CompanionInstall = CompanionInstall.IDLE,
+    /** Why the last add-on install failed, while [companion] is [CompanionInstall.FAILED]. */
+    val failure: CompanionFailure? = null,
     /** By `<repo url>#<internalName>`. */
     val steps: Map<String, ExtensionStep> = emptyMap(),
     val loaded: Boolean = false,
@@ -99,6 +102,13 @@ class CloudStreamCompanion(
 
     private val packageName = CloudStreamContract.packageName(nightly)
     private val mutex = Mutex()
+
+    /** Guards the saved list only, so adding and removing a repository never wait for the add-on. */
+    private val store = Mutex()
+
+    /** Repositories and extensions (`url#internalName`) removed here that the add-on may still have. */
+    private val removedRepos = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val removedExtensions = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val flow = MutableStateFlow(CloudStreamState())
     private val file = File(directory, "repos.json")
     private var connection: ServiceConnection? = null
@@ -284,8 +294,10 @@ class CloudStreamCompanion(
             return false
         }
         val wasInstalled = flow.value.installed
-        flow.update { it.copy(companion = CompanionInstall.DOWNLOADING) }
+        flow.update { it.copy(companion = CompanionInstall.DOWNLOADING, failure = null) }
         var last: InstallStep = InstallStep.Idle
+        val downloadId = packageName.hashCode().toLong()
+        InstallFailures.take(downloadId)
         try {
             val own = ownSigningKeys()
             last = extensions.installAnimeExtension(
@@ -298,6 +310,7 @@ class CloudStreamCompanion(
             throw e
         } catch (e: Exception) {
             logcat(LogPriority.WARN, e) { "Installing the CloudStream add-on" }
+            InstallFailures.note(downloadId, failureOf(e))
             last = InstallStep.Error
         }
         refreshInstalled()
@@ -308,7 +321,19 @@ class CloudStreamCompanion(
             versionCode = flow.value.versionCode,
             requiredVersionCode = flow.value.requiredVersionCode,
         )
-        flow.update { it.copy(companion = if (ok) CompanionInstall.IDLE else CompanionInstall.FAILED) }
+        val failure = if (ok) {
+            null
+        } else {
+            resolveFailure(
+                recorded = InstallFailures.take(downloadId),
+                closedByUser = last == InstallStep.Idle,
+                canInstall = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+                    context.packageManager.canRequestPackageInstalls(),
+            )
+        }
+        flow.update {
+            it.copy(companion = if (ok) CompanionInstall.IDLE else CompanionInstall.FAILED, failure = failure)
+        }
         if (ok) {
             bindIfWanted()
             reconcile()
@@ -356,17 +381,19 @@ class CloudStreamCompanion(
      * extension lists and the add-ons. Without the add-on the saved lists stay and the add-ons pause.
      */
     suspend fun reconcile() = mutex.withLock {
-        val saved = load()
+        val saved = store.withLock { load().filterNot { it.url in removedRepos } }
         if (!flow.value.loaded) flow.update { it.copy(repos = saved) }
         if (!flow.value.installed || flow.value.updateRequired) {
             // Without the add-on, or with one that must be updated first, nothing is asked of it
-            flow.update { it.copy(connected = false, loaded = true) }
+            // The list shown follows what was saved, so a repository removed here leaves the page at once
+            flow.update { it.copy(connected = false, loaded = true, repos = store.withLock { load() }) }
             addons.syncCloudStream(null)
             return@withLock
         }
         try {
             bridge.connect()
             var remote = bridge.repos()
+            if (forgetRemoved(remote)) remote = bridge.repos()
             val have = remote.mapTo(HashSet()) { it.url }
             val missing = saved.filter { it.url !in have }
             for (repo in missing) {
@@ -388,22 +415,47 @@ class CloudStreamCompanion(
             if (reinstall.isNotEmpty()) remote = bridge.repos()
             // Repositories only the add-on has are kept as added here
             val savedUrls = saved.mapTo(HashSet()) { it.url }
-            val merged = saved.map { s -> remote.firstOrNull { it.url == s.url } ?: s } +
-                remote.filter { it.url !in savedUrls }
-            save(merged)
+            val merged = (
+                saved.map { s -> remote.firstOrNull { it.url == s.url } ?: s } +
+                    remote.filter { it.url !in savedUrls }
+                ).filterNot { it.url in removedRepos }
+            store.withLock { save(merged) }
             flow.update { it.copy(connected = true, repos = merged, loaded = true) }
             addons.syncCloudStream(bridge.addons())
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             logcat(LogPriority.INFO, e) { "The CloudStream add-on is not reachable" }
-            flow.update { it.copy(connected = false, loaded = true) }
+            flow.update { it.copy(connected = false, loaded = true, repos = saved) }
             addons.syncCloudStream(null)
         }
     }
 
+    /**
+     * Tells the add-on what was removed here while it couldn't be asked, best effort; true when it was told something.
+     * What it no longer has is forgotten.
+     */
+    private suspend fun forgetRemoved(remote: List<CloudStreamRepo>): Boolean {
+        val byUrl = remote.associateBy { it.url }
+        removedRepos.retainAll { it in byUrl }
+        removedExtensions.retainAll { key ->
+            byUrl.values.any { repo ->
+                repo.extensions.any { it.installed && stepKey(repo.url, it.internalName) == key }
+            }
+        }
+        var told = false
+        for (url in removedRepos.toList()) {
+            told = runCatching { bridge.removeRepo(url) }.isSuccess || told
+        }
+        for (key in removedExtensions.toList()) {
+            val name = key.substringAfterLast('#')
+            told = runCatching { bridge.uninstall(name) }.isSuccess || told
+        }
+        return told
+    }
+
     /** The repositories added here, as saved (for backups). */
-    suspend fun savedRepositories(): List<CloudStreamRepo> = mutex.withLock { withContext(Dispatchers.IO) { load() } }
+    suspend fun savedRepositories(): List<CloudStreamRepo> = store.withLock { withContext(Dispatchers.IO) { load() } }
 
     /**
      * Saves [merge] of the saved list (a backup restore), then [reconcile]s at once: the add-on is given the
@@ -434,7 +486,8 @@ class CloudStreamCompanion(
      */
     suspend fun addRepository(link: String) {
         val url = CloudStreamLinks.httpUrl(link) ?: throw IllegalArgumentException("Not a repository address")
-        mutex.withLock {
+        removedRepos.remove(url)
+        store.withLock {
             val saved = load()
             if (saved.none { it.url == url }) {
                 val name = url.toHttpUrlOrNull()?.host ?: url
@@ -448,7 +501,7 @@ class CloudStreamCompanion(
             bridge.addRepo(url)
         } catch (e: BridgeException) {
             // The add-on says it is not a CloudStream repository: forget it again
-            mutex.withLock { save(load().filterNot { it.url == url }) }
+            store.withLock { save(load().filterNot { it.url == url }) }
             reconcile()
             throw e
         } catch (e: CancellationException) {
@@ -486,10 +539,29 @@ class CloudStreamCompanion(
         return flow.value.installed
     }
 
+    /**
+     * Removes the repository from Yorin's list and storage at once, whether or not the add-on is installed or running.
+     * The add-on is told afterwards, best effort and never waited on for long; when it can't be reached now, it is
+     * told at the next reconcile.
+     */
     suspend fun removeRepository(url: String) {
-        if (flow.value.installed && !flow.value.updateRequired) runCatching { bridge.removeRepo(url) }
-        mutex.withLock { save(load().filterNot { it.url == url }) }
-        reconcile()
+        removedRepos.add(url)
+        store.withLock {
+            withContext(Dispatchers.IO) { save(load().filterNot { it.url == url }) }
+            flow.update { state -> state.copy(repos = state.repos.filterNot { it.url == url }) }
+        }
+        scope.launch {
+            if (flow.value.installed && !flow.value.updateRequired) {
+                val told = withTimeoutOrNull(TELL_TIMEOUT_MS) {
+                    runCatching {
+                        bridge.connect()
+                        bridge.removeRepo(url)
+                    }.isSuccess
+                }
+                if (told == true) removedRepos.remove(url)
+            }
+            reconcile()
+        }
     }
 
     suspend fun install(repoUrl: String, internalName: String) = act(repoUrl, internalName) {
@@ -504,8 +576,34 @@ class CloudStreamCompanion(
         flow.value.repos.firstOrNull { it.url == repoUrl }?.updates?.forEach { update(repoUrl, it.internalName) }
     }
 
-    suspend fun uninstall(repoUrl: String, internalName: String) = act(repoUrl, internalName) {
-        bridge.uninstall(internalName)
+    /**
+     * Removes the extension. Without a running add-on it is marked as removed here at once (the add-on is told at the
+     * next reconcile), so it never shows an error for an add-on that isn't there.
+     */
+    suspend fun uninstall(repoUrl: String, internalName: String) {
+        if (flow.value.installed && flow.value.connected && !flow.value.updateRequired) {
+            act(repoUrl, internalName) { bridge.uninstall(internalName) }
+            return
+        }
+        removedExtensions.add(stepKey(repoUrl, internalName))
+        store.withLock {
+            withContext(Dispatchers.IO) {
+                val repos = load().map { repo ->
+                    if (repo.url != repoUrl) {
+                        repo
+                    } else {
+                        repo.copy(
+                            extensions = repo.extensions.map {
+                                if (it.internalName == internalName) it.copy(installedVersion = null) else it
+                            },
+                        )
+                    }
+                }
+                save(repos)
+                flow.update { it.copy(repos = repos) }
+            }
+        }
+        scope.launch { reconcile() }
     }
 
     private suspend fun act(repoUrl: String, internalName: String, call: suspend () -> Unit) {
@@ -537,11 +635,33 @@ class CloudStreamCompanion(
         runCatching { context.startActivity(intent) }
     }
 
+    /** Android's "Install unknown apps" page for Yorin. */
+    fun openInstallSettings() {
+        val intent = Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
+            .setData(android.net.Uri.parse("package:${context.packageName}"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }
+    }
+
+    /** The old add-on's uninstall prompt, or its app info when that can't open. */
+    fun openAddonRemoval() {
+        val uri = android.net.Uri.parse("package:$packageName")
+        val delete = Intent(Intent.ACTION_DELETE, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(delete) }.isFailure) {
+            val info = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(info) }
+        }
+    }
+
     @Serializable
     private data class Stored(val repos: List<CloudStreamRepo> = emptyList())
 
     private companion object {
         const val RELEASE_AFTER_MS = 30_000L
+
+        /** How long removing a repository waits for the add-on to be told. */
+        const val TELL_TIMEOUT_MS = 3_000L
         const val MAX_BODY = 4 * 1024 * 1024
 
         /** The download may take this long before the install shows an error and Retry. */

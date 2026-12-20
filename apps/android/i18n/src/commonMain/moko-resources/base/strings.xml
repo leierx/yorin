@@ -4400,6 +4400,13 @@
     <string name="cs_downloading_addon">Downloading the add-on…</string>
     <string name="cs_installing_addon">Installing the add-on…</string>
     <string name="cs_install_failed">The add-on couldn\'t be installed. Check your connection and try again.</string>
+    <string name="cs_install_failed_signature">This add-on isn\'t signed by Yorin, so it can\'t be installed. Update Yorin or try again later.</string>
+    <string name="cs_install_failed_blocked">Android is blocking installs from Yorin. Allow \"Install unknown apps\" for Yorin, then try again.</string>
+    <string name="cs_install_failed_cancelled">The install was cancelled. Tap Install to try again.</string>
+    <string name="cs_install_failed_conflict">A CloudStream add-on signed with a different key is already installed. Remove the old CloudStream add-on first, then try again.</string>
+    <string name="cs_install_failed_other">The add-on couldn\'t be installed. Try again.</string>
+    <string name="cs_install_open_settings">Open settings</string>
+    <string name="cs_install_remove_old">Remove old add-on</string>
     <string name="cs_update_title">Update the CloudStream add-on</string>
     <string name="cs_update_body">Yorin needs a newer CloudStream add-on to run these extensions. Update it to continue.</string>
     <string name="cs_update">Update add-on</string>

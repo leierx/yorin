@@ -43,7 +43,7 @@ fun CloudStreamUpdateGate(onLeave: () -> Unit) {
     val scope = rememberCoroutineScope()
     if (!state.updateRequired) return
     val busy = state.companion == CompanionInstall.DOWNLOADING || state.companion == CompanionInstall.INSTALLING
-    val problem = stringResource(MR.strings.cs_install_failed).takeIf { state.companion == CompanionInstall.FAILED }
+    val failed = state.companion == CompanionInstall.FAILED
     val update = {
         scope.launch { companion.installCompanion() }
         Unit
@@ -58,7 +58,7 @@ fun CloudStreamUpdateGate(onLeave: () -> Unit) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(MR.strings.cs_update_body))
-                    problem?.let { Text(it, color = IosColors.Red) }
+                    if (failed) CompanionFailureNote()
                 }
             },
             confirmButton = {
@@ -81,7 +81,7 @@ fun CloudStreamUpdateGate(onLeave: () -> Unit) {
             CloudStreamIcon(52.dp)
             Text(stringResource(MR.strings.cs_update_title), style = MaterialTheme.typography.titleLarge)
             Text(stringResource(MR.strings.cs_update_body), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            problem?.let { Text(it, color = IosColors.Red) }
+            if (failed) CompanionFailureNote()
             Button(onClick = update, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                 if (busy) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)

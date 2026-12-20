@@ -1,0 +1,44 @@
+# Backs up the Android release key (the ANDROID_SIGNING_KEYSTORE_B64 secret) for its owner. Started by hand and
+# gated by the `release` environment. The keystore is encrypted in the job with the age public key given as input,
+# so only the holder of the matching private key can read the artifact; nothing readable is logged or stored.
+# The artifact is kept for one day. Its certificate's SHA-256 (public) is printed so the owner can check it.
+name: Back up the Android release key (encrypted)
+
+on:
+  workflow_dispatch:
+    inputs:
+      recipient:
+        description: age public key (age1...) to encrypt the keystore for
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    environment: release
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Encrypt the keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_B64 }}
+          RECIPIENT: ${{ inputs.recipient }}
+        run: |
+          set -euo pipefail
+          [[ -n "$KEYSTORE_B64" ]] || { echo "::error::no ANDROID_SIGNING_KEYSTORE_B64 in the release environment"; exit 1; }
+          [[ "$RECIPIENT" =~ ^age1[0-9a-z]{58}$ ]] || { echo "::error::the recipient must be a classic age1... public key"; exit 1; }
+          sudo apt-get install -y -qq age >/dev/null
+          umask 077
+          ks="$RUNNER_TEMP/release.keystore"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$ks"
+          echo "Certificate SHA-256:"
+          { keytool -list -v -keystore "$ks" -storepass android -alias androiddebugkey | sed -n 's/^[[:space:]]*SHA256: //p'; } \
+            || echo "(not readable with the default debug password and alias)"
+          mkdir -p out
+          age -r "$RECIPIENT" -o out/android-release.keystore.age "$ks"
+          rm -f "$ks"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-release-keystore-encrypted
+          path: out/android-release.keystore.age
+          retention-days: 1

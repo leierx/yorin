@@ -22,6 +22,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import logcat.LogPriority
+import mihon.feature.media.cloudstream.CompanionFailure
+import mihon.feature.media.cloudstream.InstallFailures
+import mihon.feature.media.cloudstream.failureOfInstallerStatus
 import tachiyomi.core.common.util.system.logcat
 
 class PackageInstallerInstaller(private val service: Service) : Installer(service) {
@@ -70,19 +73,22 @@ class PackageInstallerInstaller(private val service: Service) : Installer(servic
                     }
                 }
                 PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                    note(CompanionFailure.CANCELLED)
                     continueQueue(InstallStep.Idle)
                 }
                 PackageInstaller.STATUS_SUCCESS -> continueQueue(InstallStep.Installed)
                 else -> {
-                    logcat(LogPriority.INFO) {
-                        "The system installer failed ($status): ${intent.getStringExtra(
-                            PackageInstaller.EXTRA_STATUS_MESSAGE,
-                        )}"
-                    }
+                    val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+                    logcat(LogPriority.INFO) { "The system installer failed ($status): $message" }
+                    failureOfInstallerStatus(status, message)?.let(::note)
                     continueQueue(InstallStep.Error)
                 }
             }
         }
+    }
+
+    private fun note(failure: CompanionFailure) {
+        (activeSession?.first ?: getActiveEntry())?.let { InstallFailures.note(it.downloadId, failure) }
     }
 
     @Volatile

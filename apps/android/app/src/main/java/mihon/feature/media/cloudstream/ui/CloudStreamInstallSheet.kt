@@ -99,7 +99,7 @@ fun CloudStreamInstallSheet(
 ) {
     val busy = install == CompanionInstall.DOWNLOADING || install == CompanionInstall.INSTALLING
     val count = pluralStringResource(MR.plurals.cs_extensions, info.extensions, info.extensions)
-    val problem = error ?: stringResource(MR.strings.cs_install_failed).takeIf { install == CompanionInstall.FAILED }
+    val failed = install == CompanionInstall.FAILED
     if (LocalIsTv.current) {
         val focus = remember { FocusRequester() }
         LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -115,7 +115,8 @@ fun CloudStreamInstallSheet(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    problem?.let { Text(it, color = IosColors.Red) }
+                    error?.let { Text(it, color = IosColors.Red) }
+                    if (failed && error == null) CompanionFailureNote()
                 }
             },
             confirmButton = {
@@ -167,7 +168,8 @@ fun CloudStreamInstallSheet(
             }
             Step(1, stringResource(MR.strings.cs_step_download))
             Step(2, stringResource(MR.strings.cs_step_added))
-            problem?.let { Text(it, color = IosColors.Red) }
+            error?.let { Text(it, color = IosColors.Red) }
+            if (failed && error == null) CompanionFailureNote()
             Button(onClick = onInstall, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                 if (busy) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -292,7 +294,7 @@ fun CloudStreamBanner(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             val line = when {
-                failed -> stringResource(MR.strings.cs_install_failed)
+                failed -> null
                 install == CompanionInstall.DOWNLOADING -> stringResource(MR.strings.cs_downloading_addon)
                 install == CompanionInstall.INSTALLING -> stringResource(MR.strings.cs_installing_addon)
                 else -> sizeLabel?.let { stringResource(MR.strings.cs_banner_size, it) }
@@ -301,9 +303,10 @@ fun CloudStreamBanner(
                 Text(
                     it,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (failed) IosColors.Red else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            if (failed) CompanionFailureNote(textStyle = MaterialTheme.typography.bodySmall)
         }
         if (installing) {
             CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
