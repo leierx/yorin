@@ -37,6 +37,7 @@ import logcat.LogPriority
 import mihon.app.di.appGraph
 import mihon.feature.media.runtime.MediaOptions
 import mihon.feature.media.runtime.MediaProvider
+import mihon.feature.media.ui.detail.MediaSync
 import mihon.feature.titles.titleKind
 import shiori.domain.media.model.Media
 import shiori.domain.media.model.MediaEpisode
@@ -99,7 +100,8 @@ class MediaUpdateJob(context: Context, params: WorkerParameters) : CoroutineWork
                                     }
                                 }
                                 if (remote.isEmpty()) continue
-                                val fresh = sync.syncEpisodes(media.id, remote, now)
+                                val anime = MediaSync.splitsSeasons(media)
+                                val fresh = sync.syncEpisodes(media.id, remote, now, anime = anime)
                                 repository.update(media.copy(lastUpdate = now))
                                 listOfNotNull(
                                     detail.malId?.let { "mal" to it.toString() },

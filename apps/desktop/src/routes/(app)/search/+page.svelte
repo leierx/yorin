@@ -300,7 +300,13 @@
           message="No {filterLabel(view).toLowerCase()} match “{q}”."
         />
       {/if}
-      {#if globalSearch.mediaError && view !== 'manga'}<p class="t-2 err">{globalSearch.mediaError}</p>{/if}
+      {#if globalSearch.mediaFailed.length && view !== 'manga'}
+        <p class="t-2 err">
+          Skipped: {[...new Set(globalSearch.mediaFailed.map((f) => f.name))].join(', ')} (failed or timed out)
+        </p>
+      {:else if globalSearch.mediaError && view !== 'manga'}<p class="t-2 err">
+          {globalSearch.mediaError}
+        </p>{/if}
     </div>
   {/if}
 </Page>
@@ -493,6 +499,8 @@
     gap: 24px 20px;
   }
   .shelf {
+    min-width: 0;
+    max-width: 100%;
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: 140px;
@@ -503,6 +511,7 @@
     scrollbar-width: thin;
   }
   .skc {
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 8px;

@@ -218,6 +218,12 @@
           : 'This repository lists no extensions the server can run.'}
       />
     {/if}
+    {#if family !== 'mihon' && repo.extensions.some((e) => e.installed)}
+      <p class="foot hint">
+        Installed extensions appear in Sources under Anime or Movies &amp; TV, and in Watching from on a
+        title.
+      </p>
+    {/if}
     <p class="foot">
       {#if family === 'mihon'}
         Extensions run in your Yorin server, and their sources show up in Browse › Manga.

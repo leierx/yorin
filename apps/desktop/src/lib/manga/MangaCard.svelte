@@ -23,6 +23,7 @@
     serverBadge,
     downloaded = false,
     language,
+    marks = [],
     inLibrary = false,
     compact = false,
     selected = false,
@@ -50,6 +51,8 @@
     downloaded?: boolean;
     /** A short language tag beside it (EN, SUB, DUB). */
     language?: string;
+    /** Small status marks beside it (library insights: stalled, tracker status). */
+    marks?: { icon: string; label: string; tone?: string }[];
     inLibrary?: boolean;
     compact?: boolean;
     selected?: boolean;
@@ -121,12 +124,17 @@
         >
           <Icon name={serverBadge.icon} size={12} stroke={2.2} />
         </span>{/if}
-      {#if downloaded || language}
+      {#if downloaded || language || marks.length}
         <div class="foot" class:raised={compact}>
           {#if downloaded}<span class="b dl" role="img" title="Downloaded" aria-label="Downloaded">
               <Icon name="check" size={11} stroke={3} />
             </span>{/if}
           {#if language}<span class="b lang">{language}</span>{/if}
+          {#each marks as m (m.label)}
+            <span class="b mk {m.tone ?? ''}" role="img" title={m.label} aria-label={m.label}>
+              <Icon name={m.icon} size={11} stroke={2.6} />
+            </span>
+          {/each}
         </div>
       {/if}
       {#if compact}
@@ -314,6 +322,25 @@
     padding: 0;
     background: rgb(11 10 28 / 0.7);
     color: var(--sys-green);
+  }
+  .mk {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    background: rgb(11 10 28 / 0.7);
+    color: #fff;
+  }
+  .mk.success {
+    color: var(--sys-green);
+  }
+  .mk.warning {
+    color: var(--sys-orange);
+  }
+  .mk.danger {
+    color: var(--sys-red);
+  }
+  .mk.info {
+    color: var(--sys-blue);
   }
   .lang {
     background: rgb(11 10 28 / 0.6);

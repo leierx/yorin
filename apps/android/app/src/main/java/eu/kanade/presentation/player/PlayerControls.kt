@@ -67,8 +67,12 @@ import eu.kanade.tachiyomi.ui.player.PlayerGestures
 import eu.kanade.tachiyomi.ui.player.PlayerPhase
 import eu.kanade.tachiyomi.ui.player.PlayerPosition
 import eu.kanade.tachiyomi.ui.player.PlayerState
+import eu.kanade.tachiyomi.ui.player.PlayingFrom
 import mihon.feature.media.core.SkipSegment
+import mihon.feature.media.switcher.PlayingFromLine
 import mihon.feature.media.torrent.TorrentStatus
+import mihon.feature.media.ui.detail.StreamGroups
+import mihon.feature.media.ui.detail.rememberAddonLogos
 import mihon.feature.titles.displayTitle
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.AspectRatio
@@ -249,6 +253,13 @@ fun PlayerTopBar(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+            PlayingFrom.resolve(
+                state.activeStream?.let(StreamGroups::provider),
+                state.sourceChoices,
+                rememberAddonLogos(),
+            )?.let {
+                PlayingFromLine(it.name, it.kind, it.icon, Color.White, 12.sp)
             }
             state.torrent?.let { TorrentChip(it, fontSize = 11.sp) }
         }

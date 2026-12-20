@@ -36,6 +36,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,6 +53,7 @@ import eu.kanade.tachiyomi.ui.player.PlayerPreferences
 import eu.kanade.tachiyomi.ui.player.PlayerState
 import eu.kanade.tachiyomi.ui.player.ResumeBehaviour
 import eu.kanade.tachiyomi.ui.player.SleepTimer
+import eu.kanade.tachiyomi.ui.player.SourceChoice
 import eu.kanade.tachiyomi.ui.player.SubtitleOption
 import eu.kanade.tachiyomi.ui.player.SubtitleOrigin
 import mihon.feature.media.core.MediaLanguage
@@ -58,6 +63,9 @@ import mihon.feature.media.core.StreamKind
 import mihon.feature.media.core.SubtitleCat
 import mihon.feature.media.core.SubtitleLanguageFilter
 import mihon.feature.media.core.offerTorrent
+import mihon.feature.media.switcher.SourceLabel
+import mihon.feature.media.switcher.WatchSourceKind
+import mihon.feature.media.switcher.label
 import mihon.feature.media.ui.detail.StreamFilterChips
 import mihon.feature.media.ui.detail.StreamGroups
 import mihon.feature.media.ui.detail.StreamPicker
@@ -220,6 +228,7 @@ private fun CheckRow(
     selected: Boolean,
     subtitle: String? = null,
     enabled: Boolean = true,
+    source: SourceChoice? = null,
     onClick: () -> Unit,
 ) {
     val tv = LocalIsTv.current
@@ -235,14 +244,29 @@ private fun CheckRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                title,
-                fontSize = if (tv) 14.sp else 17.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (enabled) Color.White else Color.White.copy(alpha = 0.45f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            val textColor = if (enabled) Color.White else Color.White.copy(alpha = 0.45f)
+            val weight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+            val style = TextStyle(fontSize = if (tv) 14.sp else 17.sp)
+            if (source != null) {
+                SourceLabel(
+                    title,
+                    source.kind,
+                    source.icon,
+                    textStyle = style,
+                    color = textColor,
+                    capsuleColor = Color.White.copy(alpha = 0.7f),
+                    fontWeight = weight,
+                )
+            } else {
+                Text(
+                    title,
+                    style = style,
+                    fontWeight = weight,
+                    color = textColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (subtitle != null) {
                 Text(subtitle, fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f), maxLines = 1)
             }
@@ -515,6 +539,7 @@ private fun LazyListScope.sourceItems(
                         null
                     },
                     selected = choice.key == state.currentSource,
+                    source = choice,
                 ) { actions.switchSource(choice.key) }
             }
         }

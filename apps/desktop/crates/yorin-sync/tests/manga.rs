@@ -813,6 +813,7 @@ fn merge_keeps_the_latest_update_fetch_time() {
 fn shared(entries: &[(&str, &str, i64)]) -> yorin_sync::SharedSettings {
     yorin_sync::SharedSettings {
         prefix: "desktop.".into(),
+        keys: vec![],
         own: entries
             .iter()
             .map(|(k, v, t)| {
@@ -822,6 +823,7 @@ fn shared(entries: &[(&str, &str, i64)]) -> yorin_sync::SharedSettings {
                 )
             })
             .collect(),
+        ..Default::default()
     }
 }
 

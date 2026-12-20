@@ -26,6 +26,7 @@ mod export_novels;
 pub mod manga_repos;
 pub mod model;
 mod novel_model;
+pub mod paperback;
 mod proto;
 mod restore;
 mod restore_novels;

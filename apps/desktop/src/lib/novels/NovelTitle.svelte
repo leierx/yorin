@@ -66,6 +66,18 @@
   import { covers } from './covers.svelte';
   import { mergeDetails, pickCover, seriesLine } from './details';
   import NovelCategoryPicker from './NovelCategoryPicker.svelte';
+  import TitleBar from '$lib/titlepage/TitleBar.svelte';
+  import TitlePageEditor from '$lib/titlepage/TitlePageEditor.svelte';
+  import { settings } from '$lib/settings/settings.svelte';
+  import {
+    layoutFor,
+    menuItems as titleMenuItems,
+    pinned,
+    shownButtons,
+    visibleMenu,
+    type TitleAction,
+    type TitleButton,
+  } from '$lib/titlepage/layout';
   import { novelStore } from './store.svelte';
 
   /**
@@ -567,63 +579,116 @@
       },
     ]);
   }
+  // ── Title page layout (Settings › Appearance › Title pages) ──
+  const layout = $derived(layoutFor(settings.value.titlePages, 'books'));
+  let editorOpen = $state(false);
+
+  function share() {
+    const url = novel?.webUrl;
+    if (url) void navigator.clipboard?.writeText(url).then(() => ui.toast({ title: 'Link copied' }));
+  }
+
+  /** What each action does for this title; an action without a button here isn't offered. */
+  const actionButtons = $derived.by(() => {
+    const out: Partial<Record<TitleAction, TitleButton>> = {};
+    if (!novel) return out;
+    const n = novel;
+    out.library = n.favorite
+      ? { label: category ?? 'In library', icon: 'check', active: true, onclick: (e) => libraryMenu(e) }
+      : { label: 'Add', icon: 'plus', onclick: () => void addToLibrary() };
+    out.tracking = {
+      label: trackedOn > 0 ? `Tracking · ${trackedOn}` : 'Track',
+      icon: 'list-checks',
+      active: trackedOn > 0,
+      title: isBook
+        ? 'Track this book on Hardcover, AniList, MyAnimeList, Novel Updates or NovelList'
+        : 'Track this novel on AniList, MyAnimeList, Hardcover, Novel Updates or NovelList',
+      onclick: () => (trackingOpen = true),
+    };
+    if (n.webUrl) {
+      out.webView = {
+        label: 'WebView',
+        icon: 'globe',
+        title: 'Open in browser',
+        onclick: () => void api.openExternal(n.webUrl!),
+      };
+      out.share = { label: 'Share', icon: 'share', title: 'Copy the link', onclick: share };
+    }
+    if (ps?.updates && ps.chapterList && cont)
+      out.download = {
+        label: hasVolumes ? 'Download volume' : 'Download',
+        icon: 'download',
+        onclick: (e) => downloadMenu(e),
+      };
+    return out;
+  });
+  const offered = $derived(new Set(Object.keys(actionButtons) as TitleAction[]));
+  const inBar = $derived(shownButtons(layout, offered));
+  const topShare = $derived(layout.topShare && !!actionButtons.share);
+
   function moreMenu(e: MouseEvent) {
     if (!novel) return;
     const n = novel;
-    openMenu(e, [
-      { label: 'Refresh', icon: 'refresh', disabled: rowEntry(n) === 'book', run: () => void refresh() },
-      ...(ps?.bookFilesAction && cont
-        ? [
-            {
-              label: 'Download as a book file…',
-              icon: 'book',
-              run: () => {
-                bookFilesReadAfter = false;
-                bookFilesOpen = true;
+    const sep: MenuItem = { separator: true };
+    const entries: Record<string, MenuItem[]> = {
+      details: [
+        {
+          label: detailsView?.status === 'linked' ? 'Change match…' : 'Find details…',
+          icon: 'search',
+          run: () => (matchOpen = true),
+        },
+        ...(detailsView?.status === 'linked'
+          ? [{ label: 'Unlink details', icon: 'close', run: () => void unlinkDetails() } as MenuItem]
+          : []),
+      ],
+      editCategories: n.favorite
+        ? [{ label: 'Set categories…', icon: 'folder', run: () => (pickOpen = true) }]
+        : [],
+      download:
+        ps?.bookFilesAction && cont
+          ? [
+              {
+                label: 'Download as a book file…',
+                icon: 'book',
+                run: () => {
+                  bookFilesReadAfter = false;
+                  bookFilesOpen = true;
+                },
               },
-            } as MenuItem,
-          ]
-        : []),
-      { separator: true } as MenuItem,
-      {
-        label: detailsView?.status === 'linked' ? 'Change match…' : 'Find details…',
-        icon: 'search',
-        run: () => (matchOpen = true),
-      } as MenuItem,
-      ...(detailsView?.status === 'linked'
-        ? [
-            {
-              label: 'Unlink details',
-              icon: 'close',
-              run: () => void unlinkDetails(),
-            } as MenuItem,
-          ]
-        : []),
-      { separator: true } as MenuItem,
-      ...(n.webUrl
-        ? [
-            {
-              label: 'Open in browser',
-              icon: 'external',
-              run: () => void api.openExternal(n.webUrl!),
-            } as MenuItem,
-          ]
-        : []),
-      ...(rowEntry(n) === 'web'
-        ? [
-            { separator: true } as MenuItem,
-            checkItem('Web novel', n.kind === 'web', () => void tag('web')),
-            checkItem('Light novel', n.kind === 'light', () => void tag('light')),
-          ]
-        : [
-            { separator: true } as MenuItem,
-            {
-              label: 'Remove book…',
-              icon: 'trash',
-              danger: true,
-              run: () => (removeBookOpen = true),
-            } as MenuItem,
-          ]),
+            ]
+          : [],
+      sourceTools: [
+        { label: 'Refresh', icon: 'refresh', disabled: rowEntry(n) === 'book', run: () => void refresh() },
+        ...(rowEntry(n) === 'web'
+          ? [
+              checkItem('Web novel', n.kind === 'web', () => void tag('web')),
+              checkItem('Light novel', n.kind === 'light', () => void tag('light')),
+            ]
+          : [
+              {
+                label: 'Remove book…',
+                icon: 'trash',
+                danger: true,
+                run: () => (removeBookOpen = true),
+              } as MenuItem,
+            ]),
+      ],
+    };
+    const first: MenuItem[] = pinned(inBar, layout.topShare).flatMap((a): MenuItem[] => {
+      const b = actionButtons[a];
+      if (!b || a === 'library') return [];
+      return [{ label: b.title ?? b.label ?? a, icon: b.icon, run: () => b.onclick(e) }];
+    });
+    const rest = visibleMenu(
+      layout,
+      titleMenuItems('books').map((x) => x.id),
+    ).flatMap((id) => entries[id] ?? []);
+    openMenu(e, [
+      ...first,
+      ...(first.length ? [sep] : []),
+      ...rest,
+      sep,
+      { label: 'Customize page…', icon: 'sliders', run: () => (editorOpen = true) },
     ]);
   }
 
@@ -805,6 +870,12 @@
   {:else}
     <header class="hero">
       <div class="backdrop" aria-hidden="true"><CoverBackdrop src={coverSrc} /></div>
+      <div class="topright" class:white={layout.iconColor === 'white'}>
+        {#if topShare}
+          <IconButton icon="share" label="Share (copy the link)" variant="glass" size="lg" onclick={share} />
+        {/if}
+        <IconButton icon="more" label="More" variant="glass" size="lg" onclick={moreMenu} />
+      </div>
       <div class="inner">
         <div class="cover" class:book={isBook}>
           <Poster
@@ -896,33 +967,8 @@
                 {#if cont}{readLabel}{readName}{:else}No chapters yet{/if}
               </Button>
             {/if}
-            {#if novel.favorite}
-              <Button variant="secondary" size="lg" trailingIcon="chevron-down" onclick={libraryMenu}>
-                {category ?? 'In library'}
-              </Button>
-            {:else}
-              <Button variant="secondary" size="lg" icon="plus" onclick={() => void addToLibrary()}>
-                Add to library
-              </Button>
-            {/if}
-            <Button
-              variant="secondary"
-              size="lg"
-              icon="list-checks"
-              onclick={() => (trackingOpen = true)}
-              title={isBook
-                ? 'Track this book on Hardcover, AniList, MyAnimeList, Novel Updates or NovelList'
-                : 'Track this novel on AniList, MyAnimeList, Hardcover, Novel Updates or NovelList'}
-            >
-              {trackedOn > 0 ? `Tracking · ${trackedOn}` : 'Track'}
-            </Button>
-            {#if ps?.updates && ps.chapterList && cont}
-              <Button variant="secondary" size="lg" icon="download" onclick={downloadMenu}>
-                {hasVolumes ? 'Download volume' : 'Download'}
-              </Button>
-            {/if}
-            <IconButton icon="more" label="More" size="lg" variant="filled" onclick={moreMenu} />
           </div>
+          <div class="titlebar"><TitleBar {layout} buttons={actionButtons} /></div>
           {#if progressLine}
             <div class="progress">
               <div class="bar">
@@ -1182,6 +1228,7 @@
   {/if}
 </div>
 
+<TitlePageEditor bind:open={editorOpen} kind="books" />
 <NovelCategoryPicker
   bind:open={pickOpen}
   title="Set categories"
@@ -1260,6 +1307,31 @@
     z-index: -2;
     opacity: 0.85;
     transform: scale(1.1);
+  }
+  .titlebar {
+    margin-top: 4px;
+    --mode-accent: var(--mode-novels);
+  }
+  .topright {
+    position: absolute;
+    top: calc(var(--layout-titlebar) + 8px);
+    right: var(--page-x);
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.16);
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.3) inset;
+    z-index: 2;
+    color: var(--mode-novels);
+  }
+  .topright.white {
+    color: var(--color-text);
+  }
+  .topright :global(.ib) {
+    background: none;
+    box-shadow: none;
+    color: inherit;
   }
   .hero::after {
     content: '';

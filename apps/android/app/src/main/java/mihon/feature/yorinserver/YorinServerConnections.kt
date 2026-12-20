@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import mihon.feature.media.cloudstream.CloudStreamAddonTypes
 import mihon.feature.yorinserver.YorinServerRules.State
 import okhttp3.OkHttpClient
 
@@ -55,6 +56,7 @@ class YorinServerConnections(
     private val okHttp: Lazy<OkHttpClient>,
     private val scope: CoroutineScope,
     private val now: () -> Long = System::currentTimeMillis,
+    private val addonTypes: CloudStreamAddonTypes = CloudStreamAddonTypes(),
 ) {
     interface Storage {
         var servers: String
@@ -178,7 +180,7 @@ class YorinServerConnections(
         if (YorinServerRules.CLOUDSTREAM in usable) {
             val names = attempt { client.addons(urls) }
             if (names != null) {
-                record = record.copy(addons = names)
+                record = record.copy(addons = names, addonTypes = typesOf(urls, names) ?: record.addonTypes)
                 write(_servers.value.map { if (it.serverId == serverId) record else it })
                 publishAddonUrls(record)
                 links.syncAddons(serverId, names)
@@ -205,8 +207,22 @@ class YorinServerConnections(
         null
     }
 
+    /** The `tvTypes` of the installed extensions [names] from the server's repositories; null when unreadable. */
+    private suspend fun typesOf(urls: YorinServerRules.Urls, names: List<String>): Map<String, List<String>>? {
+        val repos = attempt { client.repos(urls) } ?: return null
+        val wanted = names.toSet()
+        return repos.flatMap { it.extensions }.filter { it.internalName in wanted }
+            .associate { it.internalName to it.tvTypes }
+    }
+
     private fun publishAddonUrls(record: YorinServerRecord) {
         val urls = urls(record.serverId)
+        addonTypes.set(
+            YorinServerRules.addonKey(record.serverId, ""),
+            record.addons.associate {
+                YorinServerRules.addonKey(record.serverId, it) to record.addonTypes[it].orEmpty()
+            },
+        )
         addonUrls.set(
             record.serverId,
             if (urls == null) {
@@ -222,6 +238,7 @@ class YorinServerConnections(
         links.removeAddons(serverId)
         links.removeSuwayomi(serverId)
         addonUrls.set(serverId, emptyMap())
+        addonTypes.set(YorinServerRules.addonKey(serverId, ""), emptyMap())
         tokens.remove(serverId)
         write(_servers.value.filterNot { it.serverId == serverId })
         _statuses.update { it - serverId }
@@ -272,7 +289,7 @@ class YorinServerConnections(
         val urls = urls(serverId) ?: return
         val names = client.addons(urls)
         val record = record(serverId) ?: return
-        val updated = record.copy(addons = names)
+        val updated = record.copy(addons = names, addonTypes = typesOf(urls, names) ?: record.addonTypes)
         write(_servers.value.map { if (it.serverId == serverId) updated else it })
         publishAddonUrls(updated)
         links.syncAddons(serverId, names)

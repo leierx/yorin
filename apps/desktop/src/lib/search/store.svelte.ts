@@ -1,3 +1,4 @@
+import { searchableSources, sourcePrefs } from '$lib/sources/prefs.svelte';
 import { api, challengeOf, errorText } from '$lib/api';
 import type { MangaCard as SourceManga, SourceInfo } from '$lib/api/types';
 import { inSearchOrder } from '$lib/manga/library';
@@ -21,6 +22,7 @@ import {
   type SearchType,
 } from './grouping';
 import type { NovelSourceRow } from './novelRows';
+import { withTimeout } from './timeout';
 import { addQuery, parseHistory, removeQuery } from './history';
 
 /** A manga source's answer, kept per source so the Manga "See all" view can show checks and failures. */
@@ -55,6 +57,8 @@ class GlobalSearch {
   /** Providers still answering (media modes + manga sources). */
   pending = $state(0);
   mediaError = $state<string | null>(null);
+  /** Anime / Movies & TV providers that failed or timed out (named, not blocking the others). */
+  mediaFailed = $state<{ name: string; error: string }[]>([]);
   history = $state<string[]>(load());
   /** "In your library" results shown (Search page and ⌘K); remembered. */
   showLibrary = $state(loadShowLibrary());
@@ -186,29 +190,44 @@ class GlobalSearch {
     this.bookHits = [];
     this.sourceRows = [];
     this.mediaError = null;
+    this.mediaFailed = [];
     this.pending = 0;
     void this.searchLibrary(term, scope);
     if (!term) return;
     const en = this.enabled(scope);
     const modes = [...(en.anime ? (['anime'] as const) : []), ...(en.movie ? (['movies'] as const) : [])];
     this.pending += modes.length;
-    const media = modes.map((mode) =>
-      mediaApi
-        .searchAll(mode, term)
-        .then((rows) => {
-          if (gen === this.#gen) this.mediaRows = [...this.mediaRows, ...rows];
-        })
-        .catch((e) => {
-          if (gen === this.#gen) this.mediaError = String((e as { message?: string })?.message ?? e);
-        })
-        .finally(() => gen === this.#gen && this.pending--),
-    );
+    // Per provider: the list first, then each provider's row appears as it answers (25 s cap each).
+    const media = modes.map(async (mode) => {
+      let providers: { id: string; name: string }[] = [];
+      try {
+        providers = await withTimeout(mediaApi.searchProviders(mode));
+      } catch (e) {
+        if (gen === this.#gen) this.mediaError = String((e as { message?: string })?.message ?? e);
+      }
+      if (gen !== this.#gen) return;
+      this.pending += providers.length - 1;
+      await Promise.all(
+        providers.map((p) =>
+          withTimeout(mediaApi.searchOne(p.id, p.name, term))
+            .then((row) => {
+              if (gen === this.#gen && row) this.mediaRows = [...this.mediaRows, row];
+            })
+            .catch((e) => {
+              if (gen !== this.#gen) return;
+              const msg = String((e as { message?: string })?.message ?? e);
+              this.mediaFailed = [...this.mediaFailed, { name: p.name, error: msg }];
+              this.mediaError = msg;
+            })
+            .finally(() => gen === this.#gen && this.pending--),
+        ),
+      );
+    });
     const novels: Promise<unknown>[] = [];
     if (en.novel) {
       this.pending++;
       novels.push(
-        novelsApi
-          .bookSearch(term)
+        withTimeout(novelsApi.bookSearch(term))
           .then((r) => {
             if (gen !== this.#gen) return;
             this.bookHits = r.books.map((b) => ({
@@ -224,26 +243,36 @@ class GlobalSearch {
           .catch(() => {})
           .finally(() => gen === this.#gen && this.pending--),
       );
-      const installed = await novelsApi
-        .sources()
-        .then((s) => s.installed)
-        .catch(() => []);
-      if (gen !== this.#gen) return;
-      this.pending += installed.length;
-      this.novelSources = installed.map((x) => ({
-        sourceId: x.sourceId,
-        name: x.name,
-        state: 'loading' as const,
-        hits: [],
-        check: null,
-        error: null,
-        at: 0,
-      }));
-      novels.push(...installed.map((s) => this.#novelSearch(s.sourceId, s.name, term, gen, true)));
+      // Not awaited here: a hung plugin list must not delay the manga sources.
+      novels.push(
+        withTimeout(novelsApi.sources())
+          .then((s) => s.installed)
+          .catch(() => [])
+          .then((installed) => {
+            if (gen !== this.#gen) return;
+            this.pending += installed.length;
+            this.novelSources = installed.map((x) => ({
+              sourceId: x.sourceId,
+              name: x.name,
+              state: 'loading' as const,
+              hits: [],
+              check: null,
+              error: null,
+              at: 0,
+            }));
+            return Promise.all(installed.map((s) => this.#novelSearch(s.sourceId, s.name, term, gen, true)));
+          }),
+      );
     }
     let manga: Promise<unknown>[] = [];
     if (en.manga) {
-      const list = (sources.loaded ? sources.list : await sources.load()).filter((s) => !s.isLocal);
+      sourcePrefs.load();
+      const all = sources.loaded ? sources.list : await withTimeout(sources.load()).catch(() => []);
+      const list = searchableSources(
+        all.filter((s) => !s.isLocal),
+        sourcePrefs.pinned,
+        sourcePrefs.onlySearchPinned,
+      );
       if (gen !== this.#gen) return;
       this.sourceRows = list.map((source) => ({ source, state: 'loading', items: [], error: null }));
       this.pending += list.length;
@@ -263,7 +292,7 @@ class GlobalSearch {
    */
   async #novelSearch(sourceId: string, name: string, term: string, gen: number, first: boolean) {
     try {
-      const cards = await novelsApi.search(sourceId, term, 1);
+      const cards = await withTimeout(novelsApi.search(sourceId, term, 1));
       if (gen !== this.#gen) return;
       const hits = cards.slice(0, 20).map((c) => ({
         type: 'novel' as const,
@@ -322,7 +351,7 @@ class GlobalSearch {
 
   private async runSource(s: SourceInfo, i: number, term: string, gen: number) {
     try {
-      const res = await api.search(s.id, 1, term, null);
+      const res = await withTimeout(api.search(s.id, 1, term, null));
       if (gen !== this.#gen) return;
       this.sourceRows[i] = { source: s, state: 'done', items: res.mangas.slice(0, 24), error: null };
     } catch (e) {

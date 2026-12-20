@@ -2,10 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ExtensionInfo, LibraryEntry } from '$lib/api/types';
 import type { MediaLibraryEntry, PluginRepo, StremioAddon } from '$lib/media/types';
 import {
+  addonTabs,
   addonsFor,
   asTab,
   describeRemoval,
+  isGroupExpanded,
   isOrphan,
+  repositoryGroups,
   itemKey,
   mangaTitleCounts,
   matches,
@@ -69,6 +72,17 @@ describe('grouping', () => {
     expect(addonsFor(list, 'movies')).toHaveLength(2);
     expect(addonsFor(list, 'anime')).toHaveLength(2);
     expect(addonsFor(list, 'manga')).toEqual([]);
+  });
+
+  it('lists a CloudStream extension by its types', () => {
+    const anime = { key: 'a', anime: 'none', cloudStream: { anime: true, moviesTV: false } } as StremioAddon;
+    const mixed = { key: 'm', anime: 'none', cloudStream: { anime: true, moviesTV: true } } as StremioAddon;
+    const movies = { key: 'v', anime: 'none', cloudStream: { anime: false, moviesTV: true } } as StremioAddon;
+    expect(addonTabs(anime)).toEqual(['anime']);
+    expect(addonTabs(mixed)).toEqual(['anime', 'movies']);
+    expect(addonTabs(movies)).toEqual(['movies']);
+    expect(addonsFor([anime, mixed, movies], 'movies').map((a) => a.key)).toEqual(['m', 'v']);
+    expect(addonsFor([anime, mixed, movies], 'anime').map((a) => a.key)).toEqual(['a', 'm']);
   });
 
   it('maps a repo to its installed sources, ignoring slashes and host case', () => {
@@ -263,5 +277,36 @@ describe('tabs and totals', () => {
       2,
     );
     expect(t).toEqual({ sources: 5, servers: 2, updates: 1 });
+  });
+});
+
+describe('repositoryGroups', () => {
+  const r = (name: string, repoUrl: string, broken = false, looseKind?: 'stremio') => ({
+    name,
+    repoUrl,
+    broken,
+    looseKind,
+  });
+  it('groups by repo, broken first, loose rows last', () => {
+    const g = repositoryGroups(
+      [
+        r('B', 'https://x.io/a/'),
+        r('A', 'http://X.io/a'),
+        r('Z', 'https://b.io/i.json', true),
+        r('Y', 'https://b.io/i.json'),
+        r('Add', '', false, 'stremio'),
+        r('Odd', ''),
+      ],
+      (u) => u.replace(/^https?:\/\//, ''),
+    );
+    expect(g.map((x) => x.title)).toEqual(['b.io/i.json', 'x.io/a/', 'Other sources', 'Stremio add-ons']);
+    expect(g[0]!.rows.map((x) => x.name)).toEqual(['Z', 'Y']);
+    expect(g[1]!.rows.map((x) => x.name)).toEqual(['A', 'B']);
+  });
+  it('collapses big groups unless searching or flipped', () => {
+    expect(isGroupExpanded(8, false, false)).toBe(true);
+    expect(isGroupExpanded(9, false, false)).toBe(false);
+    expect(isGroupExpanded(9, false, true)).toBe(true);
+    expect(isGroupExpanded(9, true, false)).toBe(true);
   });
 });

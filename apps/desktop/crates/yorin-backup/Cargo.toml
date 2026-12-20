@@ -8,13 +8,15 @@ publish.workspace = true
 
 [dependencies]
 flate2 = "1.1.11"
+md-5 = "0.10"
+serde_json.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate"] }
 serde.workspace = true
 thiserror.workspace = true
 yorin-db = { path = "../yorin-db" }
 yorin-account = { path = "../yorin-account" }
 
 [dev-dependencies]
-serde_json.workspace = true
 sha2 = "0.11.2"
 
 [lints]

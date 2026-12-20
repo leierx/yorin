@@ -39,6 +39,7 @@ struct ReleaseNotes: Identifiable, Equatable {
     /// Newest first.
     static var all: [ReleaseNotes] {
         [
+            sourceKinds2026,
             discordNovels2026,
             iphoneExtensions2026,
             yorinServer2026,
@@ -620,6 +621,55 @@ extension ReleaseNotes {
                     color: .purple,
                     title: "One switch per mode",
                     detail: "Settings › Modes turns Manga, Anime, Movies & TV and Books on or off."
+                ),
+            ]
+        )
+    }
+}
+
+extension ReleaseNotes {
+    /// 0.22.26: source icons and kinds, CloudStream for anime, seasons, search per source, fewer crashes.
+    private static var sourceKinds2026: ReleaseNotes {
+        ReleaseNotes(
+            id: "2026-12-source-kinds",
+            version: "0.22.26",
+            title: "Sources you can tell apart",
+            date: DateComponents(year: 2026, month: 12),
+            highlights: [
+                Highlight(
+                    systemImage: "square.stack.3d.up.fill",
+                    color: .blue,
+                    title: "Source icons and kinds",
+                    detail: "Watching from, the player and Where to watch show each source's icon and a small "
+                        + "badge: Aniyomi, CloudStream, Stremio or Extension. A Playing from line says which one "
+                        + "you are using."
+                ),
+                Highlight(
+                    systemImage: "play.rectangle.fill",
+                    color: .purple,
+                    title: "CloudStream for anime",
+                    detail: "CloudStream extensions made for anime show up in Browse \u{203A} Anime, in search and "
+                        + "in Watching from. Play uses the source you chose."
+                ),
+                Highlight(
+                    systemImage: "list.number",
+                    color: .orange,
+                    title: "Seasons for anime sources",
+                    detail: "An anime source that lists one long episode list now opens with the seasons picker."
+                ),
+                Highlight(
+                    systemImage: "magnifyingglass",
+                    color: .indigo,
+                    title: "Search by source",
+                    detail: "Movies & TV and Anime show each source and add-on catalog as it answers, and a "
+                        + "source that hangs no longer loads forever."
+                ),
+                Highlight(
+                    systemImage: "ladybug.fill",
+                    color: .green,
+                    title: "Fewer crashes",
+                    detail: "Background updates and downloads no longer crash, extensions keep working after the "
+                        + "engine update, and switching a source works again."
                 ),
             ]
         )

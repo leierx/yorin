@@ -93,6 +93,7 @@ fn card(hit: &SearchHit, kind: Kind, because: Option<String>) -> DiscoverCard {
                 media_id: None,
                 in_library: false,
                 caption: None,
+                origin_addon: None,
             })
         }
         _ => None,
@@ -218,6 +219,38 @@ pub async fn discover_trending(state: St<'_>, mode: String, page: u32) -> Result
         )
         .await;
     Ok(hits.iter().map(|h| card(h, kind, None)).collect())
+}
+
+/// "More like this" on a manga page (iOS `RecommendationsModel`): AniList's recommendations for the series, by its
+/// tracked AniList entry, otherwise AniList's best match for `title`. Public, so it needs no login. Cached 6 h; a
+/// failed request is an error the page offers to retry, an unknown series is an empty row.
+#[tauri::command]
+#[specta::specta]
+pub async fn manga_recommendations(state: St<'_>, manga_id: u32, title: String) -> Result<Vec<DiscoverCard>, AppError> {
+    let tracked = tdb::tracks(&state.conn(), yorin_db::track::Owner::Manga, i64::from(manga_id))?
+        .into_iter()
+        .find(|t| t.tracker_id == TrackerId::AniList.id() && t.remote_id > 0)
+        .map(|t| t.remote_id);
+    let ctx = state.ctx();
+    let key = format!("manga-more-like:{manga_id}");
+    if let Some(v) = state.cached::<Vec<SearchHit>>(&key, TTL) {
+        return Ok(v.iter().map(|h| card(h, Kind::Manga, None)).collect());
+    }
+    let id = match tracked {
+        Some(id) => id,
+        None => match anilist::search(&ctx, None, Kind::Manga, title.trim()).await?.first() {
+            Some(hit) => hit.remote_id,
+            None => return Ok(vec![]),
+        },
+    };
+    let hits: Vec<SearchHit> = anilist::recommendations(&ctx, Kind::Manga, id)
+        .await?
+        .into_iter()
+        .filter(|h| h.remote_id != id && !h.title.trim().is_empty())
+        .take(15)
+        .collect();
+    state.store(&key, &hits);
+    Ok(hits.iter().map(|h| card(h, Kind::Manga, None)).collect())
 }
 
 /// The Discover rows for a mode (`manga`, `anime`, `movies`).

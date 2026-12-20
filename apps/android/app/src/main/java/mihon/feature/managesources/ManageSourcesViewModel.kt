@@ -32,6 +32,7 @@ import mihon.domain.extension.model.ExtensionStore
 import mihon.feature.jssources.JsExtensionManager
 import mihon.feature.media.aniyomi.AniyomiExtension
 import mihon.feature.media.aniyomi.AniyomiExtensionManager
+import mihon.feature.media.cloudstream.CloudStreamAddonTypes
 import mihon.feature.media.cloudstream.CloudStreamCompanion
 import mihon.feature.media.cloudstream.CloudStreamRepo
 import mihon.feature.media.jellyfin.JellyfinServers
@@ -83,6 +84,7 @@ class ManageSourcesViewModel(
     private val aniyomi: AniyomiExtensionManager,
     private val plugins: NuvioPlugins,
     private val cloudStream: CloudStreamCompanion,
+    private val cloudStreamTypes: CloudStreamAddonTypes,
     private val mediaServers: JellyfinServers,
     private val shares: Shares,
     private val suwayomiServers: SuwayomiServers,
@@ -130,9 +132,9 @@ class ManageSourcesViewModel(
         mediaManager.installed,
         mediaManager.broken,
         mediaManager.available.onStart { emit(emptyList()) },
-        stremioManager.addons,
-    ) { repos, installed, broken, available, addons ->
-        mediaRows(repos, installed, broken, available, addons)
+        combine(stremioManager.addons, cloudStreamTypes.types) { addons, types -> addons to types },
+    ) { repos, installed, broken, available, (addons, types) ->
+        mediaRows(repos, installed, broken, available, addons, types)
     }
 
     private val animeItems = combine(
@@ -383,6 +385,7 @@ class ManageSourcesViewModel(
         broken: Map<Long, MediaSourceManager.Broken>,
         available: List<MediaRepoEntry>,
         addons: List<InstalledAddon>?,
+        addonTypes: Map<String, List<String>>,
     ): List<ManagedItem>? {
         if (installed == null || addons == null) return null
         val own = installed.values.filter { it.entry.format != MediaRepoFormat.ANIYOMI }
@@ -438,11 +441,10 @@ class ManageSourcesViewModel(
                 ref = ManagedRef.StremioAddon(addon.key),
                 title = addon.name,
                 section = ManageSection.INSTALLED,
-                tabs = if (AnimeStremio.support(addon.manifest) != AnimeStremio.Support.NONE) {
-                    setOf(ManageTab.ANIME, ManageTab.MOVIES_TV)
-                } else {
-                    setOf(ManageTab.MOVIES_TV)
-                },
+                tabs = ManageTabs.forAddon(
+                    servesAnime = AnimeStremio.support(addon.manifest) != AnimeStremio.Support.NONE,
+                    cloudStream = CloudStreamAddonTypes.modes(addonTypes, addon.key),
+                ),
                 subtitle = listOfNotNull(
                     context.stringResource(MR.strings.manage_kind_addon),
                     "v${addon.manifest.version}",
@@ -500,12 +502,11 @@ class ManageSourcesViewModel(
     }
 
     private fun cloudStreamRows(repos: List<CloudStreamRepo>): List<ManagedItem> = repos.map { repo ->
-        val anime = repo.extensions.any { e -> e.tvTypes.any { it.equals("Anime", true) || it.equals("OVA", true) } }
         ManagedItem(
             ref = ManagedRef.CloudStreamRepo(repo.url),
             title = repo.name.ifBlank { repo.url },
             section = ManageSection.REPOSITORIES,
-            tabs = if (anime) setOf(ManageTab.MOVIES_TV, ManageTab.ANIME) else setOf(ManageTab.MOVIES_TV),
+            tabs = ManageTabs.forCloudStreamRepo(repo.extensions.map { it.tvTypes }),
             subtitle = listOf(
                 context.stringResource(MR.strings.cs_badge),
                 context.pluralStringResource(MR.plurals.cs_extensions, repo.extensions.size, repo.extensions.size),

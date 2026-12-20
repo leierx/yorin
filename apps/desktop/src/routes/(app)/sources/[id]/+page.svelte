@@ -21,6 +21,8 @@
   import { langName } from '$lib/manga/format';
   import { mangaHref, sources } from '$lib/manga/stores.svelte';
   import { keys } from '$lib/keys/scopes.svelte';
+  import { healthMonitor } from '$lib/sources/monitor.svelte';
+  import { sourcePrefs } from '$lib/sources/prefs.svelte';
 
   /** Browse one source: Popular / Latest / Search (debounced) with the source's own filters, endless grid. */
   type Mode = 'popular' | 'latest' | 'search';
@@ -34,6 +36,11 @@
   let filterOpen = $state(false);
   let settingsOpen = $state(false);
   let searchEl = $state<HTMLInputElement>();
+
+  // Browsing a source makes it the last one used (Browse › Sources › Last used).
+  $effect(() => {
+    if (sourceId) sourcePrefs.use(`/sources/${sourceId}`);
+  });
 
   let items = $state<Card[]>([]);
   let pageNo = $state(0);
@@ -98,12 +105,14 @@
       else if (mode === 'search')
         res = await api.search(sourceId, next, committed, $state.snapshot(filters) as FilterList);
       else res = await api.popular(sourceId, next);
+      healthMonitor.record(sourceId, 'browse');
       if (gen !== generation) return;
       const seen = new Set(items.map((i) => i.id));
       items = [...items, ...res.mangas.filter((m) => !seen.has(m.id))];
       pageNo = next;
       hasNext = res.hasNextPage && res.mangas.length > 0;
     } catch (e) {
+      healthMonitor.record(sourceId, 'browse', e);
       if (gen === generation) error = e;
     } finally {
       if (gen === generation) loading = false;

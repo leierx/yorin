@@ -1,13 +1,21 @@
 package mihon.feature.media.ui.detail
 
 import io.kotest.matchers.shouldBe
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import mihon.feature.media.core.MediaStream
 import mihon.feature.media.runtime.MediaSourceInfo
 import org.junit.jupiter.api.Test
+import shiori.domain.media.model.Media
 import shiori.domain.media.model.MediaEpisode
 import shiori.domain.media.model.MediaKind
+import shiori.domain.media.model.MediaSources
+import java.io.File
 import mihon.feature.media.runtime.MediaEpisode as RemoteEpisode
 
 class MediaSyncTest {
@@ -132,6 +140,53 @@ class MediaSyncTest {
         remap.deletes shouldBe listOf(3L)
     }
 
+    /** `contracts/fixtures/cloudstream-anime` "moves" (iOS `MediaMoveTests` and desktop `every_fixture_move`). */
+    @Test
+    fun `every fixture move`() {
+        val fixture = generateSequence(File(System.getProperty("user.dir")).absoluteFile) { it.parentFile }
+            .map { File(it, "contracts/fixtures/cloudstream-anime/cases.json") }
+            .first { it.isFile }
+            .let { Json.parseToJsonElement(it.readText()).jsonObject }
+        val moves = fixture["moves"]!!.jsonArray
+        moves.size shouldBe 4
+        moves.forEach { element ->
+            val case = element.jsonObject
+            val name = case["name"]!!.jsonPrimitive.content
+            val stored = case["stored"]!!.jsonArray.mapIndexed { i, url ->
+                MediaEpisode.create(url.jsonPrimitive.content, "Old")
+                    .copy(id = i + 1L, mediaId = 9, episodeNumber = i + 1.0)
+            }
+            val incoming = case["incoming"]!!.jsonArray.map {
+                val episode = it.jsonObject
+                remote(episode["number"]!!.jsonPrimitive.int).copy(url = episode["url"]!!.jsonPrimitive.content)
+            }
+            val remap = MediaSync.remap(9, stored, incoming, 7)
+            val after = (remap.updates + remap.inserts).sortedBy { it.sourceOrder }
+            val expect = case["expect"]!!.jsonArray.map { it.jsonPrimitive.content }
+            (name to after.map { it.url }) shouldBe (name to expect)
+            val kept = case["kept"]!!.jsonObject.mapValues { it.value.jsonPrimitive.content }
+            val byOldUrl = remap.updates.associate { row -> stored.first { it.id == row.id }.url to row.url }
+            (name to byOldUrl) shouldBe (name to kept)
+        }
+    }
+
+    @Test
+    fun `duplicate incoming urls keep the first`() {
+        val incoming = listOf(remote(1).copy(url = "x"), remote(2).copy(url = "x"), remote(3).copy(url = "y"))
+        val remap = MediaSync.remap(9, listOf(stored(1, 1.0)), incoming, 7)
+        remap.updates.map { it.url } shouldBe listOf("x")
+        remap.inserts.map { it.url } shouldBe listOf("y")
+    }
+
+    @Test
+    fun `a row left on the target gives its progress when it is further`() {
+        val mine = listOf(stored(1, 1.0), stored(2, 2.0, positionMs = 900))
+        val theirs = listOf(stored(7, 1.0, seen = true), stored(8, 2.0, positionMs = 100))
+        val merged = MediaSync.takeProgress(mine, theirs)
+        merged[0].seen shouldBe true
+        merged[1].positionMs shouldBe 900L
+    }
+
     @Test
     fun `a source that counts on from the previous season pairs up in order`() {
         val old = listOf(stored(1, 13.0, seen = true), stored(2, 14.0))
@@ -139,5 +194,17 @@ class MediaSyncTest {
         remap.updates.map { it.id to it.episodeNumber } shouldBe listOf(1L to 1.0, 2L to 2.0)
         remap.updates[0].seen shouldBe true
         remap.deletes shouldBe emptyList()
+    }
+
+    @Test
+    fun `an anime source's flat list is stored in seasons, other titles keep the source's`() {
+        val list = (1..3).map { remote(it) } + (1..3).map { remote(it).copy(url = "/s2/$it") }
+        MediaSync.diff(9, emptyList(), list, 7, anime = true).inserts.map { it.seasonNumber } shouldBe
+            listOf(1.0, 1.0, 1.0, 2.0, 2.0, 2.0)
+        MediaSync.diff(9, emptyList(), list, 7).inserts.map { it.seasonNumber } shouldBe List(6) { -1.0 }
+        val stremio = Media.create(MediaSources.STREMIO_ID, "u", "T").copy(kind = MediaKind.ANIME)
+        MediaSync.splitsSeasons(stremio) shouldBe false
+        MediaSync.splitsSeasons(stremio.copy(sourceId = 42)) shouldBe true
+        MediaSync.splitsSeasons(stremio.copy(sourceId = 42, kind = MediaKind.TV)) shouldBe false
     }
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { fade } from 'svelte/transition';
 
   /**
@@ -11,12 +12,15 @@
     logoUrl = null,
     backdropUrl = null,
     status = null,
+    from,
   }: {
     title: string;
     logoUrl?: string | null;
     backdropUrl?: string | null;
     /** A quiet line under the mark ("P2P · Finding peers…"). */
     status?: string | null;
+    /** "Playing from <source>": a small line under the mark. */
+    from?: Snippet;
   } = $props();
 
   // The logo shows once it has loaded (the title until then); one that fails to load is dropped for good.
@@ -46,6 +50,7 @@
         <span class="fill" aria-hidden="true">{title}</span>
       </div>
     {/if}
+    {#if from}<div class="from">{@render from()}</div>{/if}
     {#if status}<p class="status">{status}</p>{/if}
   </div>
 </div>
@@ -129,6 +134,15 @@
   }
   .word .fill {
     color: #fff;
+  }
+  .from {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
+    max-width: min(420px, 80vw);
+    font: 600 13px/1.3 var(--font-sans);
+    color: rgb(255 255 255 / 0.8);
   }
   .status {
     margin: 0;

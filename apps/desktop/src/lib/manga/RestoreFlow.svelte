@@ -5,6 +5,7 @@
   import Icon from '$lib/ds/components/Icon.svelte';
   import Toggle from '$lib/ds/components/Toggle.svelte';
   import { plural } from './format';
+  import PaperbackResult from './PaperbackResult.svelte';
 
   /**
    * Restore from a backup: read it, show what's inside with manga / media / settings switches, restore, then a
@@ -161,6 +162,8 @@
         keep using Yorin.
       </p>
     </div>
+  {:else if phase === 'done' && summary?.paperback}
+    <PaperbackResult outcome={summary.paperback} ondone={() => ondone(summary)} />
   {:else if phase === 'done' && summary}
     <div class="center">
       <span class="badge ok"><Icon name="check" size={24} stroke={2.6} /></span>

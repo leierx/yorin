@@ -11,6 +11,7 @@ import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.util.system.isNightlyBuildType
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import mihon.core.metro.AppCoroutineScope
 import mihon.feature.media.stremio.StremioAddonManager
 import tachiyomi.core.common.preference.PreferenceStore
@@ -26,6 +27,10 @@ object CloudStreamBindings {
 
     @Provides
     @SingleIn(AppScope::class)
+    fun providesCloudStreamAddonTypes(): CloudStreamAddonTypes = CloudStreamAddonTypes()
+
+    @Provides
+    @SingleIn(AppScope::class)
     fun providesCloudStreamCompanion(
         context: Context,
         network: NetworkHelper,
@@ -33,6 +38,7 @@ object CloudStreamBindings {
         extensions: ExtensionManager,
         @AppCoroutineScope scope: CoroutineScope,
         preferences: PreferenceStore,
+        types: CloudStreamAddonTypes,
     ): CloudStreamCompanion = CloudStreamCompanion(
         context = context,
         client = network.client,
@@ -42,5 +48,8 @@ object CloudStreamBindings {
         directory = File(context.filesDir, "cloudstream"),
         nightly = BuildConfig.YORIN_NIGHTLY || isNightlyBuildType,
         preferences = preferences,
-    )
+    ).also { companion ->
+        // The companion's installed extensions decide their add-ons' Browse modes (CloudStreamModes).
+        scope.launch { companion.state.collect { types.setCompanion(it.repos) } }
+    }
 }

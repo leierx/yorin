@@ -1,6 +1,7 @@
 package mihon.feature.managesources
 
 import io.kotest.matchers.shouldBe
+import mihon.feature.media.cloudstream.CloudStreamModes
 import org.junit.jupiter.api.Test
 
 class ManageSourcesModelTest {
@@ -34,6 +35,18 @@ class ManageSourcesModelTest {
         ManageTabs.forMediaTypes(listOf("Movie", "TV")) shouldBe setOf(ManageTab.MOVIES_TV)
         ManageTabs.forMediaTypes(listOf("anime", "movie")) shouldBe setOf(ManageTab.ANIME, ManageTab.MOVIES_TV)
         ManageTabs.forMediaTypes(emptyList()) shouldBe setOf(ManageTab.ANIME)
+    }
+
+    @Test
+    fun `CloudStream extensions pick their tabs by type`() {
+        val anime = CloudStreamModes.Serves(anime = true, moviesTV = false)
+        ManageTabs.forAddon(servesAnime = false, cloudStream = anime) shouldBe setOf(ManageTab.ANIME)
+        ManageTabs.forAddon(servesAnime = true, cloudStream = null) shouldBe setOf(ManageTab.ANIME, ManageTab.MOVIES_TV)
+        ManageTabs.forAddon(servesAnime = false, cloudStream = null) shouldBe setOf(ManageTab.MOVIES_TV)
+        ManageTabs.forCloudStreamRepo(listOf(listOf("AnimeMovie"))) shouldBe setOf(ManageTab.ANIME)
+        ManageTabs.forCloudStreamRepo(listOf(listOf("OVA"), listOf("Movie"))) shouldBe
+            setOf(ManageTab.ANIME, ManageTab.MOVIES_TV)
+        ManageTabs.forCloudStreamRepo(emptyList()) shouldBe setOf(ManageTab.MOVIES_TV)
     }
 
     @Test

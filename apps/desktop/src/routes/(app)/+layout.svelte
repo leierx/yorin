@@ -26,6 +26,7 @@
   import { downloads } from '$lib/downloads/store.svelte';
   import { continueLatest } from '$lib/downloads/tray';
   import { updater } from '$lib/updater/updater.svelte';
+  import { healthMonitor } from '$lib/sources/monitor.svelte';
 
   let { children } = $props();
   let dragging = $state(false);
@@ -42,6 +43,19 @@
   if (typeof window !== 'undefined') {
     requestAnimationFrame(() => setTimeout(startStores, 120));
   }
+
+  // The daily source health check (iOS parity): a minute after start, then every hour it asks whether a day has passed.
+  $effect(() => {
+    if (!isTauri) return;
+    healthMonitor.load();
+    const run = () => void healthMonitor.runDailyIfDue();
+    const first = setTimeout(run, 60_000);
+    const every = setInterval(run, 60 * 60 * 1000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(every);
+    };
+  });
 
   // The tray / menu bar menu (Continue, Downloads, Check for updates); the core shows the window first.
   $effect(() => {

@@ -49,6 +49,20 @@
   import { infoRows, nextEpisodeText, otherTitles, ratingsOf, siteMark } from './title-info';
   import { ago } from '$lib/account/format';
   import { libraryOtherTitle, libraryTitle } from '$lib/tracking/titles';
+  import TitleBar from '$lib/titlepage/TitleBar.svelte';
+  import TitlePageEditor from '$lib/titlepage/TitlePageEditor.svelte';
+  import {
+    layoutFor,
+    menuItems as titleMenuItems,
+    otherTitle,
+    pinned,
+    shownButtons,
+    visibleMenu,
+    type TitleAction,
+    type TitleButton,
+  } from '$lib/titlepage/layout';
+  import SourceMark from './SourceMark.svelte';
+  import { kindForChoiceKey, lineSource, sourceOfChoice } from './watch-source';
   import type { Episode, MediaCard, MediaCategory, StreamOption, WatchChoice, WatchChoices } from './types';
 
   /**
@@ -88,6 +102,8 @@
   /** The picker was opened by Play (a single stream plays at once) rather than by Sources. */
   let pickerAuto = $state(false);
   let categoriesOpen = $state(false);
+  let editorOpen = $state(false);
+  let episodeList = $state<ReturnType<typeof EpisodeList>>();
   /** The quick status and categories popover beside "In library", and the categories it names the status from. */
   let quickOpen = $state(false);
   let quickAt = $state({ x: 0, y: 0 });
@@ -109,7 +125,8 @@
   let watch = $state<WatchChoices | null>(null);
   let switching = $state(false);
   let matchOpen = $state(false);
-  const watchName = $derived(watch?.choices.find((c) => c.key === watch?.current)?.name ?? 'All sources');
+  const watchChoice = $derived(watch?.choices.find((c) => c.key === watch?.current) ?? null);
+  const watchName = $derived(watchChoice?.name ?? 'All sources');
 
   /** A Stremio title found to be anime while it is in the library as TV or a movie: "Move to Anime". */
   let offerAnime = $state(false);
@@ -368,12 +385,74 @@
     await load(true);
   }
 
+  // ── Title page layout (Settings › Appearance › Title pages) ──
+  const pageKind = $derived(kind === 'anime' ? 'anime' : 'movies');
+  const layout = $derived(layoutFor(settings.value.titlePages, pageKind));
+
+  function share() {
+    const url = d?.webUrl;
+    if (url) void navigator.clipboard?.writeText(url).then(() => ui.toast({ title: 'Link copied' }));
+  }
+
+  /** What each action does for this title; an action without a button here isn't offered. */
+  const actionButtons = $derived.by(() => {
+    const out: Partial<Record<TitleAction, TitleButton>> = {};
+    if (!d) return out;
+    const m = d;
+    out.library = {
+      label: m.favorite ? 'In library' : 'Library',
+      icon: m.favorite ? 'check' : 'heart',
+      active: m.favorite,
+      onclick: () => void toggleLibrary(),
+    };
+    out.tracking = {
+      label: trackedOn > 0 ? `Tracking · ${trackedOn}` : 'Track',
+      icon: 'list-checks',
+      active: trackedOn > 0,
+      title: 'Sync your progress with AniList, Trakt, Simkl and other trackers',
+      onclick: () => (trackingOpen = true),
+    };
+    if (m.trailerUrl)
+      out.trailer = { label: 'Trailer', icon: 'film', onclick: () => void api.openExternal(m.trailerUrl!) };
+    if (m.webUrl) {
+      out.webView = {
+        label: 'WebView',
+        icon: 'globe',
+        title: 'Open in browser',
+        onclick: () => void api.openExternal(m.webUrl!),
+      };
+      out.share = { label: 'Share', icon: 'share', title: 'Copy the link', onclick: share };
+    }
+    // Shows and anime download in bulk and select episodes; a movie's Download is the pill beside Play.
+    if (!isMovie && episodeList) {
+      out.download = {
+        label: 'Download',
+        icon: 'download',
+        onclick: (e) => episodeList?.openDownloadMenu(e),
+      };
+      out.selectChapters = {
+        label: 'Select',
+        icon: 'check-circle',
+        onclick: () => episodeList?.toggleSelecting(),
+      };
+    }
+    return out;
+  });
+  const offered = $derived(new Set(Object.keys(actionButtons) as TitleAction[]));
+  const inBar = $derived(shownButtons(layout, offered));
+  const topShare = $derived(layout.topShare && !!actionButtons.share);
+  const otherName = $derived(
+    d
+      ? otherTitle(libraryTitle(d.title, kind), libraryOtherTitle(d.title, kind), layout.showOtherTitle)
+      : null,
+  );
+
   function moreMenu(e: MouseEvent) {
     if (!d) return;
     const m = d;
-    const items: MenuItem[] = [
-      { label: 'Refresh', icon: 'refresh', run: () => void refresh() },
-      isMovie
+    const entries: Record<string, MenuItem | undefined> = {
+      refresh: { label: 'Refresh', icon: 'refresh', run: () => void refresh() },
+      markWatched: isMovie
         ? {
             label: movieEp?.seen ? 'Mark as unwatched' : 'Mark as watched',
             icon: movieEp?.seen ? 'circle-x' : 'check-circle',
@@ -388,22 +467,42 @@
                 !episodes.every((x) => x.seen),
               ),
           },
-    ];
-    if (m.favorite)
-      items.push({ label: 'Edit categories…', icon: 'tag', run: () => (categoriesOpen = true) });
-    items.push({ label: 'Tracking', icon: 'refresh', run: () => (trackingOpen = true) });
-    if (account.active)
-      items.push({ label: 'Recommend to a friend…', icon: 'send', run: () => (recommendOpen = true) });
-    if (m.webUrl) {
-      items.push({
-        label: 'Share',
-        icon: 'share',
-        run: () =>
-          void navigator.clipboard?.writeText(m.webUrl!).then(() => ui.toast({ title: 'Link copied' })),
-      });
-      items.push({ label: 'Open in browser', icon: 'external', run: () => void api.openExternal(m.webUrl!) });
-    }
-    openMenu(e, items);
+      editCategories: m.favorite
+        ? { label: 'Edit categories…', icon: 'tag', run: () => (categoriesOpen = true) }
+        : undefined,
+      tracking: { label: 'Tracking', icon: 'refresh', run: () => (trackingOpen = true) },
+      recommend: account.active
+        ? { label: 'Recommend to a friend…', icon: 'send', run: () => (recommendOpen = true) }
+        : undefined,
+      share: m.webUrl ? { label: 'Share', icon: 'share', run: share } : undefined,
+      openBrowser: m.webUrl
+        ? { label: 'Open in browser', icon: 'external', run: () => void api.openExternal(m.webUrl!) }
+        : undefined,
+    };
+    const first = pinned(inBar, layout.topShare)
+      .map((a): MenuItem | undefined => {
+        const b = actionButtons[a];
+        return b ? { label: b.title ?? b.label ?? a, icon: b.icon, run: () => b.onclick(e) } : undefined;
+      })
+      .filter((x): x is MenuItem => !!x);
+    // An entry that is also a pinned action (Tracking, Share) isn't listed twice.
+    const have = new Set(first.map((x) => ('label' in x ? x.label : '')));
+    const rest = visibleMenu(
+      layout,
+      titleMenuItems(pageKind).map((x) => x.id),
+    )
+      .filter(
+        (x) =>
+          !(x === 'tracking' || x === 'share') || !pinned(inBar, layout.topShare).includes(x as TitleAction),
+      )
+      .map((x) => entries[x])
+      .filter((x): x is MenuItem => !!x && !('label' in x && have.has(x.label)));
+    openMenu(e, [
+      ...first,
+      ...rest,
+      { separator: true },
+      { label: 'Customize page…', icon: 'sliders', run: () => (editorOpen = true) },
+    ]);
   }
 
   $effect(() =>
@@ -427,6 +526,20 @@
 {:else}
   <div class="page" class:movie={isMovie} style={accentStyle(kind)}>
     <header class="hero" class:art={!!d?.backgroundUrl}>
+      {#if d}
+        <div class="topright" class:white={layout.iconColor === 'white'}>
+          {#if topShare}
+            <IconButton
+              icon="share"
+              label="Share (copy the link)"
+              variant="glass"
+              size="lg"
+              onclick={share}
+            />
+          {/if}
+          <IconButton icon="more" label="More" variant="glass" size="lg" onclick={moreMenu} />
+        </div>
+      {/if}
       <div class="backdrop" aria-hidden="true">
         {#if d?.backgroundUrl && !failedImg[d.backgroundUrl]}
           <img
@@ -465,8 +578,8 @@
             {:else}
               <h1 class="title">{libraryTitle(d.title, kind)}</h1>
             {/if}
-            {#if libraryOtherTitle(d.title, kind)}
-              <p class="alt-title">{libraryOtherTitle(d.title, kind)}</p>
+            {#if otherName}
+              <p class="alt-title">{otherName}</p>
             {/if}
             <!-- One row of glass pills: rating, year, length, studio, status, genres. -->
             <p class="tags">
@@ -527,74 +640,27 @@
                   <span>Where to watch</span>
                 </button>
               {/if}
-              <button
-                type="button"
-                class="act"
-                class:on={trackedOn > 0}
-                title="Sync your progress with AniList, Trakt, Simkl and other trackers"
-                onclick={() => (trackingOpen = true)}
-              >
-                <Icon name="list-checks" size={17} />
-                <span>{trackedOn > 0 ? `Tracking · ${trackedOn}` : 'Track'}</span>
-              </button>
-              {#if mainEp}
+              {#if mainEp && isMovie}
                 <MovieDownload mediaId={id} {kind} episodeId={mainEp.id} title={d.title} />
               {/if}
-              <span class="split" class:joined={d.favorite}>
+              {#if d.favorite}
                 <button
                   type="button"
-                  class="act"
-                  class:on={d.favorite}
-                  onclick={toggleLibrary}
-                  use:contextMenu={d.favorite
-                    ? [{ label: 'Edit categories…', icon: 'tag', run: () => (categoriesOpen = true) }]
-                    : []}
+                  class="act quick"
+                  class:on={quickOpen}
+                  data-quick-anchor
+                  aria-haspopup="dialog"
+                  aria-expanded={quickOpen}
+                  title="Status and categories"
+                  onclick={openQuick}
                 >
-                  <Icon name="heart" size={17} fill={d.favorite} />
-                  <span>{d.favorite ? 'In library' : 'Library'}</span>
-                </button>
-                {#if d.favorite}
-                  <button
-                    type="button"
-                    class="act quick"
-                    class:on={quickOpen}
-                    data-quick-anchor
-                    aria-haspopup="dialog"
-                    aria-expanded={quickOpen}
-                    title="Status and categories"
-                    onclick={openQuick}
-                  >
-                    <Icon name="tag" size={16} />
-                    <span class="st">{titleStatus ?? 'Status'}</span>
-                    <Icon name="chevron-down" size={14} stroke={2.2} />
-                  </button>
-                {/if}
-              </span>
-              {#if d.trailerUrl}
-                <button
-                  type="button"
-                  class="act"
-                  onclick={() => d?.trailerUrl && void api.openExternal(d.trailerUrl)}
-                >
-                  <Icon name="film" size={17} />
-                  <span>Trailer</span>
+                  <Icon name="tag" size={16} />
+                  <span class="st">{titleStatus ?? 'Status'}</span>
+                  <Icon name="chevron-down" size={14} stroke={2.2} />
                 </button>
               {/if}
-              {#if d.webUrl}
-                <IconButton
-                  icon="share"
-                  label="Copy link"
-                  variant="glass"
-                  size="lg"
-                  onclick={() =>
-                    d?.webUrl &&
-                    void navigator.clipboard
-                      ?.writeText(d.webUrl)
-                      .then(() => ui.toast({ title: 'Link copied' }))}
-                />
-              {/if}
-              <IconButton icon="more" label="More" variant="glass" size="lg" onclick={moreMenu} />
             </div>
+            <div class="titlebar"><TitleBar {layout} buttons={actionButtons} /></div>
           {:else}
             <Skeleton width="20%" />
             <Skeleton width="60%" height="44px" />
@@ -621,7 +687,7 @@
                       const r = e.currentTarget.getBoundingClientRect();
                       menuState.show(
                         (watch?.choices ?? []).map((c) => ({
-                          label: c.name,
+                          label: lineSource(c.name, kindForChoiceKey(c.key)),
                           icon: c.key === watch?.current ? 'check' : undefined,
                           run: () => void switchTo(c),
                         })),
@@ -630,9 +696,17 @@
                       );
                     }}
                   >
-                    <Icon name="layers" size={17} />
                     <span class="wf-label">Watching from</span>
-                    <span class="wf-name">{switching ? 'Switching…' : watchName}</span>
+                    <span class="wf-name">
+                      {#if switching}
+                        Switching…
+                      {:else if watchChoice}
+                        <SourceMark {...sourceOfChoice(watchChoice)} />
+                      {:else}
+                        <Icon name="layers" size={17} />
+                        <span class="wf-all">All sources</span>
+                      {/if}
+                    </span>
                     <Icon name="chevron-down" size={15} />
                   </button>
                 {/if}
@@ -711,6 +785,7 @@
                   </div>
                 {/if}
                 <EpisodeList
+                  bind:this={episodeList}
                   mediaId={id}
                   {kind}
                   {episodes}
@@ -971,7 +1046,17 @@
                   {/if}
                   <div>
                     <dt><Icon name="layers" size={14} />Plays from</dt>
-                    <dd>{watch?.choices.length ? watchName : d.sourceName}</dd>
+                    <dd>
+                      {#if !watch?.choices.length && d.sourceAddon}
+                        <SourceMark
+                          name={d.sourceAddon.name}
+                          kind={d.sourceAddon.kind}
+                          iconUrl={d.sourceAddon.iconUrl}
+                        />
+                      {:else}
+                        {watch?.choices.length ? watchName : d.sourceName}
+                      {/if}
+                    </dd>
                   </div>
                   <div>
                     <dt><Icon name="list-checks" size={14} />Tracking</dt>
@@ -1036,6 +1121,7 @@
         }}
       />
       <DownloadChooser category={d.hasDub ? category : null} />
+      <TitlePageEditor bind:open={editorOpen} kind={pageKind} />
       <MediaCategoryPicker
         bind:open={categoriesOpen}
         title={libraryTitle(d.title, kind)}
@@ -1273,6 +1359,30 @@
   }
 
   /* ── One row of actions: the accent pill, then glass pills and round glass buttons ── */
+  .titlebar {
+    margin-top: 4px;
+  }
+  .topright {
+    position: absolute;
+    top: calc(var(--layout-titlebar) + 8px);
+    right: var(--page-x);
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.16);
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.3) inset;
+    z-index: 2;
+    color: var(--mode-accent);
+  }
+  .topright.white {
+    color: var(--color-text);
+  }
+  .topright :global(.ib) {
+    background: none;
+    box-shadow: none;
+    color: inherit;
+  }
   .actions {
     display: flex;
     flex-wrap: wrap;
@@ -1348,14 +1458,6 @@
   }
   .act.on :global(svg) {
     color: var(--mode-accent);
-  }
-  .split {
-    display: flex;
-  }
-  .split.joined .act:first-child {
-    border-top-right-radius: 0;
-    border-bottom-right-radius: 0;
-    padding-right: 14px;
   }
   .act.quick {
     gap: 6px;
@@ -2051,11 +2153,15 @@
     font-weight: 500;
   }
   .watchfrom .wf-name {
-    max-width: 280px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 360px;
     font-weight: 700;
+  }
+  .watchfrom .wf-all {
+    white-space: nowrap;
   }
   .animeline {
     display: flex;

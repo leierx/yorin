@@ -236,12 +236,30 @@ impl Manager {
 
     /// Everything all repos offer, merged with what is installed. The repos are asked at the same time.
     pub async fn catalog(&self, reload: bool) -> Catalog {
-        let mut catalog = Catalog::default();
         let repos = self.store.repos();
         let results =
             futures_util::future::join_all(repos.iter().map(|record| self.listed_index(&record.url, reload))).await;
+        self.assemble(&repos, results.into_iter().map(Some).collect())
+    }
+
+    /// What the repos' last answers offer, without asking anyone (a repo not answered yet is left out): what Sources
+    /// shows when a slow repo hasn't answered in time. The listing keeps loading in the background.
+    pub fn catalog_cached(&self) -> Catalog {
+        let repos = self.store.repos();
+        let cache = self.index_cache.lock().unwrap_or_else(|e| e.into_inner());
+        let results = repos
+            .iter()
+            .map(|r| cache.get(&r.url).map(|(_, v)| v.clone()))
+            .collect();
+        drop(cache);
+        self.assemble(&repos, results)
+    }
+
+    fn assemble(&self, repos: &[RepoRecord], results: Vec<Option<Result<RepoIndex, IndexFailure>>>) -> Catalog {
+        let mut catalog = Catalog::default();
         let installed = self.installed.read().map(|m| m.clone()).unwrap_or_default();
         for (record, result) in repos.iter().zip(results) {
+            let Some(result) = result else { continue };
             match result {
                 Ok(index) => catalog
                     .available

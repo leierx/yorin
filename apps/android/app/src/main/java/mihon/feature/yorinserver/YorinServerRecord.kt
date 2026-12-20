@@ -28,6 +28,8 @@ data class YorinServerRecord(
     val engines: List<String> = emptyList(),
     /** `internalName`s of the managed add-ons, to keep their URLs while the server is away. */
     val addons: List<String> = emptyList(),
+    /** Each managed add-on's extension `tvTypes`, by `internalName`: which Browse modes it lists under. */
+    val addonTypes: Map<String, List<String>> = emptyMap(),
     val mihonSources: List<YorinMihonSourceRecord> = emptyList(),
     /** Mihon repositories added to this server's extension host (the host keeps none itself). */
     val mihonRepos: List<String> = emptyList(),

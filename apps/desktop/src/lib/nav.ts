@@ -14,6 +14,7 @@ export const sections = [
 /** Second-level destinations drawn under their parent in the sidebar (plan §1.2); History shows in manga mode only. */
 export const subsections = [
   { id: 'history', parent: 'home', label: 'History', href: '/history', icon: 'history', shortcut: 'Mod+Y' },
+  { id: 'stats', parent: 'home', label: 'Statistics', href: '/stats', icon: 'trending', shortcut: '' },
   { id: 'tracking', parent: 'home', label: 'Tracking', href: '/tracking', icon: 'list-checks', shortcut: '' },
   { id: 'sources', parent: 'library', label: 'Sources', href: '/sources', icon: 'puzzle', shortcut: '' },
 ] as const;
@@ -43,6 +44,7 @@ export function sectionFor(pathname: string): SectionId | null {
   if (pathname.startsWith('/title') || pathname.startsWith('/manga') || pathname.startsWith('/novel/')) {
     return 'library';
   }
+  if (pathname.startsWith('/recaps')) return 'stats';
   const sub = subsections.find((s) => pathname.startsWith(s.href));
   if (sub) return sub.id;
   return sections.find((s) => s.href !== '/' && pathname.startsWith(s.href))?.id ?? null;

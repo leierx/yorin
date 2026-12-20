@@ -11,6 +11,7 @@ import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.ui.player.OkHttpMediaHttp
 import kotlinx.coroutines.CoroutineScope
 import mihon.core.metro.AppCoroutineScope
+import mihon.feature.media.cloudstream.CloudStreamAddonTypes
 import mihon.feature.media.runtime.AndroidKeystoreSecretCipher
 import mihon.feature.media.stremio.StremioAddonManager
 import mihon.feature.suwayomi.SuwayomiServers
@@ -54,6 +55,7 @@ object YorinServerBindings {
         urls: YorinServerUrls,
         addons: Lazy<StremioAddonManager>,
         suwayomi: Lazy<SuwayomiServers>,
+        addonTypes: CloudStreamAddonTypes,
         @AppCoroutineScope scope: CoroutineScope,
     ): YorinServerConnections {
         // App state: backups never carry the server list or its keys (docs/yorin-server.md).
@@ -90,6 +92,7 @@ object YorinServerBindings {
             addonUrls = urls,
             okHttp = client,
             scope = scope,
+            addonTypes = addonTypes,
         )
     }
 }

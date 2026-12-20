@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import mihon.feature.media.ui.search.SearchSections
+import mihon.feature.media.ui.search.SearchTimeout
 import mihon.feature.novels.NovelSync
 import mihon.feature.novels.books.BookCatalogClient
 import mihon.feature.novels.runtime.InstalledNovelPlugin
@@ -80,7 +81,7 @@ class NovelSearchViewModel(
             )
             launch {
                 val books = try {
-                    BookSearchState(results = catalogs.search(text))
+                    BookSearchState(results = SearchTimeout.run { catalogs.search(text) })
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -93,7 +94,7 @@ class NovelSearchViewModel(
                     val result = try {
                         SourceResult(
                             plugin,
-                            manager.plugin(plugin.sourceId).searchNovels(text, 1),
+                            SearchTimeout.run { manager.plugin(plugin.sourceId).searchNovels(text, 1) },
                             loading = false,
                             arrived = arrivals.incrementAndGet(),
                         )
@@ -143,7 +144,7 @@ class NovelSearchViewModel(
                 if (host != null) loaded.challengePassed(host, userAgent)
                 SourceResult(
                     plugin,
-                    loaded.searchNovels(text, 1),
+                    SearchTimeout.run { loaded.searchNovels(text, 1) },
                     loading = false,
                     arrived = arrivals.incrementAndGet(),
                 )

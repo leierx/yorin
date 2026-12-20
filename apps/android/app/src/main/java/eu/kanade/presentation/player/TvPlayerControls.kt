@@ -54,7 +54,11 @@ import androidx.compose.ui.unit.sp
 import eu.kanade.tachiyomi.ui.player.PlayerGestures
 import eu.kanade.tachiyomi.ui.player.PlayerPosition
 import eu.kanade.tachiyomi.ui.player.PlayerState
+import eu.kanade.tachiyomi.ui.player.PlayingFrom
 import kotlinx.coroutines.delay
+import mihon.feature.media.switcher.PlayingFromLine
+import mihon.feature.media.ui.detail.StreamGroups
+import mihon.feature.media.ui.detail.rememberAddonLogos
 import mihon.feature.titles.displayTitle
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.FastForward
@@ -167,6 +171,13 @@ fun TvPlayerControls(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
                 )
+            }
+            PlayingFrom.resolve(
+                state.activeStream?.let(StreamGroups::provider),
+                state.sourceChoices,
+                rememberAddonLogos(),
+            )?.let {
+                PlayingFromLine(it.name, it.kind, it.icon, Color.White, 15.sp)
             }
             state.torrent?.let { TorrentChip(it, fontSize = 14.sp) }
             TvSeekBar(

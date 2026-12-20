@@ -86,8 +86,15 @@
     return { destroy: () => io.disconnect() };
   }
 
-  async function install() {
-    const list = pickedItems;
+  /** Your languages' sources not yet installed (the "Install all" button). */
+  const allMine = $derived(
+    sections
+      .filter((s) => s.open)
+      .flatMap((s) => s.sources)
+      .filter((i) => !i.installed),
+  );
+  async function install(chosen?: AvailableItem[]) {
+    const list = chosen ?? pickedItems;
     if (!list.length || installing) return;
     installing = true;
     const failed = await installMany(list, (id, st) => (states = { ...states, [id]: st }));
@@ -127,6 +134,11 @@
           .join(' · ')}
       </p>
     </div>
+    {#if allMine.length}
+      <Button variant="mode" size="sm" disabled={installing} onclick={() => void install(allMine)}>
+        Install all {allMine.length}
+      </Button>
+    {/if}
   </header>
 
   <div class="tools">
@@ -256,6 +268,10 @@
   }
   .big.withbar {
     padding-bottom: 112px;
+  }
+  .titles {
+    flex: 1;
+    min-width: 0;
   }
   header {
     display: flex;

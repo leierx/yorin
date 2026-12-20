@@ -27,11 +27,14 @@
     if (history.length > 1) history.back();
     else void goto('/');
   }
+  import LockGate from '$lib/stats/LockGate.svelte';
 </script>
 
 <!-- A failure inside the reader never reaches the framework's error page: the book is closed, the app is not. -->
 <svelte:boundary onerror={(e) => console.error('novel reader:', e)}>
-  <NovelReader {chapterId} {startPage} {onchapter} />
+  <LockGate onleave={leave}>
+    <NovelReader {chapterId} {startPage} {onchapter} />
+  </LockGate>
   {#snippet failed(_error, reset)}
     <div class="failed" role="alert">
       <Icon name="alert" size={26} />

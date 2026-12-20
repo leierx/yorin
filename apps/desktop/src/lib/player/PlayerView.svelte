@@ -39,6 +39,7 @@
     onclose,
     video,
     tools,
+    from,
     tracksOpen = $bindable(false),
     statsOpen = $bindable(false),
     actions,
@@ -57,6 +58,8 @@
     onclose?: () => void;
     video?: Snippet;
     tools?: Snippet;
+    /** "Playing from <source>": a quiet line under the title; fades with the controls. */
+    from?: Snippet;
     tracksOpen?: boolean;
     statsOpen?: boolean;
     /** More buttons in the action row (Episodes, Sources…). */
@@ -243,6 +246,7 @@
         <strong>{title}</strong>
       {/if}
       {#if subtitle}<span>{subtitle}</span>{/if}
+      {#if from}<div class="from">{@render from()}</div>{/if}
     </div>
     <div class="capsule">
       {@render tools?.()}
@@ -487,6 +491,14 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .titles .from {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    font: 500 12px/1.2 var(--font-sans);
+    color: rgb(255 255 255 / 0.7);
   }
   .titles span {
     font: 500 12px/1.2 var(--font-sans);

@@ -1,0 +1,38 @@
+{
+  "about": "Season numbers for an anime source's flat episode list (iOS and Android EpisodeSeasonInference, desktop yorin-media-core episode_seasons). In order: (1) seasons the source gives (episode JSON 'season' or 'seasonNumber'; an episode without one is season 1); (2) 'S2E5', 'Season 2', '2x05' in names, when the first or last episode and at least half of them name one (unnamed ones take the season before them, leading ones the first named); (3) a restart in the numbering, oldest- or newest-first (direction by majority of steps), every run >= 3 episodes, not when any name contains 'dub' or '(sub' (Sub and Dub copies). One season or nothing found gives -1 for every episode. 'expect' is one season per episode, in order. 'seasonNamed' is the season read from one name (null: none).",
+  "cases": [
+    {"name": "source-seasons-win", "episodes": [{"number": 1, "title": "A", "season": 1}, {"number": 2, "title": "B", "season": 1}, {"number": 1, "title": "C", "season": 2}], "expect": [1, 1, 2]},
+    {"name": "source-seasons-beat-names", "episodes": [{"number": 1, "title": "S5E1", "season": 1}, {"number": 2, "title": "S5E2", "season": 1}, {"number": 1, "title": "S6E1", "season": 2}], "expect": [1, 1, 2]},
+    {"name": "source-season-missing-on-some-is-season-1", "episodes": [{"number": 1, "season": 2}, {"number": 2}, {"number": 1, "season": 3}], "expect": [2, 1, 3]},
+    {"name": "source-with-one-season-is-single", "episodes": [{"number": 1, "season": 1}, {"number": 2, "season": 1}], "expect": [-1, -1]},
+    {"name": "names-sxe", "episodes": [{"number": 1, "title": "S1E1 Title"}, {"number": 2, "title": "S1E2 Title"}, {"number": 1, "title": "S2E1"}, {"number": 2, "title": "S2E2"}], "expect": [1, 1, 2, 2]},
+    {"name": "names-season-word", "episodes": [{"number": 1, "title": "Season 1 Episode 1"}, {"number": 2, "title": "Season 1 Episode 2"}, {"number": 1, "title": "season 2 - Episode 1"}, {"number": 2, "title": "season 2 - Episode 2"}], "expect": [1, 1, 2, 2]},
+    {"name": "names-n-x-nn", "episodes": [{"number": 1, "title": "1x01"}, {"number": 2, "title": "1x02"}, {"number": 1, "title": "2x01"}, {"number": 2, "title": "2x02"}], "expect": [1, 1, 2, 2]},
+    {"name": "names-mixed-formats", "episodes": [{"number": 1, "title": "S1E1 Start"}, {"number": 2, "title": "S1E2"}, {"number": 3, "title": "Season 2 Episode 1"}, {"number": 4, "title": "2x02"}], "expect": [1, 1, 2, 2]},
+    {"name": "names-carry-forward-and-start-late", "episodes": [{"number": 0, "title": "Prologue"}, {"number": 1, "title": "S2E1"}, {"number": 2, "title": "Episode 2"}, {"number": 3, "title": "S3E1"}], "expect": [2, 2, 2, 3]},
+    {"name": "names-too-few-fall-back-to-restarts", "episodes": [{"number": 1, "title": "Episode 1"}, {"number": 2, "title": "Episode 2"}, {"number": 3, "title": "Episode 3"}, {"number": 1, "title": "Episode 1"}, {"number": 2, "title": "Episode 2"}, {"number": 3, "title": "S9E3"}], "expect": [1, 1, 1, 2, 2, 2]},
+    {"name": "restart-ascending", "episodes": [{"number": 1}, {"number": 2}, {"number": 3}, {"number": 4}, {"number": 5}, {"number": 6}, {"number": 7}, {"number": 8}, {"number": 9}, {"number": 10}, {"number": 11}, {"number": 12}, {"number": 1}, {"number": 2}, {"number": 3}, {"number": 4}, {"number": 5}, {"number": 6}, {"number": 7}, {"number": 8}, {"number": 9}, {"number": 10}, {"number": 11}, {"number": 12}], "expect": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]},
+    {"name": "restart-ascending-with-plain-names", "episodes": [{"number": 1, "title": "Episode 1"}, {"number": 2, "title": "Episode 2"}, {"number": 3, "title": "Episode 3"}, {"number": 1, "title": "Episode 1"}, {"number": 2, "title": "Episode 2"}, {"number": 3, "title": "Episode 3"}, {"number": 4, "title": "Episode 4"}], "expect": [1, 1, 1, 2, 2, 2, 2]},
+    {"name": "restart-descending-newest-first", "episodes": [{"number": 13}, {"number": 12}, {"number": 11}, {"number": 10}, {"number": 9}, {"number": 8}, {"number": 7}, {"number": 6}, {"number": 5}, {"number": 4}, {"number": 3}, {"number": 2}, {"number": 1}, {"number": 12}, {"number": 11}, {"number": 10}, {"number": 9}, {"number": 8}, {"number": 7}, {"number": 6}, {"number": 5}, {"number": 4}, {"number": 3}, {"number": 2}, {"number": 1}], "expect": [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]},
+    {"name": "restart-three-seasons", "episodes": [{"number": 1}, {"number": 2}, {"number": 3}, {"number": 1}, {"number": 2}, {"number": 3}, {"number": 1}, {"number": 2}, {"number": 3}, {"number": 4}, {"number": 5}], "expect": [1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3]},
+    {"name": "sub-and-dub-copies-are-not-seasons", "episodes": [{"number": 1, "title": "Episode 1 (Dub)"}, {"number": 2, "title": "Episode 2 (Dub)"}, {"number": 3, "title": "Episode 3 (Dub)"}, {"number": 4, "title": "Episode 4 (Dub)"}, {"number": 5, "title": "Episode 5 (Dub)"}, {"number": 6, "title": "Episode 6 (Dub)"}, {"number": 1, "title": "Episode 1 (Dub)"}, {"number": 2, "title": "Episode 2 (Dub)"}, {"number": 3, "title": "Episode 3 (Dub)"}, {"number": 4, "title": "Episode 4 (Dub)"}, {"number": 5, "title": "Episode 5 (Dub)"}, {"number": 6, "title": "Episode 6 (Dub)"}], "expect": [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]},
+    {"name": "sub-copies-are-not-seasons", "episodes": [{"number": 1, "title": "Episode 1 (Sub)"}, {"number": 2, "title": "Episode 2 (Sub)"}, {"number": 3, "title": "Episode 3 (Sub)"}, {"number": 4, "title": "Episode 4 (Sub)"}, {"number": 1, "title": "Episode 1 (Sub)"}, {"number": 2, "title": "Episode 2 (Sub)"}, {"number": 3, "title": "Episode 3 (Sub)"}, {"number": 4, "title": "Episode 4 (Sub)"}], "expect": [-1, -1, -1, -1, -1, -1, -1, -1]},
+    {"name": "runs-under-3-are-not-seasons", "episodes": [{"number": 1}, {"number": 2}, {"number": 3}, {"number": 4}, {"number": 1}, {"number": 2}], "expect": [-1, -1, -1, -1, -1, -1]},
+    {"name": "single-season", "episodes": [{"number": 1}, {"number": 2}, {"number": 3}, {"number": 4}, {"number": 5}, {"number": 6}, {"number": 7}, {"number": 8}, {"number": 9}, {"number": 10}, {"number": 11}, {"number": 12}], "expect": [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]},
+    {"name": "single-season-newest-first", "episodes": [{"number": 12}, {"number": 11}, {"number": 10}, {"number": 9}, {"number": 8}, {"number": 7}, {"number": 6}, {"number": 5}, {"number": 4}, {"number": 3}, {"number": 2}, {"number": 1}], "expect": [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]},
+    {"name": "one-episode", "episodes": [{"number": 1}], "expect": [-1]},
+    {"name": "empty", "episodes": [], "expect": []}
+  ],
+  "seasonNamed": [
+    ["Episode 5", null],
+    ["Specials 12", null],
+    ["S2 E5", 2],
+    ["S03EP04", 3],
+    ["s2.e5", 2],
+    ["Season 10 Episode 1", 10],
+    ["Seasonal", null],
+    ["2x05", 2],
+    ["1920x1080 upscale", null],
+    ["Episode 1 - S1E1", 1]
+  ]
+}

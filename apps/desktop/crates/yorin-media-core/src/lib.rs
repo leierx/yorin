@@ -16,11 +16,15 @@
 //! - [`titles`]: the title similarity matcher (`TitleSimilarity`, kept identical to iOS/Android).
 //! - [`anime_detect`]: whether a Stremio title is anime (`docs/stremio-anime-detect.md`).
 //! - [`anime_match`]: picking a source's result for the title AniList identifies (`docs/anime-match.md`).
+//! - [`episode_seasons`]: season numbers for an anime source's flat episode list.
+//! - [`cloudstream_anime`]: CloudStream extensions' Browse modes and the strict "Watching from" match.
 
 pub mod anime_detect;
 pub mod anime_match;
 pub mod aniskip;
 pub mod audio;
+pub mod cloudstream_anime;
+pub mod episode_seasons;
 pub mod episodes;
 pub mod hls;
 pub mod language;

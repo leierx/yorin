@@ -64,6 +64,7 @@ import mihon.feature.habits.ReadingPlanCenter
 import mihon.feature.library.LibraryExtrasPreferences
 import mihon.feature.media.anilist.AniListAnimeProvider
 import mihon.feature.media.aniyomi.AniyomiExtensionManager
+import mihon.feature.media.cloudstream.CloudStreamAddonTypes
 import mihon.feature.media.cloudstream.CloudStreamCompanion
 import mihon.feature.media.discover.AniListCatalogClient
 import mihon.feature.media.discover.CatalogLibrary
@@ -231,6 +232,7 @@ interface AppGraph : ViewModelGraph {
     val torBox: TorBox
     val stremioAddonManager: StremioAddonManager
     val cloudStreamCompanion: CloudStreamCompanion
+    val cloudStreamAddonTypes: CloudStreamAddonTypes
     val stremioProvider: StremioProvider
     val animeDetector: AnimeDetector
     val jellyfinServers: JellyfinServers

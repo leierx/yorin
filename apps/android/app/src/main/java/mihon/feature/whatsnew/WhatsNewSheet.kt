@@ -799,6 +799,26 @@ internal val notesByVersion: List<Pair<Int, List<Highlight>>> = listOf(
             MR.strings.whats_new_85_webview,
         ),
     ),
+    86 to listOf(
+        Highlight(
+            MaterialSymbols.Rounded.Storage,
+            Color(0xFF007AFF),
+            MR.strings.whats_new_86_kinds_title,
+            MR.strings.whats_new_86_kinds,
+        ),
+        Highlight(
+            MaterialSymbols.Rounded.Download,
+            Color(0xFFAF52DE),
+            MR.strings.whats_new_86_anime_title,
+            MR.strings.whats_new_86_anime,
+        ),
+        Highlight(
+            MaterialSymbols.Rounded.Sync,
+            Color(0xFFFF9500),
+            MR.strings.whats_new_86_fixes_title,
+            MR.strings.whats_new_86_fixes,
+        ),
+    ),
 )
 
 /** The notes to show: every release after [sinceVersion] (so a skipped update isn't missed), else the latest. */

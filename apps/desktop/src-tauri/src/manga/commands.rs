@@ -6,9 +6,11 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use yorin_core::library_update::{self as lu, Zone};
+use yorin_db::custom_info;
 use yorin_db::manga::{self as db, ChapterRow, LibraryEntry, NetworkChapter, NetworkManga};
 use yorin_js::models::{MangasPage, Page, SChapter, SManga};
 
+use super::custom_covers;
 use super::{
     aidoku, local::LocalImportResult, mihon, protocol::icon_url, repo_base, suwayomi, IndexSource, LibraryUpdateError,
     LibraryUpdateProgress, MangaState, LOCAL_SOURCE_ID,
@@ -128,7 +130,25 @@ pub async fn extensions_list(state: St<'_>, refresh: bool) -> Result<Vec<Extensi
         .map(|r| r.url.as_str())
         .filter(|url| state.needs_index(url, refresh))
         .collect();
-    futures_util::future::join_all(due.into_iter().map(|url| state.fetch_index(url))).await;
+    if !due.is_empty() {
+        // A slow repo doesn't hold the list: wait a few seconds, then list what is known; the fetches finish in the
+        // background and the next listing has them.
+        let st = state.inner().clone();
+        let due: Vec<String> = due.into_iter().map(String::from).collect();
+        let wait = if refresh {
+            std::time::Duration::from_secs(120)
+        } else {
+            crate::commands::LISTING_WAIT
+        };
+        crate::commands::listing_within(
+            wait,
+            async move {
+                futures_util::future::join_all(due.iter().map(|url| st.fetch_index(url))).await;
+            },
+            || (),
+        )
+        .await;
+    }
     let installed = db::installed_extensions(&state.conn())?;
     let broken = state.broken.read().unwrap_or_else(|e| e.into_inner()).clone();
     let indexes = state.indexes.read().unwrap_or_else(|e| e.into_inner()).clone();
@@ -531,6 +551,9 @@ pub struct MangaDetails {
     pub initialized: bool,
     pub last_update: Option<f64>,
     pub date_added: Option<f64>,
+    /// Chapters from these scanlators are hidden on this title (synced with the phones).
+    pub excluded_scanlators: Vec<String>,
+    pub has_custom_cover: bool,
 }
 
 #[tauri::command]
@@ -591,6 +614,8 @@ pub async fn manga_get(state: St<'_>, id: u32) -> Result<MangaDetails, AppError>
         initialized: m.initialized,
         last_update: m.last_update,
         date_added: m.date_added,
+        excluded_scanlators: custom_info::decode_scanlators(m.filtered_scanlators.as_deref()),
+        has_custom_cover: custom_covers::has(m.id),
     })
 }
 
@@ -625,7 +650,7 @@ pub async fn refresh(state: &MangaState, id: u32, details: bool, manual: bool) -
         (fetch_details.then_some(update.manga), update.chapters)
     };
     if let Some(manga) = &details {
-        db::update_details(&state.conn(), id as i64, &network(manga))?;
+        custom_info::update_details_keeping_edits(&state.conn(), id as i64, &network(manga))?;
     }
     if found.is_empty() {
         return Ok(0);
@@ -815,10 +840,8 @@ pub async fn chapters_mark_previous_read<R: Runtime>(
 
 // MARK: library and categories
 
-#[tauri::command]
-#[specta::specta]
-pub async fn library_list(state: St<'_>) -> Result<Vec<LibraryEntry>, AppError> {
-    let mut lib = db::library(&state.conn())?;
+/// Cover URLs and source names for the webview.
+fn name_entries(state: &MangaState, lib: &mut [LibraryEntry]) {
     // The database's `sources` table only knows sources that were browsed or synced: name the rest from what is
     // installed (extensions, Aidoku, Suwayomi as "<name> (Suwayomi · <server>)"), never by a bare id.
     let names: std::collections::HashMap<String, String> = state
@@ -826,14 +849,14 @@ pub async fn library_list(state: St<'_>) -> Result<Vec<LibraryEntry>, AppError> 
         .into_iter()
         .map(|(id, name)| (id.to_string(), name))
         .collect();
-    for e in &mut lib {
+    for e in lib.iter_mut() {
         e.thumbnail_url = MangaState::cover_url(e.id, e.thumbnail_url.as_deref());
         if e.source_name.trim().is_empty() || e.source_name == e.source_id {
             if let Some(label) = e
                 .source_id
                 .parse()
                 .ok()
-                .and_then(|id| suwayomi::source_label(&state, id))
+                .and_then(|id| suwayomi::source_label(state, id))
             {
                 e.source_name = label;
             } else if let Some(name) = names.get(&e.source_id) {
@@ -843,7 +866,119 @@ pub async fn library_list(state: St<'_>) -> Result<Vec<LibraryEntry>, AppError> 
             }
         }
     }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn library_list(state: St<'_>) -> Result<Vec<LibraryEntry>, AppError> {
+    let mut lib = db::library(&state.conn())?;
+    name_entries(&state, &mut lib);
     Ok(lib)
+}
+
+/// Stored titles outside the library for these series keys (`source\nurl`): the binge queue and top lists show them
+/// like iOS.
+#[tauri::command]
+#[specta::specta]
+pub async fn library_stored_series(state: St<'_>, keys: Vec<String>) -> Result<Vec<LibraryEntry>, AppError> {
+    let mut found = db::stored_by_keys(&state.conn(), &keys)?;
+    name_entries(&state, &mut found);
+    Ok(found)
+}
+
+/// One title in "What gets updated".
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdatePreviewEntry {
+    pub entry: LibraryEntry,
+    /// Set to "never update this".
+    pub never: bool,
+    /// Why a full update leaves it out (`excludedCategory`, `notIncluded`, `onlyFetchOnce`, `completed`,
+    /// `trackerFinished`, `hasUnread`, `notStarted`, `outsideRelease`); none when it is checked.
+    pub skip: Option<String>,
+}
+
+fn skip_code(r: lu::SkipReason) -> &'static str {
+    use lu::SkipReason::*;
+    match r {
+        ExcludedCategory => "excludedCategory",
+        NotIncludedCategory => "notIncluded",
+        OnlyFetchOnce => "onlyFetchOnce",
+        Completed => "completed",
+        TrackerFinished => "trackerFinished",
+        HasUnread => "hasUnread",
+        NotStarted => "notStarted",
+        OutsideReleasePeriod => "outsideRelease",
+    }
+}
+
+/// What a library update would check and what it would skip, by Settings › Library › Global update.
+#[tauri::command]
+#[specta::specta]
+pub async fn library_update_preview<R: Runtime>(
+    app: AppHandle<R>,
+    state: St<'_>,
+) -> Result<Vec<UpdatePreviewEntry>, AppError> {
+    let prefs = app
+        .try_state::<Arc<crate::prefs::Prefs>>()
+        .map(|p| p.get().library_update)
+        .unwrap_or_default();
+    let ids = |v: &[String]| v.iter().filter_map(|c| c.parse().ok()).collect();
+    let zone = chrono::Local;
+    let rules = lu::UpdateRules {
+        included: ids(&prefs.categories),
+        excluded: ids(&prefs.excluded),
+        restrictions: prefs.restrictions(),
+        window_end: lu::window(zone.date_of(db::now_ms()), &zone).1,
+    };
+    let mut rows = db::update_preview(&state.conn(), &rules)?;
+    let mut entries: Vec<LibraryEntry> = rows.iter().map(|r| r.entry.clone()).collect();
+    name_entries(&state, &mut entries);
+    for (r, e) in rows.iter_mut().zip(entries) {
+        r.entry = e;
+    }
+    Ok(rows
+        .into_iter()
+        .map(|r| UpdatePreviewEntry {
+            entry: r.entry,
+            never: r.never,
+            skip: r.reason.map(|s| skip_code(s).to_string()),
+        })
+        .collect())
+}
+
+/// "Never update this" / "Always update" from the update preview.
+#[tauri::command]
+#[specta::specta]
+pub async fn manga_set_never_update<R: Runtime>(
+    app: AppHandle<R>,
+    state: St<'_>,
+    manga_id: u32,
+    never: bool,
+) -> Result<(), AppError> {
+    db::set_never_update(&state.conn(), manga_id as i64, never)?;
+    changed(&app);
+    Ok(())
+}
+
+/// When each library title's chapters came out (ms), for the release rhythm and the upcoming week.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ReleaseDates {
+    pub manga_id: u32,
+    pub dates: Vec<f64>,
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn library_release_dates(state: St<'_>) -> Result<Vec<ReleaseDates>, AppError> {
+    Ok(db::library_release_dates(&state.conn())?
+        .into_iter()
+        .map(|(id, d)| ReleaseDates {
+            manga_id: id as u32,
+            dates: d.into_iter().map(|t| t as f64).collect(),
+        })
+        .collect())
 }
 
 #[tauri::command]
@@ -951,6 +1086,7 @@ pub async fn manga_migrate<R: Runtime>(
     if !done {
         return Err(AppError::NotFound(format!("manga {from_id} or {to_id}")));
     }
+    custom_covers::copy(from_id, to_id);
     changed(&app);
     crate::account::activity(&app, "added", yorin_account::keys::Owner::Manga, to_id as i64);
     Ok(to_id)
@@ -1163,10 +1299,27 @@ pub async fn history_list(
     Ok(rows)
 }
 
+/// Reading history, finishes, reading time per day and the series behind them: the input of stats, year in review and recaps.
+#[tauri::command]
+#[specta::specta]
+pub async fn stats_data(state: St<'_>) -> Result<db::ReadingStatsData, AppError> {
+    let mut data = db::reading_stats(&state.conn())?;
+    for s in &mut data.series {
+        s.thumbnail_url = MangaState::cover_url(s.id, s.thumbnail_url.as_deref());
+    }
+    Ok(data)
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn history_remove(state: St<'_>, chapter_id: u32) -> Result<(), AppError> {
     Ok(db::delete_history(&state.conn(), chapter_id as i64)?)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn reading_pace_samples(state: St<'_>) -> Result<Vec<db::ReadingPaceSample>, AppError> {
+    Ok(db::reading_pace_samples(&state.conn(), 60)?)
 }
 
 #[tauri::command]
@@ -1399,6 +1552,31 @@ pub struct RestoreSummary {
     pub anime: u32,
     pub episodes: u32,
     pub errors: Vec<String>,
+    /// Set when the file was a Paperback backup: what to show on its result screen.
+    pub paperback: Option<PaperbackOutcome>,
+}
+
+/// A restored Paperback backup (`.pas4`): the counts and each Paperback source's titles to connect.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PaperbackOutcome {
+    pub titles: u32,
+    pub categories: u32,
+    pub chapters: u32,
+    pub read: u32,
+    pub sources: Vec<PaperbackSource>,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PaperbackSource {
+    /// The placeholder source id the titles are stored under.
+    pub id: String,
+    pub name: String,
+    pub titles: u32,
+    /// The installed source with the same name: the suggested migration target.
+    pub installed_id: Option<String>,
+    pub installed_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Type)]
@@ -1416,9 +1594,17 @@ pub struct ExportOptions {
 #[specta::specta]
 pub async fn backup_preview(path: String) -> Result<BackupPreview, AppError> {
     let bytes = tokio::fs::read(&path).await?;
-    let p = tauri::async_runtime::spawn_blocking(move || yorin_backup::preview(&bytes))
-        .await
-        .map_err(|e| AppError::Backup(e.to_string()))??;
+    let p = tauri::async_runtime::spawn_blocking(move || -> Result<yorin_backup::BackupPreview, AppError> {
+        if yorin_backup::paperback::is_paperback(&bytes) {
+            let imported = yorin_backup::paperback::read(&bytes, &[]).map_err(|e| AppError::Backup(e.to_string()))?;
+            let mut preview = imported.backup.preview();
+            preview.app_id = Some("Paperback".into());
+            return Ok(preview);
+        }
+        Ok(yorin_backup::preview(&bytes)?)
+    })
+    .await
+    .map_err(|e| AppError::Backup(e.to_string()))??;
     Ok(BackupPreview {
         mangas: p.mangas,
         library_mangas: p.library_mangas,
@@ -1443,8 +1629,38 @@ pub async fn backup_restore<R: Runtime>(
 ) -> Result<RestoreSummary, AppError> {
     let bytes = tokio::fs::read(&path).await?;
     let db = state.db.clone();
-    let summary = tauri::async_runtime::spawn_blocking(move || -> Result<yorin_backup::RestoreSummary, AppError> {
-        let backup = yorin_backup::decode(&bytes)?;
+    let installed = state.source_names();
+    let (summary, paperback) = tauri::async_runtime::spawn_blocking(move || -> Result<_, AppError> {
+        let mut paperback = None;
+        let backup = if yorin_backup::paperback::is_paperback(&bytes) {
+            let imported =
+                yorin_backup::paperback::read(&bytes, &installed).map_err(|e| AppError::Backup(e.to_string()))?;
+            paperback = Some(PaperbackOutcome {
+                titles: imported.titles,
+                categories: imported.categories,
+                chapters: imported.chapters,
+                read: imported.read,
+                sources: imported
+                    .sources
+                    .iter()
+                    .map(|s| PaperbackSource {
+                        id: s.id.clone(),
+                        name: s.name.clone(),
+                        titles: s.titles,
+                        installed_id: s.installed_id.clone(),
+                        installed_name: s.installed_id.as_ref().and_then(|id| {
+                            installed
+                                .iter()
+                                .find(|(i, _)| i.to_string() == *id)
+                                .map(|(_, n)| n.clone())
+                        }),
+                    })
+                    .collect(),
+            });
+            imported.backup
+        } else {
+            yorin_backup::decode(&bytes)?
+        };
         let mut conn = db.lock().unwrap_or_else(|e| e.into_inner());
         let opts = yorin_backup::RestoreOptions {
             manga: options.manga,
@@ -1452,7 +1668,7 @@ pub async fn backup_restore<R: Runtime>(
             novels: options.media,
             settings: options.settings,
         };
-        Ok(yorin_backup::restore(&mut conn, &backup, &opts)?)
+        Ok((yorin_backup::restore(&mut conn, &backup, &opts)?, paperback))
     })
     .await
     .map_err(|e| AppError::Backup(e.to_string()))??;
@@ -1486,6 +1702,7 @@ pub async fn backup_restore<R: Runtime>(
         anime: summary.media,
         episodes: summary.episodes_added,
         errors: summary.errors,
+        paperback,
     })
 }
 
@@ -1580,6 +1797,109 @@ pub async fn dialog_save_file(title: String, default_name: String) -> Result<Opt
             .save_file()
             .await,
     ))
+}
+
+/// The queue's series for today's reading plan, by `source\nurl` (those in the library database).
+#[tauri::command]
+#[specta::specta]
+pub async fn plan_series(state: St<'_>, keys: Vec<String>) -> Result<Vec<db::PlanSeries>, AppError> {
+    let mut rows = db::plan_series(&state.conn(), &keys)?;
+    for r in &mut rows {
+        r.thumbnail_url = MangaState::cover_url(r.manga_id, r.thumbnail_url.as_deref());
+    }
+    Ok(rows)
+}
+
+/// Chapters first finished from `from` up to `to` (ms), with their series keys.
+#[tauri::command]
+#[specta::specta]
+pub async fn plan_finishes(state: St<'_>, from: f64, to: f64) -> Result<Vec<db::PlanFinish>, AppError> {
+    Ok(db::plan_finishes(&state.conn(), from as i64, to as i64)?)
+}
+
+/// One series' reading record (time, finishes, first and last read) for its page.
+#[tauri::command]
+#[specta::specta]
+pub async fn series_reading(state: St<'_>, manga_id: u32) -> Result<db::SeriesReading, AppError> {
+    Ok(db::series_reading(&state.conn(), manga_id as i64)?)
+}
+
+/// The reader's active reading time of a chapter since it last reported, by local day.
+#[tauri::command]
+#[specta::specta]
+pub async fn reading_time_record(state: St<'_>, chapter_id: u32, days: Vec<db::ReadingDayRow>) -> Result<(), AppError> {
+    let days: Vec<(String, i64)> = days.into_iter().map(|d| (d.day, d.time_read as i64)).collect();
+    Ok(db::record_reading_time(&state.conn(), chapter_id as i64, &days)?)
+}
+
+/// A series' cover as a `data:` URL, so a canvas can draw it without being tainted (recap pictures).
+#[tauri::command]
+#[specta::specta]
+pub async fn cover_data_url(state: St<'_>, manga_id: u32) -> Result<String, AppError> {
+    use base64::Engine;
+    let bytes = super::protocol::cover_bytes(&state, manga_id as i64).await?;
+    let mime = super::protocol::sniff(&bytes);
+    Ok(format!(
+        "data:{mime};base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(&bytes)
+    ))
+}
+
+// MARK: reading lock PIN (the OS keychain, never synced or backed up)
+
+fn pin_entry() -> Result<keyring::Entry, AppError> {
+    keyring::Entry::new("app.yorin.desktop.reading-lock", "pin").map_err(|e| AppError::Io(e.to_string()))
+}
+
+fn valid_pin(pin: &str) -> bool {
+    (4..=6).contains(&pin.len()) && pin.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// Whether a PIN is set on this computer.
+#[tauri::command]
+#[specta::specta]
+pub async fn habit_pin_exists() -> Result<bool, AppError> {
+    Ok(pin_entry()?.get_password().is_ok())
+}
+
+/// Sets (or changes) the PIN: 4 to 6 digits.
+#[tauri::command]
+#[specta::specta]
+pub async fn habit_pin_set(pin: String) -> Result<(), AppError> {
+    if !valid_pin(&pin) {
+        return Err(AppError::NotFound("a PIN is 4 to 6 digits".into()));
+    }
+    pin_entry()?.set_password(&pin).map_err(|e| AppError::Io(e.to_string()))
+}
+
+/// Whether `pin` is the PIN.
+#[tauri::command]
+#[specta::specta]
+pub async fn habit_pin_check(pin: String) -> Result<bool, AppError> {
+    Ok(pin_entry()?
+        .get_password()
+        .is_ok_and(|stored| valid_pin(&pin) && stored == pin))
+}
+
+/// Forgets the PIN (the lock turned off, or the 24-hour reset ran out).
+#[tauri::command]
+#[specta::specta]
+pub async fn habit_pin_clear() -> Result<(), AppError> {
+    match pin_entry()?.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(e) => Err(AppError::Io(e.to_string())),
+    }
+}
+
+/// Writes a picture the user chose a place for (a recap's PNG from the save dialog); `data` is base64.
+#[tauri::command]
+#[specta::specta]
+pub async fn file_write_base64(path: String, data: String) -> Result<(), AppError> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data.as_bytes())
+        .map_err(|e| AppError::Io(e.to_string()))?;
+    std::fs::write(path, bytes).map_err(|e| AppError::Io(e.to_string()))
 }
 
 #[tauri::command]
@@ -1702,4 +2022,130 @@ pub async fn challenge_open<R: Runtime>(app: AppHandle<R>, state: St<'_>, url: S
     });
     let _ = app.get_webview_window(&label);
     Ok(rx.await.unwrap_or(false))
+}
+
+/// What the edit sheet shows as placeholders: the title as the source has it, and whether there are edits.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MangaSourceInfo {
+    pub title: String,
+    pub author: Option<String>,
+    pub artist: Option<String>,
+    pub description: Option<String>,
+    pub genres: Vec<String>,
+    pub status: i32,
+    pub has_edits: bool,
+    pub has_custom_cover: bool,
+    /// The source's own cover, for "Reset cover" previews.
+    pub source_cover_url: Option<String>,
+    /// iOS lets library and Local titles change their cover.
+    pub can_change_cover: bool,
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn manga_source_info(state: St<'_>, id: u32) -> Result<MangaSourceInfo, AppError> {
+    let conn = state.conn();
+    let m = db::manga(&conn, id as i64)?.ok_or_else(|| AppError::NotFound(format!("manga {id}")))?;
+    let s = custom_info::source_manga(&conn, id as i64)?.unwrap_or_else(|| m.clone());
+    let source: i64 = m.source_id.parse().unwrap_or(-1);
+    Ok(MangaSourceInfo {
+        genres: custom_info::split_genres(s.genre.as_deref()),
+        title: s.title,
+        author: s.author,
+        artist: s.artist,
+        description: s.description,
+        status: s.status,
+        has_edits: custom_info::custom_edit(&conn, id as i64)?.is_some(),
+        has_custom_cover: custom_covers::has(id),
+        source_cover_url: m.thumbnail_url.as_ref().map(|t| {
+            format!(
+                "{}cover/{id}?v={}&source=1",
+                MangaState::asset_base(),
+                &super::sha256_hex(t.as_bytes())[..10]
+            )
+        }),
+        can_change_cover: m.favorite || source == LOCAL_SOURCE_ID,
+    })
+}
+
+/// What saving the edit sheet does to the cover.
+#[derive(Debug, Clone, Deserialize, Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum CoverChange {
+    Keep,
+    /// An image file the user picked.
+    Set {
+        path: String,
+    },
+    Reset,
+}
+
+/// Saves the user's edits to a title and its cover (iOS `EditMangaSheet`).
+#[tauri::command]
+#[specta::specta]
+pub async fn manga_edit_save<R: Runtime>(
+    app: AppHandle<R>,
+    state: St<'_>,
+    id: u32,
+    edit: custom_info::MangaInfoEdit,
+    cover: CoverChange,
+) -> Result<(), AppError> {
+    let bytes = match &cover {
+        CoverChange::Set { path } => Some(std::fs::read(path)?),
+        _ => None,
+    };
+    {
+        let conn = state.conn();
+        custom_info::set_custom_info(&conn, id as i64, &edit)?
+            .ok_or_else(|| AppError::NotFound(format!("manga {id}")))?;
+    }
+    match (cover, bytes) {
+        (CoverChange::Set { .. }, Some(b)) => custom_covers::set(id, &b)?,
+        (CoverChange::Reset, _) => custom_covers::reset(id),
+        _ => {}
+    }
+    changed(&app);
+    Ok(())
+}
+
+/// "Reset to source info": drops the edits and puts the source's values back.
+#[tauri::command]
+#[specta::specta]
+pub async fn manga_edit_reset<R: Runtime>(app: AppHandle<R>, state: St<'_>, id: u32) -> Result<(), AppError> {
+    custom_info::reset_custom_info(&state.conn(), id as i64)?;
+    changed(&app);
+    Ok(())
+}
+
+/// A small preview (a data URL) of an image the user picked, before it is saved as a cover.
+#[tauri::command]
+#[specta::specta]
+pub async fn cover_preview(path: String) -> Result<String, AppError> {
+    use base64::Engine;
+    let bytes = std::fs::read(&path)?;
+    let img = image::load_from_memory(&bytes).map_err(|_| AppError::Io("That file is not an image.".into()))?;
+    let small = img.resize(360, 540, image::imageops::FilterType::Triangle);
+    let mut out = std::io::Cursor::new(Vec::new());
+    small
+        .write_to(&mut out, image::ImageFormat::Png)
+        .map_err(|e| AppError::Io(e.to_string()))?;
+    Ok(format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(out.into_inner())
+    ))
+}
+
+/// Hides (or shows again) scanlators' chapters on a title.
+#[tauri::command]
+#[specta::specta]
+pub async fn manga_set_excluded_scanlators<R: Runtime>(
+    app: AppHandle<R>,
+    state: St<'_>,
+    id: u32,
+    names: Vec<String>,
+) -> Result<(), AppError> {
+    custom_info::set_excluded_scanlators(&state.conn(), id as i64, &names)?;
+    changed(&app);
+    Ok(())
 }

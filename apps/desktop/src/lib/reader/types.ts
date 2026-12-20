@@ -35,6 +35,8 @@ export interface ReaderDataSource {
   /** The reader throttles these (the iOS `ProgressThrottle`): at most one every 3 s, the last page at once. */
   saveProgress(chapterId: string, page: number, total: number, read: boolean): Promise<void>;
   setBookmarks(chapterId: string, pages: number[]): Promise<void>;
+  /** Active reading time since the last report, by local `YYYY-MM-DD` day (the reading stats). */
+  recordTime?(chapterId: string, days: { day: string; timeRead: number }[]): Promise<void>;
   /** Back to the manga page. Without it the reader goes back in history. */
   exit?(): void;
   /** The reader closed on this chapter (Continue on keeps the record at its last page as paused). */

@@ -1,5 +1,7 @@
 package mihon.feature.managesources
 
+import mihon.feature.media.cloudstream.CloudStreamModes
+
 /** The segments of Manage sources, matching the app's three modes. */
 enum class ManageTab { MANGA, ANIME, MOVIES_TV }
 
@@ -137,6 +139,29 @@ object ManageTabs {
             if (lower.any { it in setOf("movie", "movies", "tv", "series", "show", "shows") }) add(ManageTab.MOVIES_TV)
         }
         return tabs.ifEmpty { setOf(ManageTab.ANIME) }
+    }
+
+    /**
+     * A Stremio add-on: a CloudStream extension with known types ([cloudStream]) by `CloudStreamModes`, any other in
+     * Movies & TV, and in Anime too when it serves anime ([servesAnime]).
+     */
+    fun forAddon(servesAnime: Boolean, cloudStream: CloudStreamModes.Serves?): Set<ManageTab> =
+        if (cloudStream != null) {
+            forModes(cloudStream)
+        } else if (servesAnime) {
+            setOf(ManageTab.ANIME, ManageTab.MOVIES_TV)
+        } else {
+            setOf(ManageTab.MOVIES_TV)
+        }
+
+    /** A CloudStream repository: every tab one of its extensions lists under; Movies & TV when it has none. */
+    fun forCloudStreamRepo(extensionTypes: List<List<String>>): Set<ManageTab> =
+        extensionTypes.flatMapTo(HashSet()) { forModes(CloudStreamModes.serves(it)) }
+            .ifEmpty { setOf(ManageTab.MOVIES_TV) }
+
+    private fun forModes(serves: CloudStreamModes.Serves): Set<ManageTab> = buildSet {
+        if (serves.anime) add(ManageTab.ANIME)
+        if (serves.moviesTV) add(ManageTab.MOVIES_TV)
     }
 }
 

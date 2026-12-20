@@ -115,7 +115,7 @@ class BackupUi {
 
   /** Opens the restore sheet for a path, or asks for a file first. */
   async openRestore(path?: string) {
-    const p = path ?? (await api.pickFile('Restore from backup', ['tachibk', 'gz']));
+    const p = path ?? (await api.pickFile('Restore from backup', ['tachibk', 'gz', 'pas4']));
     if (!p) return;
     this.restorePath = p;
     this.restoreOpen = true;

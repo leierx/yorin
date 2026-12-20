@@ -18,7 +18,20 @@
   import { onMount, untrack } from 'svelte';
   import { fade } from 'svelte/transition';
   import { keys } from '$lib/keys/scopes.svelte';
+  import EnhanceFilters from './EnhanceFilters.svelte';
+  import SleepOverlay from './SleepOverlay.svelte';
+  import LiveText from './livetext/LiveText.svelte';
+  import ScanText from '@lucide/svelte/icons/scan-text';
+  import {
+    sleepFire,
+    sleepFireAtChapterEnd,
+    sleepOff,
+    sleepResume,
+    sleepSet,
+    type SleepTimer,
+  } from './sleepTimer';
   import { isMac, isTauri } from '$lib/platform';
+  import { readingPace } from '$lib/manga/pace.svelte';
   import { settings } from '$lib/settings/settings.svelte';
   import { chapterLabel, keyStep, pageLabel, resumeIndex, type Step } from './navigation';
   import PagedView from './PagedView.svelte';
@@ -45,6 +58,7 @@
   } from './spreads';
   import StripView from './StripView.svelte';
   import Thumbnails from './Thumbnails.svelte';
+  import ReaderHabits from '$lib/stats/ReaderHabits.svelte';
   import { libraryTitle } from '$lib/tracking/titles';
   import type {
     Direction,
@@ -177,6 +191,7 @@
     const mine = ++token;
     writer.flush();
     stopAuto();
+    wasAtEnd = false;
     loading = true;
     error = null;
     try {
@@ -195,6 +210,7 @@
       stripAtEnd = false;
       data = res;
       loading = false;
+      void readingPace.refresh();
       onchapter?.(res.chapter);
     } catch (e) {
       if (mine !== token) return;
@@ -286,6 +302,7 @@
       return;
     }
     const step = keyStep(key, direction, e.shiftKey);
+    if (step !== 0 && paged?.readsPanels() && paged.stepPanel(step > 0)) return;
     const vp = paged?.viewport();
     if (paged && vp) {
       // Overflowing or zoomed pages scroll first, then turn.
@@ -297,6 +314,22 @@
       }
     }
     turn(step);
+  }
+
+  // Live text: the current page on its own, with its text selectable (iOS "Select text").
+  let liveText = $state<{ src: string; page: number } | null>(null);
+  function openLiveText() {
+    const index = pageIdx[0];
+    const page = data && index != null ? data.pages[index] : undefined;
+    if (!page) return flash('No page to read');
+    liveText = { src: page.src, page: page.index + 1 };
+  }
+
+  function togglePanels() {
+    if (mode !== 'paged') return flash('Panel by panel needs a paged mode');
+    const on = !prefs.panelByPanel;
+    set('panelByPanel', on);
+    flash(on ? 'Panel by panel' : 'Whole pages');
   }
 
   // ── Mode, zoom, bookmarks ───────────────────────────────────────────────────────────────────────────
@@ -408,6 +441,51 @@
     const speed = prefs.autoScrollSpeed;
     if (untrack(() => autoOn && mode === 'strip'))
       untrack(() => strip?.autoScroll(autoScrollPxPerSecond(speed), stopAuto));
+  });
+
+  // ── Sleep timer (iOS `ReaderSleepGuard`): on its clock, or when the chapter's end is reached ────────
+  let sleep = $state<SleepTimer>(sleepOff());
+  let wasAuto = false;
+  let wasAtEnd = false;
+  function setSleep(minutes: number) {
+    sleep = sleepSet(minutes, Date.now());
+  }
+  function fallAsleep() {
+    wasAuto = autoOn;
+    stopAuto();
+  }
+  function resumeSleep() {
+    sleep = sleepResume(sleep, Date.now());
+    if (wasAuto) {
+      wasAuto = false;
+      startAuto();
+    }
+  }
+  $effect(() => {
+    const deadline = sleep.deadline;
+    if (deadline === null) return;
+    const id = setTimeout(
+      () => {
+        const fired = sleepFire(sleep, Date.now());
+        if (!fired) return;
+        sleep = fired;
+        fallAsleep();
+      },
+      Math.max(0, deadline - Date.now()),
+    );
+    return () => clearTimeout(id);
+  });
+  $effect(() => {
+    const atEnd = read && !loading;
+    if (atEnd && !wasAtEnd) {
+      untrack(() => {
+        const fired = sleepFireAtChapterEnd(sleep);
+        if (!fired) return;
+        sleep = fired;
+        fallAsleep();
+      });
+    }
+    wasAtEnd = atEnd;
   });
 
   // ── Chrome: fades when idle, edges and panels keep it ───────────────────────────────────────────────
@@ -523,6 +601,8 @@
       { combo: ']', run: () => nextChapter(), label: 'Next chapter' },
       { combo: 'F', run: () => void toggleFullscreen(), label: 'Full screen' },
       { combo: 'M', run: cycleMode, label: 'Cycle mode' },
+      { combo: 'P', run: togglePanels, label: 'Panel by panel' },
+      { combo: 'L', run: openLiveText, label: 'Select text on the page' },
       { combo: 'T', run: () => set('thumbnails', !prefs.thumbnails), label: 'Thumbnails' },
       { combo: 'B', run: toggleBookmark, label: 'Bookmark page' },
       { combo: 'G', run: openGoto, label: 'Go to page' },
@@ -582,6 +662,7 @@
             widthPct={prefs.stripWidth}
             gap={prefs.stripGap}
             {filter}
+            enhancePages={prefs.enhancePages}
             smoothWheel={prefs.smoothWheel}
             startIndex={stripStart}
             onpage={(i, end) => {
@@ -603,6 +684,8 @@
           {sizes}
           fit={prefs.fit}
           {filter}
+          enhancePages={prefs.enhancePages}
+          panelByPanel={prefs.panelByPanel}
           {direction}
           resetZoom={prefs.resetZoomOnPage}
           onmeasure={measured}
@@ -637,6 +720,15 @@
       </div>
     </div>
   {/if}
+
+  <ReaderHabits
+    {source}
+    mangaId={data?.chapter.mangaId ?? mangaId}
+    chapterId={data?.chapter.id ?? null}
+    page={lastPage}
+    {read}
+    onnote={flash}
+  />
 
   {#if hud}
     <div class="hud" transition:fade={{ duration: 120 }}>{hud}</div>
@@ -826,6 +918,9 @@
         >
           {#if autoOn}<Pause size={16} strokeWidth={2.2} />{:else}<Play size={16} strokeWidth={2.2} />{/if}
         </button>
+        <button class="tool" aria-label="Select text" onclick={openLiveText}>
+          <ScanText size={16} strokeWidth={2.2} />
+        </button>
         <button class="tool" aria-label="Full screen" onclick={toggleFullscreen}>
           {#if fullscreen}<Minimize size={16} strokeWidth={2.2} />{:else}<Maximize
               size={16}
@@ -849,8 +944,17 @@
       goToPage(p);
     }}
     onunbookmark={(p) => setBookmarks(bookmarks.filter((b) => b !== p))}
+    {sleep}
+    onsleep={setSleep}
   />
   <ShortcutsOverlay bind:open={helpOpen} />
+  <EnhanceFilters />
+  {#if liveText}
+    <LiveText src={liveText.src} page={liveText.page} onclose={() => (liveText = null)} />
+  {/if}
+  {#if sleep.fired}
+    <SleepOverlay minutes={sleep.minutes} onresume={resumeSleep} onoff={() => setSleep(0)} />
+  {/if}
 </div>
 
 <style>

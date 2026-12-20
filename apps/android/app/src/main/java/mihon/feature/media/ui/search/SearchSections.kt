@@ -1,5 +1,6 @@
 package mihon.feature.media.ui.search
 
+import mihon.feature.media.cloudstream.CloudStreamModes
 import shiori.domain.media.model.MediaKind
 
 /** The type sections search results are split into, Stremio style, in the order they show. */
@@ -17,6 +18,16 @@ object SearchSections {
         "series" -> SearchSection.TV
         "anime" -> SearchSection.ANIME
         else -> null
+    }
+
+    /**
+     * An add-on catalog's section: a CloudStream extension whose types are all anime ([extensionTypes], Anime,
+     * AnimeMovie, OVA) files everything under Anime, whatever type its catalog declares; others follow the catalog.
+     */
+    fun ofAddonCatalog(type: String, extensionTypes: List<String>?): SearchSection? {
+        val base = ofStremioType(type) ?: return null
+        val serves = CloudStreamModes.serves(extensionTypes)
+        return if (serves.anime && !serves.moviesTV) SearchSection.ANIME else base
     }
 
     fun ofKind(kind: MediaKind): SearchSection = when (kind) {

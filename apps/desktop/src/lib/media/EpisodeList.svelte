@@ -218,6 +218,18 @@
     );
     menuState.show(items, r.left, r.bottom + 4);
   }
+  /** The title page's Download button (when its layout has one) opens the same menu as the list's own. */
+  export function openDownloadMenu(ev: MouseEvent) {
+    if (canDownload) bulkMenu(ev);
+  }
+  /** The title page's Select button: ticks appear, or the selection clears. */
+  export function toggleSelecting() {
+    if (selecting || selected.length) clearSelection();
+    else selecting = true;
+  }
+  export function isSelecting() {
+    return selecting || selected.length > 0;
+  }
   const bulk = (key: BulkDownload) => downloadMany(bulkEpisodes(episodes, key, queued));
 
   let selected = $state<number[]>([]);

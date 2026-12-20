@@ -1,8 +1,8 @@
 # Reading plan contract
 
 The pure logic and the data of the Reading plan (`docs/reading-plan.md`): a daily goal built from the Binge queue,
-the goal streak and the optional reading lock. iOS and Android implement it; desktop has no habits yet (out of
-scope). The cases are in `contracts/fixtures/logic-cases.json`, group `readingPlan` (Android reads its copy in
+the goal streak and the optional reading lock. iOS, Android and desktop implement it (desktop's logic is `apps/desktop/src/lib/stats/plan.ts`, tested against
+these cases). The cases are in `contracts/fixtures/logic-cases.json`, group `readingPlan` (Android reads its copy in
 `apps/android/docs/media-fixtures/logic-cases.json`, kept identical).
 
 Times are milliseconds since the epoch. Days are **local dates** (`YYYY-MM-DD`) in the device's time zone; the

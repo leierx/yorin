@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import mihon.feature.media.core.MediaStream
 import mihon.feature.media.core.StreamKind
+import mihon.feature.media.switcher.WatchSourceKind
 import mihon.feature.media.torrent.TorrentStatus
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -130,7 +131,12 @@ class PlaybackSession(
 data class LiveSources(val streams: List<MediaStream>, val pending: List<String>)
 
 /** One "Switch source for this show" choice: an anime source, or the Stremio add-ons. */
-data class SourceChoice(val key: String, val name: String)
+data class SourceChoice(
+    val key: String,
+    val name: String,
+    val kind: WatchSourceKind? = null,
+    val icon: String? = null,
+)
 
 /**
  * The show's source and how to change it. [switch] re-maps the show to the choice (remembered for it) and returns the

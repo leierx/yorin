@@ -370,6 +370,9 @@ class DownloadManager(
 
         if (oldFolder.name == newName) return@withContext
 
+        // A folder found by its name without an id after it isn't ours to rename
+        if (!oldFolder.name.equals(provider.getMangaDirName(manga.title), ignoreCase = true)) return@withContext
+
         // just to be safe, don't allow downloads for this manga while renaming it
         downloader.removeFromQueue(manga)
 

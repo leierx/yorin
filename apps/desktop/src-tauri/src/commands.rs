@@ -152,3 +152,56 @@ pub fn settings_save<R: Runtime>(app: AppHandle<R>, json: String) -> Result<(), 
     crate::desktop_settings::on_saved(&app, yorin_db::manga::now_ms());
     Ok(())
 }
+
+/// How long a Sources listing waits for repositories to answer before it shows what it has.
+pub const LISTING_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// Runs `job` (a listing that may fetch repo indexes) in the background and waits up to `wait` for it; when a slow
+/// repo keeps it longer, returns `fallback()` (what is cached) and lets the job finish, so the next listing is
+/// instant. Opening Sources never waits for a repo's 30 s timeout.
+pub async fn listing_within<T, F>(wait: std::time::Duration, job: F, fallback: impl FnOnce() -> T) -> T
+where
+    T: Send + 'static,
+    F: std::future::Future<Output = T> + Send + 'static,
+{
+    let mut handle = tokio::spawn(job);
+    match tokio::time::timeout(wait, &mut handle).await {
+        Ok(Ok(v)) => v,
+        _ => fallback(),
+    }
+}
+
+#[cfg(test)]
+mod listing_tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    #[tokio::test]
+    async fn slow_listing_falls_back_quickly_and_keeps_running() {
+        let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let d = done.clone();
+        let t = Instant::now();
+        let v = listing_within(
+            Duration::from_millis(100),
+            async move {
+                tokio::time::sleep(Duration::from_millis(400)).await;
+                d.store(true, std::sync::atomic::Ordering::SeqCst);
+                1
+            },
+            || 0,
+        )
+        .await;
+        assert_eq!(v, 0);
+        assert!(t.elapsed() < Duration::from_millis(300));
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert!(
+            done.load(std::sync::atomic::Ordering::SeqCst),
+            "the job finishes in the background"
+        );
+    }
+
+    #[tokio::test]
+    async fn fast_listing_returns_its_result() {
+        assert_eq!(listing_within(Duration::from_secs(1), async { 7 }, || 0).await, 7);
+    }
+}

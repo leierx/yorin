@@ -8,6 +8,7 @@
   import { getReaderSource } from '$lib/reader/source';
   import type { ReaderChapterInfo } from '$lib/reader/types';
   import { libraryTitle } from '$lib/tracking/titles';
+  import LockGate from '$lib/stats/LockGate.svelte';
 
   /**
    * The full-window reader, outside the shell: `/reader?manga=<id>&chapter=<id>`. `?mock` (or `?mock=strip` for
@@ -42,11 +43,13 @@
 
 <svelte:head><title>{title} · Yorin</title></svelte:head>
 
-<Reader
-  {source}
-  {mangaId}
-  {chapterId}
-  initialMode={mock === 'strip' ? 'strip' : undefined}
-  {onchapter}
-  {onexit}
-/>
+<LockGate onleave={onexit}>
+  <Reader
+    {source}
+    {mangaId}
+    {chapterId}
+    initialMode={mock === 'strip' ? 'strip' : undefined}
+    {onchapter}
+    {onexit}
+  />
+</LockGate>

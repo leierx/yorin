@@ -30,6 +30,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -40,14 +43,17 @@ import androidx.tv.material3.ListItemDefaults
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import eu.kanade.tachiyomi.ui.player.SourceChoice
 import mihon.feature.media.core.LaneState
 import mihon.feature.media.core.MediaStream
 import mihon.feature.media.core.StreamKind
 import mihon.feature.media.core.StreamLane
 import mihon.feature.media.core.StreamOffer
-import mihon.feature.media.stremio.ui.AddonLogo
+import mihon.feature.media.switcher.SourceLabel
+import mihon.feature.media.switcher.WatchChoice
 import mihon.feature.media.torrent.TorrentGate
 import mihon.feature.media.torrent.TorrentPickerRows
+import mihon.feature.media.ui.detail.PickerSource
 import mihon.feature.media.ui.detail.StreamFilterChips
 import mihon.feature.media.ui.detail.StreamGroups
 import mihon.feature.media.ui.detail.StreamPicker
@@ -89,6 +95,8 @@ fun TvSourcesPicker(
     continueSource: String? = null,
     /** Why Play opened it instead of playing from the last source (`PlayPress.Note`). */
     note: String? = null,
+    /** The title's switchable sources, to name a group's source and kind. */
+    choices: List<WatchChoice> = emptyList(),
 ) {
     val context = LocalContext.current
     val picker = rememberStreamPickerState()
@@ -216,7 +224,9 @@ fun TvSourcesPicker(
                                         )
                                     }
                                 },
-                                header = { server -> ServerHeader(server, logos[server.name]) },
+                                header = { server ->
+                                    ServerHeader(server, PickerSource.of(server.name, choices, logos))
+                                },
                                 row = { _, stream -> StreamRow(stream = stream, onClick = { onPick(stream) }) },
                                 toggle = { label, onClick -> ToggleRow(label, onClick) },
                                 note = { text -> Message(text) },
@@ -298,30 +308,27 @@ private fun Message(text: String, color: Color = MaterialTheme.colorScheme.onSur
 
 /** A server's or add-on's header: its logo, name, qualities and stream count. */
 @Composable
-private fun ServerHeader(server: StreamGroups.Server, logo: String?) {
-    Row(
+private fun ServerHeader(server: StreamGroups.Server, source: SourceChoice?) {
+    Column(
         Modifier.padding(start = 12.dp, top = 16.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        AddonLogo(logo, Modifier.size(32.dp))
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                server.name,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-            )
-            Text(
-                listOfNotNull(
-                    server.qualities,
-                    pluralStringResource(MR.plurals.media_stream_count, server.streams.size, server.streams.size),
-                ).joinToString(" · "),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-        }
+        SourceLabel(
+            server.name,
+            source?.kind,
+            source?.icon,
+            textStyle = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            listOfNotNull(
+                server.qualities,
+                pluralStringResource(MR.plurals.media_stream_count, server.streams.size, server.streams.size),
+            ).joinToString(" · "),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
     }
 }
 
@@ -403,6 +410,7 @@ fun TvChoicePanel(
     choices: List<Pair<String, String>>,
     current: String?,
     onDismissRequest: () -> Unit,
+    sources: Map<String, WatchChoice> = emptyMap(),
     onPick: (String) -> Unit,
 ) {
     val first = remember { FocusRequester() }
@@ -442,7 +450,13 @@ fun TvChoicePanel(
                                 onClick = { onPick(key) },
                                 modifier = if (key == focusKey) Modifier.focusRequester(first) else Modifier,
                                 headlineContent = {
-                                    Text(label, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                                    val source = sources[key]
+                                    SourceLabel(
+                                        label,
+                                        source?.kind,
+                                        source?.icon,
+                                        textStyle = MaterialTheme.typography.titleLarge,
+                                    )
                                 },
                                 trailingContent = if (key == current) {
                                     { Icon(MaterialSymbols.Rounded.Check, null, Modifier.size(26.dp)) }

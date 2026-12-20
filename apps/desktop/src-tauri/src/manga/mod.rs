@@ -3,6 +3,7 @@
 
 pub mod aidoku;
 pub mod commands;
+pub mod custom_covers;
 pub mod local;
 pub mod mihon;
 pub mod protocol;
@@ -153,6 +154,7 @@ impl MangaState {
         std::fs::create_dir_all(data_dir.join("extensions"))?;
         std::fs::create_dir_all(&cache_dir)?;
         let conn = yorin_db::open(data_dir.join("yorin.db"))?;
+        custom_covers::init(&data_dir);
         let suwayomi = suwayomi::Servers::load(&conn);
         let mihon = mihon::Hosts::load(&conn);
         let jar = Arc::new(Jar::load(data_dir.join("cookies.json")));
@@ -437,6 +439,9 @@ impl MangaState {
     }
 
     pub fn cover_url(manga_id: u32, thumbnail: Option<&str>) -> Option<String> {
+        if let Some(custom) = custom_covers::version(manga_id) {
+            return Some(format!("{}cover/{manga_id}?c={custom}", Self::asset_base()));
+        }
         let t = thumbnail?;
         let v = &sha256_hex(t.as_bytes())[..10];
         Some(format!("{}cover/{manga_id}?v={v}", Self::asset_base()))

@@ -21,6 +21,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -39,10 +42,16 @@ fun WatchingFromPill(
     modifier: Modifier = Modifier,
 ) {
     var open by remember { mutableStateOf(false) }
-    val name = choices.firstOrNull { it.key == current }?.name ?: stringResource(MR.strings.media_watch_all_sources)
+    val picked = choices.firstOrNull { it.key == current }
+    val name = picked?.name ?: stringResource(MR.strings.media_watch_all_sources)
+    val spoken = stringResource(
+        MR.strings.media_watching_from_spoken,
+        WatchSourceKind.spoken(name, picked?.kind?.label()),
+    )
     Box(modifier) {
         Surface(
             onClick = { if (!switching) open = true },
+            modifier = Modifier.semantics { contentDescription = spoken },
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
         ) {
@@ -50,9 +59,12 @@ fun WatchingFromPill(
                 modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    stringResource(MR.strings.media_watching_from, name),
-                    style = MaterialTheme.typography.labelLarge,
+                SourceLabel(
+                    name,
+                    picked?.kind,
+                    picked?.icon,
+                    text = stringResource(MR.strings.media_watching_from, name),
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 Spacer(Modifier.width(4.dp))
                 if (switching) {
@@ -65,7 +77,7 @@ fun WatchingFromPill(
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             choices.forEach { choice ->
                 DropdownMenuItem(
-                    text = { Text(choice.name) },
+                    text = { SourceLabel(choice.name, choice.kind, choice.icon) },
                     trailingIcon = {
                         if (choice.key == current) Icon(MaterialSymbols.Rounded.Check, null)
                     },

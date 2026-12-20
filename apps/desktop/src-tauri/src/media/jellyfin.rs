@@ -274,6 +274,7 @@ fn card(state: &MediaState, source_id: i64, c: &jf::Card) -> MediaCard {
             media_id: None,
             in_library: false,
             caption: c.caption.clone(),
+            origin_addon: None,
         },
     )
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { enhance } from './enhance';
   import { onMount, untrack } from 'svelte';
   import { reducedMotion } from '$lib/ds/components/motion';
   import { prefetch } from './prefetch';
@@ -19,6 +20,7 @@
     widthPct,
     gap,
     filter,
+    enhancePages = false,
     smoothWheel,
     startIndex = 0,
     onpage,
@@ -32,6 +34,8 @@
     widthPct: number;
     gap: number;
     filter: string;
+    /** Sharpen low-resolution pages (see `enhance.ts`). */
+    enhancePages?: boolean;
     smoothWheel: boolean;
     startIndex?: number;
     /** The item being read changed; `atEnd` when the strip's bottom is in view. */
@@ -372,7 +376,7 @@
             draggable="false"
             decoding="async"
             class:in={loaded[key]}
-            style:filter={filter === 'none' ? null : filter}
+            use:enhance={{ enabled: enhancePages, filter }}
             onload={(e) => onload(m.i, key, e)}
           />
         {:else}

@@ -20,7 +20,22 @@
   import { keys } from '$lib/keys/scopes.svelte';
   import { ui } from '$lib/stores/ui.svelte';
   import CategoryPicker from './CategoryPicker.svelte';
+  import EditMangaSheet from './EditMangaSheet.svelte';
+  import TitleBar from '$lib/titlepage/TitleBar.svelte';
+  import TitlePageEditor from '$lib/titlepage/TitlePageEditor.svelte';
+  import {
+    layoutFor,
+    otherTitle,
+    pinned,
+    shownButtons,
+    visibleMenu,
+    menuItems as titleMenuItems,
+    type TitleAction,
+    type TitleButton,
+  } from '$lib/titlepage/layout';
   import ChallengeBanner from './ChallengeBanner.svelte';
+  import CatchUpBanner from '$lib/stats/CatchUpBanner.svelte';
+  import SeriesStats from '$lib/stats/SeriesStats.svelte';
   import Cover from './Cover.svelte';
   import CoverBackdrop from './CoverBackdrop.svelte';
   import MangaCard from './MangaCard.svelte';
@@ -39,11 +54,17 @@
     type ChapterSort,
   } from './chapters';
   import { chapterNumber, plural, shortDate, statusLabel } from './format';
+  import { readingPace } from './pace.svelte';
+  import { chapterEstimates } from './readingPace';
   import { range } from './library';
   import { checkItem, openMenu } from './menu';
   import { libraryOtherTitle, libraryTitle } from '$lib/tracking/titles';
   import { migrateHref } from '$lib/migrate/store.svelte';
-  import { library, mangaHref, readerHref } from './stores.svelte';
+  import { library, libraryPrefs, mangaHref, readerHref } from './stores.svelte';
+  import { findDuplicates } from './duplicates';
+  import DuplicateSheet from './extras/DuplicateSheet.svelte';
+  import MangaExtras from './extras/MangaExtras.svelte';
+  import type { LibraryEntry } from '$lib/api/types';
 
   /** The manga page: cover-forward header, then Chapters / Details / Relations (iOS details page). */
   let { id }: { id: number } = $props();
@@ -57,6 +78,8 @@
   let tab = $state<'chapters' | 'details' | 'relations'>('chapters');
   let expanded = $state(false);
   let pickerOpen = $state(false);
+  let editOpen = $state(false);
+  let editorOpen = $state(false);
 
   let find = $state('');
   let sort = $state<ChapterSort>('source');
@@ -74,6 +97,7 @@
       manga = m;
       chapters = chs;
       loadError = null;
+      void readingPace.refresh();
       if (m.inLibrary)
         void api.updateSchedule(id).then(
           (s) => (schedule = s),
@@ -120,15 +144,20 @@
 
   const shown = $derived.by(() => {
     const q = find.trim().toLowerCase();
-    const base = filterChapters(chapters, filter).filter(
+    const base = filterChapters(chapters, activeFilter).filter(
       (c) => !q || c.name.toLowerCase().includes(q) || chapterNumber(c.chapterNumber) === q,
     );
     return sortChapters(base, sort, descending);
   });
+  /** Hidden scanlators are kept on the title (and synced); the other filters last for this visit. */
+  const hiddenScanlators = $derived(manga?.excludedScanlators ?? []);
+  const activeFilter = $derived<ChapterFilter>({ ...filter, hiddenScanlators });
   const scanlators = $derived(scanlatorsOf(chapters));
   const next = $derived(nextToRead(chapters));
+  /** How long each unread chapter should take at the reader's own pace ("~6 min"). */
+  const estimates = $derived(chapterEstimates(chapters, readingPace.pace));
   const selectedSet = $derived(new Set(selected));
-  const filterOn = $derived(filter.unread || filter.bookmarked || filter.hiddenScanlators.length > 0);
+  const filterOn = $derived(filter.unread || filter.bookmarked || hiddenScanlators.length > 0);
   const readCount = $derived(chapters.filter((c) => c.read).length);
 
   const primaryLabel = $derived.by(() => {
@@ -236,9 +265,24 @@
     }
   }
 
-  function addToLibrary() {
+  function proceedAdd() {
     if (library.categories.some((c) => c.id !== 0)) pickerOpen = true;
     else void setFavorite(true, []);
+  }
+
+  /** The same title already in the library (Settings › Library › Warn about duplicates): ask before adding. */
+  let duplicates = $state<LibraryEntry[]>([]);
+  let duplicatesOpen = $state(false);
+  async function addToLibrary() {
+    if (manga && libraryPrefs().warnDuplicates) {
+      const found = findDuplicates(manga, await api.library().catch(() => []));
+      if (found.length) {
+        duplicates = found;
+        duplicatesOpen = true;
+        return;
+      }
+    }
+    proceedAdd();
   }
 
   // ── Selection ──
@@ -337,6 +381,16 @@
     ]);
   }
 
+  async function setHiddenScanlators(names: string[]) {
+    if (manga) manga = { ...manga, excludedScanlators: names };
+    try {
+      await api.setExcludedScanlators(id, names);
+    } catch (e) {
+      ui.toast({ title: "Couldn't save the filter", detail: errorText(e), tone: 'danger' });
+      void load(true);
+    }
+  }
+
   function filterMenu(e: MouseEvent) {
     const items: MenuItem[] = [
       checkItem('Unread only', filter.unread, () => (filter = { ...filter, unread: !filter.unread })),
@@ -346,19 +400,19 @@
         () => (filter = { ...filter, bookmarked: !filter.bookmarked }),
       ),
     ];
-    if (scanlators.length > 1) {
+    if (scanlators.length > 1 || hiddenScanlators.length) {
       items.push({ separator: true });
-      for (const s of scanlators) {
-        const on = !filter.hiddenScanlators.includes(s);
+      for (const s of [...new Set([...scanlators, ...hiddenScanlators])].sort()) {
+        const on = !hiddenScanlators.includes(s);
         items.push(
-          checkItem(s, on, () => {
-            filter = {
-              ...filter,
-              hiddenScanlators: on
-                ? [...filter.hiddenScanlators, s]
-                : filter.hiddenScanlators.filter((x) => x !== s),
-            };
-          }),
+          checkItem(
+            s,
+            on,
+            () =>
+              void setHiddenScanlators(
+                on ? [...hiddenScanlators, s] : hiddenScanlators.filter((x) => x !== s),
+              ),
+          ),
         );
       }
     }
@@ -368,7 +422,10 @@
         {
           label: 'Show everything',
           icon: 'eye',
-          run: () => (filter = { unread: false, bookmarked: false, hiddenScanlators: [] }),
+          run: () => {
+            filter = { unread: false, bookmarked: false, hiddenScanlators: [] };
+            if (hiddenScanlators.length) void setHiddenScanlators([]);
+          },
         },
       );
     }
@@ -408,51 +465,171 @@
     }
   }
 
+  // ── Title page layout (Settings › Appearance › Title pages) ──
+  const layout = $derived(layoutFor(settings.value.titlePages, 'manga'));
+
+  function share() {
+    const url = manga?.webUrl;
+    if (!url) return;
+    void navigator.clipboard?.writeText(url);
+    ui.toast({ title: 'Link copied', detail: manga ? libraryTitle(manga.title, 'manga') : undefined });
+  }
+
+  function selectChapters() {
+    selected = selected.length ? [] : shown.map((c) => c.id);
+    anchor = null;
+  }
+
+  function downloadMenu(e: MouseEvent) {
+    const unread = shown.filter((c) => !c.read);
+    const queue = (list: Chapter[]) =>
+      void downloads.enqueue(
+        'chapter',
+        list.map((c) => c.id),
+      );
+    openMenu(e, [
+      {
+        label: 'Next 5 unread',
+        icon: 'download',
+        disabled: !unread.length,
+        run: () => queue(unread.slice(0, 5)),
+      },
+      {
+        label: 'Next 10 unread',
+        icon: 'download',
+        disabled: !unread.length,
+        run: () => queue(unread.slice(0, 10)),
+      },
+      { label: 'All unread', icon: 'download', disabled: !unread.length, run: () => queue(unread) },
+      { label: 'All chapters', icon: 'download', disabled: !shown.length, run: () => queue(shown) },
+    ]);
+  }
+
+  /** What each action does for this title; an action without a button here isn't offered. */
+  const actionButtons = $derived.by(() => {
+    const out: Partial<Record<TitleAction, TitleButton>> = {};
+    if (!manga) return out;
+    const m = manga;
+    out.library = m.inLibrary
+      ? { label: 'In library', icon: 'check', active: true, onclick: (e) => libraryMenu(e) }
+      : { label: 'Add', icon: 'plus', onclick: () => addToLibrary() };
+    out.tracking = {
+      label: trackedOn > 0 ? `Tracking · ${trackedOn}` : 'Track',
+      icon: 'list-checks',
+      active: trackedOn > 0,
+      title: 'Sync your progress with AniList, MyAnimeList, MangaUpdates and other trackers',
+      onclick: () => (trackingOpen = true),
+    };
+    if (m.webUrl) {
+      out.webView = {
+        label: 'WebView',
+        icon: 'globe',
+        title: 'Open in browser',
+        onclick: () => void api.openExternal(m.webUrl!),
+      };
+      out.share = { label: 'Share', icon: 'share', title: 'Copy the link', onclick: share };
+    }
+    if (canDownload) out.download = { label: 'Download', icon: 'download', onclick: (e) => downloadMenu(e) };
+    out.selectChapters = {
+      label: 'Select',
+      icon: 'check-circle',
+      active: selected.length > 0,
+      onclick: selectChapters,
+    };
+    out.edit = { label: 'Edit', icon: 'pencil', onclick: () => (editOpen = true) };
+    return out;
+  });
+  const offered = $derived(new Set(Object.keys(actionButtons) as TitleAction[]));
+  const inBar = $derived(shownButtons(layout, offered));
+  const otherName = $derived(
+    manga
+      ? otherTitle(
+          libraryTitle(manga.title, 'manga'),
+          libraryOtherTitle(manga.title, 'manga'),
+          layout.showOtherTitle,
+        )
+      : null,
+  );
+  const topShare = $derived(layout.topShare && !!actionButtons.share);
+
+  /** The Library button when the title is in the library: its categories, or take it out. */
+  function libraryMenu(e: MouseEvent) {
+    openMenu(e, [
+      { label: 'Edit categories…', icon: 'tag', run: () => (pickerOpen = true) },
+      { separator: true },
+      { label: 'Remove from library', icon: 'trash', danger: true, run: () => void setFavorite(false) },
+    ]);
+  }
+
   function moreMenu(e: MouseEvent) {
     if (!manga) return;
     const m = manga;
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const fi = schedule?.fetchInterval ?? 0;
-    openMenu(e, [
-      {
-        label: 'Mark all read',
+    const entries: Record<string, MenuItem | undefined> = {
+      selectChapters: {
+        label: selected.length ? 'Clear selection' : 'Select chapters',
         icon: 'check-circle',
-        disabled: readCount === chapters.length,
-        run: () =>
-          void setRead(
-            chapters.filter((c) => !c.read).map((c) => c.id),
-            true,
-          ),
+        run: selectChapters,
       },
-      {
-        label: 'Mark all unread',
-        icon: 'circle-x',
-        disabled: readCount === 0,
+      editCategories: m.inLibrary
+        ? { label: 'Edit categories…', icon: 'tag', run: () => (pickerOpen = true) }
+        : undefined,
+      edit: { label: 'Edit…', icon: 'pencil', run: () => (editOpen = true) },
+      updateFrequency: m.inLibrary
+        ? {
+            label: `Update frequency: ${fi < 0 ? `every ${plural(-fi, 'day')}` : 'automatic'}…`,
+            icon: 'calendar',
+            run: () => frequencyMenu(r.left, r.bottom + 6),
+          }
+        : undefined,
+      migrate: m.inLibrary
+        ? { label: 'Migrate…', icon: 'retry', run: () => void goto(migrateHref(id, true)) }
+        : undefined,
+      recommend: account.active
+        ? { label: 'Recommend to a friend…', icon: 'send', run: () => (recommendOpen = true) }
+        : undefined,
+      markAllRead: {
+        label: readCount === chapters.length ? 'Mark all unread' : 'Mark all read',
+        icon: 'check-circle',
+        disabled: chapters.length === 0,
         run: () =>
-          void setRead(
-            chapters.filter((c) => c.read).map((c) => c.id),
-            false,
-          ),
+          readCount === chapters.length
+            ? void setRead(
+                chapters.map((c) => c.id),
+                false,
+              )
+            : void setRead(
+                chapters.filter((c) => !c.read).map((c) => c.id),
+                true,
+              ),
       },
+      download: canDownload
+        ? { label: 'Download…', icon: 'download', run: () => downloadMenu(e) }
+        : undefined,
+    };
+    // Actions that aren't in the bar come first, so none vanishes (removed, cut by the style, or Share).
+    const first: (MenuItem | undefined)[] = pinned(inBar, layout.topShare).map((a): MenuItem | undefined => {
+      const b = actionButtons[a];
+      if (!b) return undefined;
+      if (a === 'library')
+        return m.inLibrary
+          ? { label: 'Remove from library', icon: 'trash', danger: true, run: () => void setFavorite(false) }
+          : { label: 'Add to library', icon: 'plus', run: () => addToLibrary() };
+      if (a === 'selectChapters' || a === 'edit' || a === 'download')
+        return entries[a === 'selectChapters' ? 'selectChapters' : a];
+      return { label: b.title ?? b.label ?? a, icon: b.icon, run: () => b.onclick(e) };
+    });
+    const ids = visibleMenu(
+      layout,
+      titleMenuItems('manga').map((x) => x.id),
+    );
+    const rest = ids.map((x) => entries[x]);
+    const items = [...first, ...rest].filter((x): x is MenuItem => !!x);
+    openMenu(e, [
+      ...items,
       { separator: true },
-      ...(m.inLibrary
-        ? [
-            { label: 'Edit categories…', icon: 'tag', run: () => (pickerOpen = true) },
-            {
-              label: `Update frequency: ${fi < 0 ? `every ${plural(-fi, 'day')}` : 'automatic'}…`,
-              icon: 'calendar',
-              run: () => frequencyMenu(r.left, r.bottom + 6),
-            },
-            { label: 'Migrate…', icon: 'retry', run: () => void goto(migrateHref(id, true)) },
-            { label: 'Remove from library', icon: 'trash', danger: true, run: () => void setFavorite(false) },
-          ]
-        : []),
-      ...(m.webUrl
-        ? [{ label: 'Copy link', icon: 'link', run: () => void navigator.clipboard?.writeText(m.webUrl!) }]
-        : []),
-      ...(account.active
-        ? [{ label: 'Recommend to a friend…', icon: 'send', run: () => (recommendOpen = true) }]
-        : []),
+      { label: 'Customize page…', icon: 'sliders', run: () => (editorOpen = true) },
     ]);
   }
 
@@ -480,6 +657,20 @@
   <div class="manga">
     <header class="head">
       <div class="backdrop" aria-hidden="true"><CoverBackdrop src={manga?.thumbnailUrl ?? null} /></div>
+      {#if manga}
+        <div class="topright" class:white={layout.iconColor === 'white'}>
+          {#if topShare}
+            <IconButton
+              icon="share"
+              label="Share (copy the link)"
+              variant="glass"
+              size="lg"
+              onclick={share}
+            />
+          {/if}
+          <IconButton icon="more" label="More" variant="glass" size="lg" onclick={moreMenu} />
+        </div>
+      {/if}
       <div class="inner">
         <div class="cover">
           {#if manga}<Cover
@@ -494,8 +685,8 @@
               <Icon name="manga" size={14} stroke={2.2} /> Manga · {manga.sourceName}
             </span>
             <h1 class="t-title1">{libraryTitle(manga.title, 'manga')}</h1>
-            {#if libraryOtherTitle(manga.title, 'manga')}
-              <p class="alt-title">{libraryOtherTitle(manga.title, 'manga')}</p>
+            {#if otherName}
+              <p class="alt-title">{otherName}</p>
             {/if}
             <!-- Glass pills over the art: author, status, chapters, how far, then the genres. -->
             <p class="tags">
@@ -525,22 +716,6 @@
               >
                 {primaryLabel}
               </Button>
-              <Button
-                variant="glass"
-                size="lg"
-                icon="list-checks"
-                onclick={() => (trackingOpen = true)}
-                title="Sync your progress with AniList, MyAnimeList, MangaUpdates and other trackers"
-              >
-                {trackedOn > 0 ? `Tracking · ${trackedOn}` : 'Track'}
-              </Button>
-              {#if manga.inLibrary}
-                <Button variant="glass" size="lg" icon="check" onclick={(e) => moreMenu(e)}>
-                  In library
-                </Button>
-              {:else}
-                <Button variant="glass" size="lg" icon="plus" onclick={addToLibrary}>Add to library</Button>
-              {/if}
               <IconButton
                 icon="refresh"
                 label={refreshing ? 'Refreshing…' : 'Refresh details and chapters'}
@@ -551,17 +726,8 @@
                 disabled={refreshing}
                 onclick={() => refresh()}
               />
-              {#if manga.webUrl}
-                <IconButton
-                  icon="external"
-                  label="Open in browser"
-                  size="lg"
-                  variant="glass"
-                  onclick={() => manga?.webUrl && void api.openExternal(manga.webUrl)}
-                />
-              {/if}
-              <IconButton icon="more" label="More" size="lg" variant="glass" onclick={moreMenu} />
             </div>
+            <div class="titlebar"><TitleBar {layout} buttons={actionButtons} /></div>
             <ContinueHint
               kind="manga"
               {id}
@@ -594,6 +760,8 @@
         {@const ch = challengeOf(refreshError)!}
         <ChallengeBanner host={ch.host} url={ch.url} onresolved={() => refresh(true)} />
       {/if}
+      {#if manga}<MangaExtras {manga} {chapters} />{/if}
+      {#if manga?.inLibrary}<CatchUpBanner mangaId={id} {chapters} />{/if}
       <div class="bar">
         <Tabs
           label="Sections"
@@ -638,6 +806,7 @@
               onclick={() => {
                 find = '';
                 filter = { unread: false, bookmarked: false, hiddenScanlators: [] };
+                if (hiddenScanlators.length) void setHiddenScanlators([]);
               }}
             >
               Show all
@@ -655,6 +824,7 @@
             >
               {#snippet item(c, i)}
                 {@const prog = progressLabel(c)}
+                {@const eta = c.read ? undefined : estimates.get(String(c.id))}
                 {@const sel = selectedSet.has(c.id)}
                 <div class="chwrap">
                   <button
@@ -679,7 +849,7 @@
                             ·
                           </span>{c.scanlator}{/if}{#if prog}<span class="dot">·</span><span class="prog">
                             {prog}
-                          </span>{/if}
+                          </span>{/if}{#if eta}<span class="dot">·</span>{eta}{/if}
                       </span>
                     </span>
                     {#if c.bookmark}<span class="bm" title="Bookmarked">
@@ -737,6 +907,7 @@
               <dd>{shortDate(manga.lastUpdate)}</dd>
             </div>{/if}
         </dl>
+        <SeriesStats mangaId={id} unread={chapters.filter((c) => !c.read).length} />
         {#if manga.description}
           <section class="desc">
             <h2 class="t-overline">About</h2>
@@ -844,6 +1015,16 @@
       } else void setFavorite(true, cats);
     }}
   />
+  {#if manga}
+    <DuplicateSheet
+      bind:open={duplicatesOpen}
+      title={libraryTitle(manga.title, 'manga')}
+      matches={duplicates}
+      onproceed={proceedAdd}
+    />
+    <EditMangaSheet bind:open={editOpen} {manga} onsaved={() => void load(true)} />
+  {/if}
+  <TitlePageEditor bind:open={editorOpen} kind="manga" />
   {#if account.active && manga}
     <RecommendSheet bind:open={recommendOpen} owner="manga" {id} title={libraryTitle(manga.title, 'manga')} />
   {/if}
@@ -852,6 +1033,31 @@
 <style>
   .tracking-chips {
     margin-top: 12px;
+  }
+  .titlebar {
+    margin-top: 4px;
+  }
+  /* Share and ⋯ at the top right of the hero, in one capsule. */
+  .topright {
+    position: absolute;
+    top: calc(var(--layout-titlebar) + 8px);
+    right: var(--page-x);
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.16);
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.3) inset;
+    z-index: 2;
+    color: var(--mode-accent);
+  }
+  .topright.white {
+    color: var(--color-text);
+  }
+  .topright :global(.ib) {
+    background: none;
+    box-shadow: none;
+    color: inherit;
   }
   .missing {
     padding: calc(var(--layout-titlebar) + 48px) var(--page-x);

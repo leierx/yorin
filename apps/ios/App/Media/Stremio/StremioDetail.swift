@@ -136,7 +136,8 @@ extension MediaDetailModel {
                 mediaID: mediaID,
                 cinemetaTMDB: tmdb,
                 season: nil,
-                number: 1
+                number: 1,
+                entryURL: entryURL
             ) { tmdbID in
                 let imdb = ref.id.split(separator: ":").first.map(String.init)
                 return SkyStreamTitle(
@@ -205,7 +206,14 @@ enum StremioEntryStore {
         guard let id = saved.id else { return MediaUpdateStore.Result(media: saved, added: 0) }
         let ids = Dictionary(StremioLibrary.externalIDs(meta).map { ($0.key, $0.value) }) { first, _ in first }
         try await database.setExternalIDs(mediaID: id, ids)
-        let records = StremioLibrary.episodes(meta).enumerated().map { index, episode in
+        let records = episodeRecords(meta, mediaID: id)
+        let added = try await database.syncEpisodes(records, mediaID: id, now: now)
+        return MediaUpdateStore.Result(media: saved, added: added)
+    }
+
+    /// The entry's episode rows for a Stremio meta (also used when "Watching from" moves an anime here).
+    static func episodeRecords(_ meta: StremioMeta, mediaID id: Int64) -> [MediaEpisodeRecord] {
+        StremioLibrary.episodes(meta).enumerated().map { index, episode in
             var row = MediaEpisodeRecord(
                 mediaID: id,
                 url: episode.url,
@@ -219,8 +227,6 @@ enum StremioEntryStore {
             row.dateUpload = episode.releasedMs ?? 0
             return row
         }
-        let added = try await database.syncEpisodes(records, mediaID: id, now: now)
-        return MediaUpdateStore.Result(media: saved, added: added)
     }
 }
 

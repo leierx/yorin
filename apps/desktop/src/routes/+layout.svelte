@@ -4,6 +4,7 @@
   import { page } from '$app/state';
   import ContextMenuHost from '$lib/ds/components/ContextMenuHost.svelte';
   import Toasts from '$lib/ds/components/Toasts.svelte';
+  import { habits } from '$lib/stats/habits.svelte';
   import TooltipHost from '$lib/ds/components/TooltipHost.svelte';
   import LaunchIntro from '$lib/shell/LaunchIntro.svelte';
   import PlaybackHost from '$lib/player/PlaybackHost.svelte';
@@ -21,7 +22,7 @@
   const root = document.documentElement;
   root.dataset.platform = platform;
   settings.apply(root);
-  void settings.init();
+  void settings.init().then(() => habits.migrate());
 
   $effect(() => settings.apply(root));
   // Translucent sidebar only where the window really is translucent: Rust says so (`window_glass`) once Mica

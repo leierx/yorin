@@ -147,9 +147,19 @@ export function mediaKinds(types: string[]): ManageKind[] {
 export const forKind = (e: MediaExtension, kind: ManageKind) =>
   kind !== 'manga' && mediaKinds(e.types).includes(kind);
 
-/** Add-ons, plugins and media servers serve anime and Movies & TV alike: listed on both, never on Manga. */
+/**
+ * The video tabs an add-on lists under: both, except a CloudStream extension with known types, which goes by them
+ * (all anime types: Anime only; mixed: both; none: Movies & TV; contracts/fixtures/cloudstream-anime).
+ */
+export function addonTabs(a: StremioAddon): ManageKind[] {
+  const modes = a.cloudStream;
+  if (!modes) return ['anime', 'movies'];
+  return [...(modes.anime ? (['anime'] as const) : []), ...(modes.moviesTV ? (['movies'] as const) : [])];
+}
+
+/** Add-ons, plugins and media servers serve anime and Movies & TV (CloudStream extensions by type), never Manga. */
 export function addonsFor(addons: StremioAddon[], kind: ManageKind): StremioAddon[] {
-  return kind === 'manga' ? [] : addons;
+  return kind === 'manga' ? [] : addons.filter((a) => addonTabs(a).includes(kind));
 }
 
 /** Repo URLs compare without surrounding spaces or trailing slashes, and with a lower-case scheme and host. */
@@ -404,4 +414,64 @@ export function sourceTotals(
     servers,
     updates: installed.filter((e) => e.hasUpdate).length,
   };
+}
+
+// ── Installed sources grouped by repository (as iOS ManageSourcesLogic.repositoryGroups) ──────
+
+/** Groups with more rows than this start collapsed. */
+export const GROUP_COLLAPSE_THRESHOLD = 8;
+
+export interface GroupRow {
+  name: string;
+  /** The repo the row came from ('' when none). */
+  repoUrl: string;
+  /** Listed first inside its group. */
+  broken: boolean;
+  /** Rows without a repo group by kind: `stremio`, `plugins`, or `other`. */
+  looseKind?: 'stremio' | 'plugins' | 'other';
+}
+
+export interface RowGroup<T> {
+  id: string;
+  title: string;
+  rows: T[];
+}
+
+const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' });
+const looseTitles = { stremio: 'Stremio add-ons', plugins: 'Plugins', other: 'Other sources' } as const;
+
+/** Rows under the repository they came from (named by `repoName`), by name; rows with no repo follow, by kind. */
+export function repositoryGroups<T extends GroupRow>(
+  rows: T[],
+  repoName: (url: string) => string,
+): RowGroup<T>[] {
+  const repo = new Map<string, RowGroup<T>>();
+  const loose = new Map<string, RowGroup<T>>();
+  for (const r of rows) {
+    if (r.repoUrl) {
+      const k = normalizeUrl(r.repoUrl)
+        .toLowerCase()
+        .replace(/^http:/, 'https:');
+      const g = repo.get(k) ?? { id: `repo:${k}`, title: repoName(r.repoUrl), rows: [] };
+      g.rows.push(r);
+      repo.set(k, g);
+    } else {
+      const kind = r.looseKind ?? 'other';
+      const g = loose.get(kind) ?? { id: `kind:${kind}`, title: looseTitles[kind], rows: [] };
+      g.rows.push(r);
+      loose.set(kind, g);
+    }
+  }
+  const sortRows = (g: RowGroup<T>) => ({
+    ...g,
+    rows: [...g.rows].sort((a, b) => Number(b.broken) - Number(a.broken) || byName(a.name, b.name)),
+  });
+  const sorted = (m: Map<string, RowGroup<T>>) =>
+    [...m.values()].map(sortRows).sort((a, b) => byName(a.title, b.title));
+  return [...sorted(repo), ...sorted(loose)];
+}
+
+/** A group is open when small, or while searching, unless the user flipped it. */
+export function isGroupExpanded(count: number, searching: boolean, flipped: boolean): boolean {
+  return searching || count <= GROUP_COLLAPSE_THRESHOLD !== flipped;
 }

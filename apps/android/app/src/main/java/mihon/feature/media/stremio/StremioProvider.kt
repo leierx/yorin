@@ -5,6 +5,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
+import mihon.feature.media.cloudstream.CloudStreamChoice
 import mihon.feature.media.core.MediaStream
 import mihon.feature.media.core.SharedStep
 import mihon.feature.media.core.StreamLane
@@ -131,16 +132,37 @@ class StremioProvider(
             }
         }
 
-    /** Lanes for a library url (`type/id`). */
-    suspend fun lanes(episodeUrl: String): List<StreamLane> {
+    /**
+     * Lanes for a library url (`type/id`). [chosen] (an add-on key: the CloudStream extension "Watching from" moved
+     * the anime to) is asked first, even when its manifest doesn't claim the id.
+     */
+    suspend fun lanes(episodeUrl: String, chosen: String? = null): List<StreamLane> {
         val ref = StremioRef.parse(episodeUrl) ?: return emptyList()
-        return lanes(
-            SharedStep {
-                listOf(ref)
-            },
-            ref.url,
-        ) { addon -> addon.manifest.answers("stream", ref.type, ref.id) }
+        val enabled = addons.enabled()
+        val pick = chosen?.let { key ->
+            enabled.firstOrNull { it.key == key && !it.unavailable && it.manifest.has("stream") }
+        }
+        val answering = enabled.filter { it.manifest.answers("stream", ref.type, ref.id) }
+        val pool = if (pick == null || answering.any { it.key == pick.key }) answering else answering + pick
+        val order = CloudStreamChoice.ordered(pool.map { it.key }, pick?.key)
+        return order.mapNotNull { key -> pool.firstOrNull { it.key == key } }.map { addon ->
+            StreamLane(key = "addon:${addon.url}|${ref.url}", name = addon.name, timeoutMs = streamTimeoutMs) {
+                try {
+                    val streams = client.streams(addon.url, ref.type, ref.id)
+                    addons.record(addon, null)
+                    StremioStreams.offer(addon.name, streams)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    addons.record(addon, e)
+                    throw e
+                }
+            }
+        }
     }
+
+    /** Enabled add-ons, in the user's order. */
+    suspend fun enabledAddons(): List<InstalledAddon> = addons.enabled()
 
     /** Enabled stream add-ons, in the user's order. */
     suspend fun streamAddons(): List<InstalledAddon> = addons.enabled().filter { it.manifest.has("stream") }
@@ -190,9 +212,15 @@ class StremioProvider(
         throw e
     }
 
-    /** Every searchable catalog's results for [query], in add-on order; failing catalogs are left out. */
-    suspend fun search(query: String): List<Pair<StremioSearchSection, List<StremioMetaPreview>>> = coroutineScope {
-        StremioSelection.searchCatalogs(addons.enabled()).map { (addon, catalog) ->
+    /**
+     * Every searchable catalog's results for [query], in add-on order; failing catalogs are left out. [only] narrows
+     * the add-ons asked.
+     */
+    suspend fun search(
+        query: String,
+        only: ((InstalledAddon) -> Boolean)? = null,
+    ): List<Pair<StremioSearchSection, List<StremioMetaPreview>>> = coroutineScope {
+        StremioSelection.searchCatalogs(addons.enabled().filter { only?.invoke(it) != false }).map { (addon, catalog) ->
             async {
                 val items = runCatching { catalog(addon, catalog, listOf("search" to query)) }.getOrNull().orEmpty()
                 StremioSearchSection(addon, catalog) to items

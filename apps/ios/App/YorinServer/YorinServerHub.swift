@@ -34,7 +34,7 @@ struct YorinServerRecord: Codable, Hashable, Identifiable, Sendable {
 
     /// Yorin Server's CloudStream engine in this iPhone's own extension runtime (the beta), not another computer.
     var isOnThisIPhone: Bool {
-        url.hasPrefix(LocalExtensionsHub.cloudStreamURL)
+        YorinServerEnginePort.isEngineLoopback(url)
     }
 
     var parsedState: YorinServerRules.State {
@@ -98,7 +98,10 @@ final class YorinServerHub {
     @ObservationIgnored private var stremioProvider: (@MainActor () -> StremioHub)?
     private static let logger = Logger(subsystem: "Tachiyomi", category: "yorin-server")
 
-    init(defaults: UserDefaults = .standard, client: YorinServerClient = YorinServerClient()) {
+    init(
+        defaults: UserDefaults = .standard, client: YorinServerClient = YorinServerClient(),
+        engineURL: String = LocalExtensionsHub.cloudStreamURL
+    ) {
         self.defaults = defaults
         self.client = client
         if let data = defaults.data(forKey: Keys.servers),
@@ -108,6 +111,61 @@ final class YorinServerHub {
         if let data = defaults.data(forKey: Keys.repoCache) {
             repoCache = CloudStreamRepoLogic.decodeCache(data)
         }
+        migrateEngineAddress(current: engineURL)
+    }
+
+    /// Each app has its own engine port, so a "This iPhone" record saved at another app's port (46104 before the
+    /// split) is moved to this app's address. The record's id is derived from the URL, so the id, the Keychain
+    /// token, the managed add-on keys and the repository cache move with it; the add-on rows themselves are
+    /// replaced by the next sync (same manifest id, so source ids and the library don't change). Idempotent.
+    private func migrateEngineAddress(current: String) {
+        let result = Self.migrated(servers, current: current)
+        guard !result.moves.isEmpty else { return }
+        for move in result.moves {
+            if Self.token(move.new) == nil, let token = Self.token(move.old) {
+                Keychain.set(token, for: Self.tokenKey(move.new), thisDeviceOnly: true)
+            }
+            Keychain.set(nil, for: Self.tokenKey(move.old))
+            if let cached = repoCache.removeValue(forKey: move.old), repoCache[move.new] == nil {
+                repoCache[move.new] = cached
+            }
+        }
+        servers = result.servers
+        save()
+        if let data = CloudStreamRepoLogic.encodeCache(repoCache) {
+            defaults.set(data, forKey: Keys.repoCache)
+        }
+    }
+
+    /// The records with every on-iPhone engine record moved to `current`, and the id changes made. A record whose
+    /// target already exists is merged into it (the existing one wins; add-on maps are combined).
+    nonisolated static func migrated(
+        _ list: [YorinServerRecord], current: String
+    ) -> (servers: [YorinServerRecord], moves: [(old: Int64, new: Int64)]) {
+        var out: [YorinServerRecord] = []
+        var moves: [(old: Int64, new: Int64)] = []
+        for var record in list {
+            guard let url = YorinServerEnginePort.retarget(record.url, to: current) else {
+                out.append(record)
+                continue
+            }
+            let old = record.serverID
+            let new = YorinServerRules.serverID(url)
+            moves.append((old, new))
+            record.url = url
+            record.serverID = new
+            record.addons = YorinServerEnginePort.rekeyAddons(record.addons, from: old, to: new)
+            record.suwayomiServerID = nil
+            if let index = out.firstIndex(where: { $0.serverID == new }) {
+                out[index].addons.merge(record.addons) { mine, _ in mine }
+            } else {
+                out.append(record)
+            }
+        }
+        // A later record at the current address can also collide with a moved one placed before it.
+        var seen = Set<Int64>()
+        out = out.filter { seen.insert($0.serverID).inserted }
+        return (out, moves)
     }
 
     /// Hands the hub the two it feeds, and checks every saved server once.
@@ -330,9 +388,13 @@ final class YorinServerHub {
             } catch {
                 continue
             }
-            map[urls.addonKey(item.internalName)] = StremioSecrets.isSecret(
+            let rowKey = StremioSecrets.isSecret(
                 manifestURL: manifestURL, configurable: manifest.configurable
             ) ? StremioSecrets.placeholderKey(for: manifestURL) : manifestURL
+            if let stale = map[urls.addonKey(item.internalName)], stale != rowKey {
+                await removeAddon(stale)
+            }
+            map[urls.addonKey(item.internalName)] = rowKey
         }
         let wanted = Set(list.map { urls.addonKey($0.internalName) })
         for (key, rowKey) in map where !wanted.contains(key) {
@@ -469,6 +531,14 @@ final class YorinServerHub {
             }
         }
         return nil
+    }
+
+    /// The modes an installed add-on lists under in Browse: a CloudStream extension by its types
+    /// (`CloudStreamModes`), any other add-on in Movies & TV (nil `cloudStream`).
+    func modes(forAddon rowKey: String) -> (cloudStream: CloudStreamModes.Serves?, anime: Bool, moviesTV: Bool) {
+        guard let types = extensionTypes(forAddon: rowKey), !types.isEmpty else { return (nil, false, true) }
+        let serves = CloudStreamModes.serves(extensionTypes: types)
+        return (serves, serves.anime, serves.moviesTV)
     }
 
     /// The icon the repository lists for an installed CloudStream add-on (by its `stremio_addon` row key).

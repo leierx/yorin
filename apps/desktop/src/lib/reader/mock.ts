@@ -67,8 +67,13 @@ function pagedSvg(n: number, total: number, w: number, h: number, seed: number, 
   const label = cover
     ? ''
     : `<text x="${w / 2}" y="${h / 2 + 70}" text-anchor="middle" font-family="Helvetica, Arial" font-weight="700" font-size="${w > h ? 260 : 200}" fill="${INK}" fill-opacity="0.13">${n}</text>`;
+  const caption = cover
+    ? ''
+    : `<rect x="${w * 0.06}" y="${h * 0.892}" width="${w * 0.7}" height="${h * 0.082}" rx="10" fill="#fff" stroke="${INK}" stroke-width="3"/>
+      <text x="${w * 0.08}" y="${h * 0.92}" font-family="Helvetica, Arial" font-size="${h * 0.023}" fill="${INK}">Live text finds words on the page.</text>
+      <text x="${w * 0.08}" y="${h * 0.955}" font-family="Helvetica, Arial" font-size="${h * 0.023}" fill="${INK}">Select it and copy it with Ctrl or Cmd C.</text>`;
   const folio = `<text x="${w - m}" y="${h - 22}" text-anchor="end" font-family="Helvetica, Arial" font-size="24" fill="${cover ? '#c9d3df' : INK}" fill-opacity="0.6">${n} / ${total}${w > h ? ' · spread' : ''}</text>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="${PAPER}"/>${body}${label}${folio}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="${PAPER}"/>${body}${label}${caption}${folio}</svg>`;
 }
 
 function stripSvg(n: number, w: number, h: number, seed: number, chapter: number): string {

@@ -4,6 +4,8 @@ import type { ModeId } from '$lib/ds/tokens/tokens.ts';
 import { readerDefaults, sanitizeReaderPrefs, type ReaderPrefs } from '$lib/reader/prefs.ts';
 import { isUpdatesGrouping, type UpdatesGrouping } from '$lib/manga/updateGrouping.ts';
 import { libraryDefaults, sanitizeLibraryPrefs, type LibraryPrefs } from '$lib/manga/library.ts';
+import { personalDefaults, sanitizePersonal, type PersonalData } from '$lib/manga/personal.ts';
+import { habitDefaults, sanitizeHabits, type HabitPrefs } from '$lib/stats/prefs.ts';
 import { playerDefaults, sanitizePlayerPrefs, type PlayerPrefs } from '$lib/player/prefs.ts';
 import { isCategoryLayout, type CategoryLayout } from '$lib/library/layout.ts';
 import {
@@ -13,6 +15,7 @@ import {
 } from '$lib/media/library-view.ts';
 import { novelDefaults, sanitizeNovelPrefs, type NovelPrefs } from '$lib/novels/prefs.ts';
 import { layoutDefaults, sanitizeLayout, type LayoutPrefs } from './layout.ts';
+import { sanitizeTitlePages, titlePageDefaults, type TitlePagePrefs } from '$lib/titlepage/layout.ts';
 
 /** Every persisted setting, with its default. Add a key here and it is typed, validated and persisted. */
 export type Settings = {
@@ -97,6 +100,8 @@ export type Settings = {
   seasonStyle: 'cards' | 'tabs';
   /** Which quick filters, Library panels and Home rows show, and their order (`./layout.ts`). */
   layout: LayoutPrefs;
+  /** Settings › Appearance › Title pages: each kind's button bar, top right and ⋯ menu (`$lib/titlepage/layout.ts`). */
+  titlePages: TitlePagePrefs;
   /** Source migration: the sources to search, enabled ones in order as "id/id/id" (iOS `migrationSources`). */
   migrationSources: string;
   /** Source migration: what to carry over, a bitmask (1 chapters, 2 categories, 4 tracking; iOS `migrate_flags`). */
@@ -109,6 +114,10 @@ export type Settings = {
   groupChaptersUpdates: UpdatesGrouping;
   /** Updates › Collapse grouped chapters (`collapse_grouped_updates`): the rest of a group folds under its row. */
   collapseGroupedUpdates: boolean;
+  /** Scores, notes, the binge queue and top lists (`$lib/manga/personal.ts`), sanitised field by field. */
+  personal: PersonalData;
+  /** Reading habits: daily goal, plan, lock and days met (`$lib/stats/prefs.ts`); synced under the phones' keys. */
+  habits: HabitPrefs;
 };
 
 export const defaults: Settings = {
@@ -152,12 +161,15 @@ export const defaults: Settings = {
   player: playerDefaults,
   seasonStyle: 'cards',
   layout: layoutDefaults,
+  titlePages: titlePageDefaults,
   migrationSources: '',
   migrateFlags: 0b111,
   migrateReplace: true,
   novels: novelDefaults,
   groupChaptersUpdates: 'ByDay',
   collapseGroupedUpdates: true,
+  personal: personalDefaults,
+  habits: habitDefaults,
 };
 
 const oneOf =
@@ -221,12 +233,15 @@ const validators: { [K in keyof Settings]: (v: unknown) => boolean } = {
   player: (v) => typeof v === 'object' && v !== null,
   seasonStyle: oneOf('cards', 'tabs'),
   layout: (v) => typeof v === 'object' && v !== null,
+  titlePages: (v) => typeof v === 'object' && v !== null,
   migrationSources: (v) => typeof v === 'string' && /^(-?\d+(\/-?\d+)*)?$/.test(v),
   migrateFlags: (v) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 0b111,
   migrateReplace: isBool,
   novels: (v) => typeof v === 'object' && v !== null,
   groupChaptersUpdates: isUpdatesGrouping,
   collapseGroupedUpdates: isBool,
+  personal: (v) => typeof v === 'object' && v !== null,
+  habits: (v) => typeof v === 'object' && v !== null,
 };
 
 /** Keeps each stored value that validates and falls back to the default for the rest. */
@@ -245,6 +260,7 @@ export function sanitize(raw: unknown): Settings {
   out.library = sanitizeLibraryPrefs(input.library);
   out.player = sanitizePlayerPrefs(input.player);
   out.layout = sanitizeLayout(input.layout);
+  out.titlePages = sanitizeTitlePages(input.titlePages);
   const video = (input.videoLibrary ?? {}) as Record<string, unknown>;
   out.videoLibrary = {
     anime: sanitizeVideoLibrary(video.anime),
@@ -260,6 +276,8 @@ export function sanitize(raw: unknown): Settings {
   };
   out.enabledModes = { ...defaults.enabledModes, ...out.enabledModes };
   out.novels = sanitizeNovelPrefs(input.novels);
+  out.personal = sanitizePersonal(input.personal);
+  out.habits = sanitizeHabits(input.habits);
   if (!out.enabledModes[out.mode]) {
     out.mode = (Object.keys(out.enabledModes) as ModeId[]).find((m) => out.enabledModes[m]) ?? 'manga';
   }

@@ -33,6 +33,7 @@
   import { groupAvailable, tickedIds, VISIBLE_ROWS } from './group';
   import { sourceLanguages } from './languages.svelte';
   import { sameRepo } from './manage';
+  import { candidatesForGitHubPage, countIndex, siblingMessage, siblingsOf } from './siblings';
 
   /**
    * The Add dialog: one box for every kind of link (docs/sources-page.md). The link is detected and the matching step
@@ -142,11 +143,32 @@
 
   // Detect the link (a short pause after typing), then ask the core about the kinds that can be previewed.
   let seq = 0;
+  /** Other index files found beside the pasted repo; adding the repo adds them too (iOS RepositorySiblings). */
+  let siblings = $state<{ kind: LinkKind; url: string; count: number }[]>([]);
+
+  async function findSiblings(value: string, own: LinkKind, mine: number) {
+    const cands = [...siblingsOf(value), ...candidatesForGitHubPage(value)].filter((c) => c.kind !== own);
+    const found: { kind: LinkKind; url: string; count: number }[] = [];
+    for (const c of cands) {
+      if (found.some((f) => f.kind === c.kind)) continue;
+      for (const u of c.urls) {
+        const body = await mediaApi.linkText(u).catch(() => null);
+        if (mine !== seq) return;
+        const count = body ? countIndex(body) : 0;
+        if (body && count > 0 && detectLink(u, body) === c.kind) {
+          found.push({ kind: c.kind, url: u, count });
+          break;
+        }
+      }
+    }
+    if (mine === seq) siblings = found;
+  }
   $effect(() => {
     const value = url;
     const mine = ++seq;
     addon = plugin = added = null;
     fetched = null;
+    siblings = [];
     error = null;
     checkUrl = null;
     picked = {};
@@ -178,6 +200,7 @@
         }
       }
       kind = k;
+      if (REPO_KINDS.includes(k)) void findSiblings(value, k, mine);
       if (k === 'skystreamRepo' || k === 'unknown') {
         // CloudStream repositories share repo.json with SkyStream's: the shared rules tell them apart.
         const read = await readServerRepo(value, (u) => mediaApi.linkText(u).catch(() => null));
@@ -246,6 +269,15 @@
         const r = await novelsApi.addRepo(url);
         const plugins = (await novelsApi.catalog(true)).plugins.filter((p) => sameRepo(p.repository, r.url));
         added = { name: r.name || host, url: r.url, signed: null, items: novelAvailable(plugins, [r]) };
+      }
+      for (const sb of siblings) {
+        try {
+          if (sb.kind === 'mediaRepo') await mediaApi.addRepo(sb.url);
+          else if (sb.kind === 'novelRepo') await novelsApi.addRepo(sb.url);
+          else await api.addRepo(sb.url);
+        } catch {
+          /* a sibling that fails to add must not block the repo itself */
+        }
       }
       await onchanged();
       if (added) {
@@ -439,6 +471,13 @@
             <span class="sub">{kindLabel(kind)}</span>
           </span>
         </div>
+        {#each siblings as sb (sb.url)}
+          <p class="sib">
+            <span class="sibmark"><Icon name="plus" size={11} stroke={3} /></span>
+            {siblingMessage(sb.kind, sb.count)}
+          </p>
+        {/each}
+        {#if siblings.length}<p class="hint">Adding the repository adds these too.</p>{/if}
         <p class="hint">Yorin adds the repo, then you pick which of its sources to install.</p>
         <Button variant="mode" full loading={working} onclick={() => void addRepo()}>Add repo</Button>
       </div>
@@ -719,6 +758,23 @@
     color: var(--color-text);
     font-weight: 600;
     font-size: 12px;
+  }
+  .sib {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .sibmark {
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--color-primary);
+    color: var(--color-on-primary, var(--color-bg));
   }
   .hint {
     font-size: 12.5px;

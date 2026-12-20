@@ -30,6 +30,8 @@
         [['A'], 'Auto-scroll'],
         [['F'], 'Full screen'],
         [['S'], 'Settings'],
+        [['P'], 'Panel by panel'],
+        [['L'], 'Select text on the page'],
         [['Escape'], 'Close a panel, then the reader'],
       ],
     },

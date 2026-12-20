@@ -8,14 +8,14 @@ export type DropPlan = { backup: string | null; local: string[]; other: string[]
 const base = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 
 /**
- * Sorts dropped paths: the first backup (.tachibk / .proto.gz) opens the restore sheet; comic archives
+ * Sorts dropped paths: the first backup (.tachibk / .proto.gz / Paperback .pas4) opens the restore sheet; comic archives
  * (.cbz / .zip) and folders (no extension) go to the Local source; anything else is reported.
  */
 export function planDrop(paths: string[]): DropPlan {
   const plan: DropPlan = { backup: null, local: [], other: [] };
   for (const p of paths) {
     const name = base(p).toLowerCase();
-    if (/\.(tachibk|proto\.gz)$/.test(name)) {
+    if (/\.(tachibk|proto\.gz|pas4)$/.test(name)) {
       if (!plan.backup) plan.backup = p;
       else plan.other.push(p);
     } else if (/\.(cbz|zip)$/.test(name) || !/\.[a-z0-9]{1,5}$/.test(name)) plan.local.push(p);
@@ -47,7 +47,7 @@ export async function handleDrop(paths: string[]) {
   if (plan.other.length && !plan.backup && !plan.local.length) {
     ui.toast({
       title: "Yorin can't open that",
-      detail: `Drop a backup (.tachibk) or comics (.cbz, .zip, folders). ${base(plan.other[0]!)}`,
+      detail: `Drop a backup (.tachibk or Paperback .pas4) or comics (.cbz, .zip, folders). ${base(plan.other[0]!)}`,
     });
   }
 }

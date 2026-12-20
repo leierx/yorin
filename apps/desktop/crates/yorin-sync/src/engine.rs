@@ -66,8 +66,8 @@ pub struct RemoteDevice {
     pub library_count: u32,
 }
 
-/// Another device's custom cover (or its reset) for a manga, merged across devices. Desktop has no custom
-/// covers yet; this is what a future cover store would take in (`AppSyncExtras.applyCover`).
+/// Another device's custom cover (or its reset) for a manga, merged across devices. This desktop's own covers go out
+/// through [`SharedSettings::covers`]; the app takes these in (`AppSyncExtras.applyCover`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RemoteCover {
     pub source: i64,
@@ -104,32 +104,59 @@ pub struct SyncReport {
     pub remote_settings: BTreeMap<String, Stamped<SyncSettingValue>>,
 }
 
-/// Settings this device publishes in its extras (`x.st`), each stamped with when it last changed. Only keys under
-/// `prefix` are published or merged (desktop: `desktop.`); the phones keep an allowlist of their own keys and
-/// ignore these, and their keys are never published by this device.
+/// Settings this device publishes in its extras (`x.st`), each stamped with when it last changed. Keys under
+/// `prefix` (desktop: `desktop.`) are the desktop's own; the phones keep an allowlist and ignore them. `keys` are the
+/// phones' own setting keys desktop shares by the same name and format (the reading habits, `docs/reading-plan.md`):
+/// those are published too. `union_keys` (a list of strings, like `habits_met_days`) merge as a union of every
+/// device's values rather than last-writer-wins.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SharedSettings {
     pub prefix: String,
+    /// Exact keys shared with the phones too (their own `personal_*` and `habits_*` settings keys).
+    pub keys: Vec<String>,
+    /// Shared keys whose string lists merge as a union (`habits_met_days`).
+    pub union_keys: Vec<String>,
     pub own: BTreeMap<String, Stamped<SyncSettingValue>>,
+    /// This device's custom covers by manga key (`source \n url`): the name of the JPEG in `covers/<name>.jpg`
+    /// (the app writes the file), `None` once reset. Published as they are (`AppSyncExtras.localCovers`).
+    pub covers: BTreeMap<String, Stamped<Option<String>>>,
 }
 
 impl SharedSettings {
-    /// This device's settings merged with the other devices' ones under the prefix: what it publishes.
+    fn shares(&self, key: &str) -> bool {
+        (!self.prefix.is_empty() && key.starts_with(&self.prefix)) || self.keys.iter().any(|k| k == key)
+    }
+
+    fn merge_one(
+        &self,
+        key: &str,
+        a: &Stamped<SyncSettingValue>,
+        b: &Stamped<SyncSettingValue>,
+    ) -> Stamped<SyncSettingValue> {
+        if self.union_keys.iter().any(|k| k == key) {
+            if let (SyncSettingValue::Strings(x), SyncSettingValue::Strings(y)) = (&a.value, &b.value) {
+                let mut all: Vec<String> = x.iter().chain(y.iter()).cloned().collect();
+                all.sort();
+                all.dedup();
+                return Stamped::new(SyncSettingValue::Strings(all), a.updated_at.max(b.updated_at));
+            }
+        }
+        a.merged(b)
+    }
+
+    /// This device's settings merged with the other devices' ones it shares: what it publishes.
     pub fn published(
         &self,
         remote: &BTreeMap<String, Stamped<SyncSettingValue>>,
     ) -> BTreeMap<String, Stamped<SyncSettingValue>> {
-        if self.prefix.is_empty() {
-            return BTreeMap::new();
-        }
         let mut out: BTreeMap<String, Stamped<SyncSettingValue>> = self
             .own
             .iter()
-            .filter(|(k, _)| k.starts_with(&self.prefix))
+            .filter(|(k, _)| self.shares(k))
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
-        for (k, v) in remote.iter().filter(|(k, _)| k.starts_with(&self.prefix)) {
-            let merged = out.get(k).map_or_else(|| v.clone(), |o| o.merged(v));
+        for (k, v) in remote.iter().filter(|(k, _)| self.shares(k)) {
+            let merged = out.get(k).map_or_else(|| v.clone(), |o| self.merge_one(k, o, v));
             out.insert(k.clone(), merged);
         }
         out
@@ -191,12 +218,12 @@ pub fn run_with_settings(
             })
         })
         .collect();
-    // Desktop keeps no covers of its own; it publishes only its shared settings (none: no extras, `"x"` left out).
+    // Desktop publishes its own custom covers and its shared settings (none: no extras, `"x"` left out).
     let published = shared.published(&extras.settings);
     report.remote_settings = extras.settings;
     let own_extras = SyncExtras {
         settings: published,
-        covers: BTreeMap::new(),
+        covers: shared.covers.clone(),
     };
     let file = SyncFile::new(me.clone(), now_ms, snapshot, Some(own_extras));
     let unchanged = own.as_ref().is_some_and(|previous| {
@@ -348,5 +375,62 @@ fn report_problem(report: &mut SyncReport, name: &str, error: FileError) {
     match error {
         FileError::NewerFormat { .. } => report.skipped_newer.push(format!("{name}: {error}")),
         FileError::Invalid(_) => report.errors.push(format!("{name}: {error}")),
+    }
+}
+
+#[cfg(test)]
+mod shared_tests {
+    use super::*;
+
+    fn st(v: SyncSettingValue, at: i64) -> Stamped<SyncSettingValue> {
+        Stamped::new(v, at)
+    }
+
+    fn habits() -> SharedSettings {
+        SharedSettings {
+            prefix: "desktop.".into(),
+            keys: vec!["habits_daily_goal".into(), "habits_met_days".into()],
+            union_keys: vec!["habits_met_days".into()],
+            own: BTreeMap::from([
+                ("habits_daily_goal".into(), st(SyncSettingValue::Int(5), 100)),
+                (
+                    "habits_met_days".into(),
+                    st(SyncSettingValue::Strings(vec!["2026-12-02".into()]), 100),
+                ),
+                ("not_shared".into(), st(SyncSettingValue::Bool(true), 100)),
+            ]),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn habit_keys_travel_by_the_phones_names_and_other_keys_stay() {
+        let out = habits().published(&BTreeMap::new());
+        assert_eq!(out.keys().collect::<Vec<_>>(), ["habits_daily_goal", "habits_met_days"]);
+    }
+
+    #[test]
+    fn the_latest_goal_wins_and_met_days_are_a_union() {
+        let remote = BTreeMap::from([
+            ("habits_daily_goal".into(), st(SyncSettingValue::Int(9), 200)),
+            (
+                "habits_met_days".into(),
+                st(
+                    SyncSettingValue::Strings(vec!["2026-12-01".into(), "2026-12-02".into()]),
+                    50,
+                ),
+            ),
+            ("habits_reader_toast".into(), st(SyncSettingValue::Bool(false), 50)),
+        ]);
+        let out = habits().published(&remote);
+        assert_eq!(out["habits_daily_goal"].value, SyncSettingValue::Int(9));
+        assert_eq!(
+            out["habits_met_days"].value,
+            SyncSettingValue::Strings(vec!["2026-12-01".into(), "2026-12-02".into()])
+        );
+        assert!(
+            !out.contains_key("habits_reader_toast"),
+            "keys desktop does not share are left alone"
+        );
     }
 }

@@ -15,6 +15,7 @@ use specta::Type;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
 use crate::{commands::AppError, manga::MangaState, prefs::Prefs};
+use yorin_sync::model::Stamped;
 
 pub const EVENT_SYNC: &str = "sync-changed";
 
@@ -169,14 +170,16 @@ async fn run_once<R: Runtime>(app: &AppHandle<R>) -> Result<SyncStatus, AppError
     let db_path = manga.data_dir.join("yorin.db");
     let service = s.clone();
     // This desktop's settings that travel (`desktop.*`), stamped with when each last changed.
-    let shared = crate::desktop_settings::shared(app, yorin_db::manga::now_ms());
+    let mut shared = crate::desktop_settings::shared(app, yorin_db::manga::now_ms());
+    shared.covers = publish_covers(&manga, &folder);
+    let run_folder = folder.clone();
     let result = tauri::async_runtime::spawn_blocking(move || -> Result<yorin_sync::SyncReport, String> {
         let mut slot = service.conn.lock().unwrap_or_else(|e| e.into_inner());
         if slot.is_none() {
             *slot = Some(yorin_db::open(&db_path).map_err(|e| e.to_string())?);
         }
         let conn = slot.as_mut().expect("opened above");
-        yorin_sync::run_with_settings(conn, &folder, &dev, yorin_db::manga::now_ms(), &shared)
+        yorin_sync::run_with_settings(conn, &run_folder, &dev, yorin_db::manga::now_ms(), &shared)
             .map_err(|e| e.to_string())
     })
     .await
@@ -206,6 +209,9 @@ async fn run_once<R: Runtime>(app: &AppHandle<R>) -> Result<SyncStatus, AppError
         Ok(report) => {
             // Other desktops' newer settings land here (the phones' own keys are left alone).
             crate::desktop_settings::adopt_remote(app, &report.remote_settings);
+            if adopt_covers(&manga, &folder, &report.remote_covers) {
+                let _ = app.emit(crate::manga::commands::EVENT_LIBRARY_CHANGED, ());
+            }
             let error = report.errors.first().cloned();
             let _ = prefs.update(|p| {
                 p.sync.last_sync = yorin_db::manga::now_ms() as f64;
@@ -222,6 +228,98 @@ async fn run_once<R: Runtime>(app: &AppHandle<R>) -> Result<SyncStatus, AppError
     }
     let _ = app.emit(EVENT_SYNC, ());
     Ok(status_from(&prefs, &s))
+}
+
+/// This device's custom covers (or resets) for the extras, with a small JPEG-sized copy of each in the folder
+/// (`AppSyncExtras.localCovers`).
+fn publish_covers(
+    manga: &MangaState,
+    folder: &std::path::Path,
+) -> std::collections::BTreeMap<String, Stamped<Option<String>>> {
+    use crate::manga::custom_covers as covers;
+    let sync = yorin_sync::SyncFolder::new(folder);
+    let mut out = std::collections::BTreeMap::new();
+    for (id, entry) in covers::log() {
+        let Ok(Some(row)) = yorin_db::manga::manga(&manga.conn(), id as i64) else {
+            continue;
+        };
+        let Ok(source) = row.source_id.parse::<i64>() else {
+            continue;
+        };
+        let key = format!("{source}\n{}", row.url);
+        if !covers::has(id) {
+            out.insert(key, Stamped::new(None, entry.changed_at));
+            continue;
+        }
+        if let Some(name) = entry.name.as_ref().filter(|n| sync.cover_path(n).exists()) {
+            out.insert(key, Stamped::new(Some(name.clone()), entry.changed_at));
+            continue;
+        }
+        let Some((name, data)) = covers::read(id).and_then(|b| covers::sync_copy(&b)) else {
+            continue;
+        };
+        let path = sync.cover_path(&name);
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if path.exists() || std::fs::write(&path, data).is_ok() {
+            covers::log_change(
+                id,
+                covers::SyncEntry {
+                    changed_at: entry.changed_at,
+                    name: Some(name.clone()),
+                },
+            );
+            out.insert(key, Stamped::new(Some(name), entry.changed_at));
+        }
+    }
+    out
+}
+
+/// Takes other devices' newer custom covers (and resets) for titles that are here (`AppSyncExtras.applyCover`).
+/// Returns whether anything changed.
+fn adopt_covers(manga: &MangaState, folder: &std::path::Path, remote: &[yorin_sync::RemoteCover]) -> bool {
+    use crate::manga::custom_covers as covers;
+    let sync = yorin_sync::SyncFolder::new(folder);
+    let log = covers::log();
+    let mut changed = false;
+    for cover in remote {
+        let Ok(Some(row)) = yorin_db::manga::manga_by_url(&manga.conn(), cover.source, &cover.url) else {
+            continue;
+        };
+        let mine = log.get(&row.id);
+        if mine.is_some_and(|m| m.changed_at >= cover.updated_at) {
+            continue;
+        }
+        match &cover.name {
+            None => {
+                if covers::apply_synced(row.id, None, None, cover.updated_at).is_ok() {
+                    changed = true;
+                }
+            }
+            Some(name) => {
+                // The same cover changed later elsewhere: only the time moves on.
+                if mine.is_some_and(|m| m.name.as_ref() == Some(name)) {
+                    covers::log_change(
+                        row.id,
+                        covers::SyncEntry {
+                            changed_at: cover.updated_at,
+                            name: Some(name.clone()),
+                        },
+                    );
+                    continue;
+                }
+                // Not downloaded yet: a later sync takes it.
+                let Ok(bytes) = std::fs::read(sync.cover_path(name)) else {
+                    continue;
+                };
+                if covers::apply_synced(row.id, Some(&bytes), Some(name.clone()), cover.updated_at).is_ok() {
+                    changed = true;
+                }
+            }
+        }
+    }
+    changed
 }
 
 fn status_from(prefs: &Prefs, s: &SyncService) -> SyncStatus {

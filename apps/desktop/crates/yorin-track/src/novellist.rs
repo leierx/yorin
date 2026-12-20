@@ -519,7 +519,10 @@ mod tests {
         assert_eq!(e.status, 5);
         let put = off.last("reading-list/").unwrap();
         assert_eq!(put.method, "PUT");
-        assert_eq!(put.body_text(), r#"{"chapter_count":0,"status":"PLANNED"}"#);
+        assert_eq!(
+            serde_json::from_str::<Value>(&put.body_text()).unwrap(),
+            json!({"chapter_count": 0, "status": "PLANNED"})
+        );
     }
 
     #[tokio::test]
@@ -542,8 +545,8 @@ mod tests {
         push(&ctx, &session(), Kind::Novel, &entry, None).await.unwrap();
         assert_eq!(ok.sent().len(), 1);
         assert_eq!(
-            ok.last("reading-list/").unwrap().body_text(),
-            r#"{"chapter_count":9,"rating":7,"status":"IN_PROGRESS"}"#
+            serde_json::from_str::<Value>(&ok.last("reading-list/").unwrap().body_text()).unwrap(),
+            json!({"chapter_count": 9, "rating": 7, "status": "IN_PROGRESS"})
         );
         for (code, class) in [
             (422, FailureClass::Rejected),

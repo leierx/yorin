@@ -46,6 +46,8 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import eu.kanade.tachiyomi.ui.player.LoadingStatus
+import eu.kanade.tachiyomi.ui.player.SourceChoice
+import mihon.feature.media.switcher.PlayingFromLine
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -65,6 +67,7 @@ fun PlayerLoadingScreen(
     status: LoadingStatus?,
     tv: Boolean,
     modifier: Modifier = Modifier,
+    playingFrom: SourceChoice? = null,
 ) {
     val context = LocalContext.current
     val motion = rememberInfiniteTransition(label = "loading")
@@ -218,6 +221,9 @@ fun PlayerLoadingScreen(
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
                 )
+            }
+            playingFrom?.let {
+                PlayingFromLine(it.name, it.kind, it.icon, Color.White, if (tv) 17.sp else 13.sp)
             }
             status?.let {
                 Text(

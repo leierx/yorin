@@ -12,6 +12,7 @@ import mihon.app.di.appGraph
 import mihon.feature.managesources.ManageTab
 import mihon.feature.managesources.ManageTabs
 import mihon.feature.managesources.ManagedItem
+import mihon.feature.media.cloudstream.CloudStreamAddonTypes
 import mihon.feature.media.stremio.AnimeStremio
 import mihon.feature.media.ui.MediaMode
 import mihon.feature.novels.ui.NovelSourcesViewModel
@@ -132,8 +133,9 @@ fun rememberBrowseEntries(mode: MediaMode): BrowseEntries = when (mode) {
         val graph = LocalContext.current.appGraph
         val installed by graph.mediaSourceManager.installed.collectAsStateWithLifecycle()
         val addons by graph.stremioAddonManager.addons.collectAsStateWithLifecycle()
+        val addonTypes by graph.cloudStreamAddonTypes.types.collectAsStateWithLifecycle()
         val tab = if (mode == MediaMode.ANIME) ManageTab.ANIME else ManageTab.MOVIES_TV
-        remember(installed, addons, mode) {
+        remember(installed, addons, addonTypes, mode) {
             val sources = installed?.values.orEmpty()
                 .filter { tab in ManageTabs.forMediaTypes(it.entry.type) }
                 .map {
@@ -146,8 +148,12 @@ fun rememberBrowseEntries(mode: MediaMode): BrowseEntries = when (mode) {
                         subtitle = it.entry.version.ifBlank { null },
                     )
                 }
+            // A CloudStream extension lists by its types (CloudStreamModes): anime-only ones only in Anime
             val serving = addons.orEmpty().filter {
-                mode == MediaMode.MOVIES_TV || AnimeStremio.support(it.manifest) != AnimeStremio.Support.NONE
+                tab in ManageTabs.forAddon(
+                    servesAnime = AnimeStremio.support(it.manifest) != AnimeStremio.Support.NONE,
+                    cloudStream = CloudStreamAddonTypes.modes(addonTypes, it.key),
+                )
             }
             BrowseEntries(
                 loaded = installed != null && addons != null,

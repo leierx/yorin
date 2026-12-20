@@ -3,6 +3,7 @@
 #import <Foundation/Foundation.h>
 #include <jni.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -216,6 +217,13 @@ YORIN_JVM_EXPORT char *yorin_jvm_start(const char *home, const char *classPath, 
     jint r = JNI_CreateJavaVM(&vm, (void **)&env, &args);
     createMs = now() - t0;
     free(cp);
+    // The VM installs its own handlers for SIGPIPE and SIGXFSZ. iOS sends SIGPIPE to the whole process when any
+    // thread writes to a closed connection (the local engine server, a stream cut off mid-read), so it can land on
+    // the main thread, and the Zero VM's handler then calls os::Posix::ucontext_get_pc, which Zero does not support:
+    // the app aborts (crash reports 2026-12-18, JVM_handle_bsd_signal on the main thread). Ignored, the write just
+    // fails with EPIPE, which Java and the app already handle. Nothing in the VM relies on either signal.
+    signal(SIGPIPE, SIG_IGN);
+    signal(SIGXFSZ, SIG_IGN);
     if (r != JNI_OK) {
         vm = NULL;
         pthread_mutex_unlock(&startLock);
