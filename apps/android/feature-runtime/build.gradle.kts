@@ -1,3 +1,5 @@
+import javax.inject.Inject
+
 plugins {
     alias(mihonx.plugins.android.library)
     alias(mihonx.plugins.compose)
@@ -20,15 +22,46 @@ android {
     }
 }
 
+abstract class CopyNovelRuntimeTask : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val distDir: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @get:Inject
+    abstract val files: FileSystemOperations
+
+    @TaskAction
+    fun copy() {
+        files.sync {
+            from(distDir)
+            into(outputDir.dir("novel-runtime"))
+        }
+    }
+}
+
+val copyNovelRuntime = tasks.register<CopyNovelRuntimeTask>("copyNovelRuntime") {
+    distDir.set(layout.settingsDirectory.dir("../../shared/novel-runtime/dist"))
+    outputDir.set(layout.buildDirectory.dir("generated/novel-runtime"))
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(copyNovelRuntime) { it.outputDir }
+    }
+}
+
 tasks.withType<Test>().configureEach {
-    dependsOn(":app:copyNovelRuntime")
+    dependsOn(copyNovelRuntime)
     workingDir = layout.settingsDirectory.dir("app").asFile
     val contributorsJson = layout.settingsDirectory.file("../../contracts/contributors.json").asFile.canonicalPath
     systemProperty("yorin.contributors.json", contributorsJson)
     inputs.file(contributorsJson).withPropertyName("contributorsJson")
     systemProperty(
         "novel.runtime.assets",
-        layout.settingsDirectory.dir("app/build/generated/novel-runtime/novel-runtime").asFile.absolutePath,
+        layout.buildDirectory.dir("generated/novel-runtime/novel-runtime").get().asFile.absolutePath,
     )
     systemProperty(
         "novel.runtime.dist",
@@ -82,7 +115,6 @@ dependencies {
     api(projects.featureAccount)
     api(projects.featureSharedUi)
     api(projects.featureSync)
-    api(projects.featureVm)
     api(projects.designSystem)
     api(projects.navigation)
     api(projects.presentationWidget)

@@ -45,7 +45,6 @@ dependencies {
     api(projects.navigation)
     api(projects.designSystem)
     api(projects.featureRuntime)
-    api(projects.featureVm)
     api(projects.featureSharedUi)
     api(projects.i18n)
     implementation(projects.icons.materialSymbols)

@@ -36,8 +36,6 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.data.track.anime.AnimeTrackerApi
-import eu.kanade.tachiyomi.ui.setting.SettingsScreen
-import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
@@ -79,6 +77,9 @@ import tachiyomi.presentation.core.components.material.AlertDialog
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.util.collectAsState
+import yorin.feature.sharedui.LocalAppNavigator
+import yorin.navigation.Route
+import yorin.navigation.SettingsSection
 
 class TvMediaDetailScreen(
     val sourceId: Long,
@@ -92,6 +93,7 @@ class TvMediaDetailScreen(
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val appNavigator = requireNotNull(LocalAppNavigator.current)
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
         val haptic = LocalHapticFeedback.current
@@ -110,7 +112,7 @@ class TvMediaDetailScreen(
         var switchingTo by remember { mutableStateOf<String?>(null) }
         var choosing by remember { mutableStateOf<EntryChoice?>(null) }
         var promptFor by remember { mutableStateOf<Pair<List<AnimeTrackerApi>, () -> Unit>?>(null) }
-        val openTrackingSettings = { navigator.push(SettingsScreen(SettingsScreen.Destination.Tracking)) }
+        val openTrackingSettings = { appNavigator.push(Route.Settings(SettingsSection.TRACKING)) }
 
         var pickerNote by remember { mutableStateOf<PlayPress.Note?>(null) }
         val openPicker: (EpisodeRow, PlayPress.Note?) -> Unit = { row, note ->
@@ -136,7 +138,7 @@ class TvMediaDetailScreen(
                     )
                     if (e is ChallengeRequired && result == SnackbarResult.ActionPerformed) {
                         pendingChallenge = e.host
-                        navigator.push(WebViewScreen(e.url, e.host))
+                        appNavigator.push(Route.WebView(e.url, e.host))
                     }
                 }
             }

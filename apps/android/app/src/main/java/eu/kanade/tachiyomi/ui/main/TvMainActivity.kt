@@ -20,6 +20,7 @@ import cafe.adriel.voyager.navigator.Navigator
 import dev.zacsweers.metro.Inject
 import eu.kanade.presentation.util.DefaultNavigatorScreenTransition
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
+import eu.kanade.tachiyomi.ui.more.NewUpdateScreen
 import eu.kanade.tachiyomi.util.system.isBenchmarkBuildType
 import kotlinx.coroutines.launch
 import mihon.app.di.AppGraph
@@ -95,7 +96,12 @@ class TvMainActivity : BaseActivity() {
                         TvMissingSourcePanel(source) { watchNextMissingSource = null }
                     }
                 }
-                if (isLaunch && !isBenchmarkBuildType) CheckForUpdates()
+                if (isLaunch && !isBenchmarkBuildType) {
+                    CheckForUpdates(
+                        isUpdateScreen = { it is TvUtilityHostScreen && it.root is NewUpdateScreen },
+                        open = { navigator.push(TvUtilityHostScreen(it)) },
+                    )
+                }
             }
         }
     }

@@ -59,6 +59,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.tvInitialFocus
+import yorin.shell.tv.TvUtilityHostScreen
 import kotlin.math.absoluteValue
 import kotlin.time.Clock
 
@@ -168,7 +169,7 @@ internal fun TvMangaDialogs(
             onDismissRequest = viewModel::dismissDialog,
             onEditCategories = {
                 viewModel.dismissDialog()
-                navigator.push(CategoryScreen())
+                navigator.push(TvUtilityHostScreen(CategoryScreen()))
             },
             onConfirm = { ids ->
                 viewModel.dismissDialog()

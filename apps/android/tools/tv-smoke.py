@@ -49,8 +49,9 @@ def key(*codes):
 
 
 def watch_next(item, chapter, *extras):
-    shell('am', 'start', '-W', '-n', 'app.yorin/eu.kanade.tachiyomi.ui.main.MainActivity', '-a', 'app.yorin.WATCH_NEXT',
-          '--es', 'wn_kind', 'MANGA', '--es', 'wn_item_key', item, '--es', 'wn_unit_key', 'ch:' + chapter, *extras)
+    shell('am', 'start', '-n', 'app.yorin/eu.kanade.tachiyomi.ui.main.DeepLinkRouterActivity',
+          '-a', 'app.yorin.WATCH_NEXT', '--es', 'wn_kind', 'MANGA',
+          '--es', 'wn_item_key', item, '--es', 'wn_unit_key', 'ch:' + chapter, *extras)
 
 
 def reader(title, chapter, page, total):

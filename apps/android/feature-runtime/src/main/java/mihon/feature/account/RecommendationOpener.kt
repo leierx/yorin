@@ -2,7 +2,6 @@ package mihon.feature.account
 
 import android.content.Context
 import cafe.adriel.voyager.navigator.Navigator
-import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import mihon.app.di.appGraph
 import mihon.feature.media.anilist.AniListAnimeProvider
 import shiori.domain.media.model.MediaKind
@@ -130,7 +129,7 @@ object RecommendationOpener {
             is Target.Media -> navigator.push(
                 graph.routeRegistry.resolve(Route.MediaDetail(target.sourceId, target.url, item.title, item.cover)),
             )
-            null -> navigator.push(GlobalSearchScreen(item.title))
+            null -> navigator.push(graph.routeRegistry.resolve(Route.GlobalSearch(item.title)))
         }
     }
 }

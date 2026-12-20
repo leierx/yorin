@@ -21,6 +21,10 @@ class NewUpdateScreen(
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        fun dismiss() {
+            if (!navigator.pop()) navigator.parent?.pop()
+        }
+
         val context = LocalContext.current
         val viewModel =
             assistedMetroViewModel<NewUpdateScreenModel, NewUpdateScreenModel.Factory> {
@@ -42,10 +46,10 @@ class NewUpdateScreen(
                     else -> Unit
                 }
             },
-            onRejectUpdate = navigator::pop,
+            onRejectUpdate = ::dismiss,
             onSkipUpdate = {
                 viewModel.skipUpdate(versionName)
-                navigator.pop()
+                dismiss()
             },
         )
     }

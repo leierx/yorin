@@ -125,32 +125,6 @@ val buildTorrentCore = tasks.register<BuildTorrentCoreTask>("buildTorrentCore") 
     outputDir.set(layout.buildDirectory.dir("torrent-jni"))
 }
 
-/** Copies the shared LNReader host scripts into the app's assets, byte for byte (shared/novel-runtime/README.md). */
-abstract class CopyNovelRuntimeTask : DefaultTask() {
-    @get:InputDirectory
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val distDir: DirectoryProperty
-
-    @get:OutputDirectory
-    abstract val outputDir: DirectoryProperty
-
-    @get:Inject
-    abstract val files: FileSystemOperations
-
-    @TaskAction
-    fun copy() {
-        files.sync {
-            from(distDir)
-            into(outputDir.dir("novel-runtime"))
-        }
-    }
-}
-
-val copyNovelRuntime = tasks.register<CopyNovelRuntimeTask>("copyNovelRuntime") {
-    distDir.set(layout.settingsDirectory.dir("../../shared/novel-runtime/dist"))
-    outputDir.set(layout.buildDirectory.dir("generated/novel-runtime"))
-}
-
 /** Copies the shared novel reader (`shared/novel-reader/dist`) into the app's assets; its fonts are in `assets/novel-fonts`. */
 abstract class CopyNovelReaderTask : DefaultTask() {
     @get:InputDirectory
@@ -204,19 +178,10 @@ val copyContributors = tasks.register<CopyContributorsTask>("copyContributors") 
 }
 
 tasks.withType<Test>().configureEach {
-    dependsOn(copyNovelRuntime)
     // contracts/contributors.json until contracts/fixtures/contributors lands
     val contributorsJson = layout.settingsDirectory.file("../../contracts/contributors.json").asFile.canonicalPath
     systemProperty("yorin.contributors.json", contributorsJson)
     inputs.file(contributorsJson).withPropertyName("contributorsJson")
-    systemProperty(
-        "novel.runtime.assets",
-        layout.buildDirectory.dir("generated/novel-runtime/novel-runtime").get().asFile.absolutePath,
-    )
-    systemProperty(
-        "novel.runtime.dist",
-        layout.settingsDirectory.dir("../../shared/novel-runtime/dist").asFile.absolutePath,
-    )
     // contracts/fixtures/stremio-import, the Stremio import's rules
     val stremioImportFixtures = layout.settingsDirectory.dir("../../contracts/fixtures/stremio-import").asFile
         .canonicalPath
@@ -470,7 +435,6 @@ dependencies {
     implementation(projects.featureRuntime)
     implementation(projects.featureSharedUi)
     implementation(projects.featureSync)
-    implementation(projects.featureVm)
     implementation(projects.designSystem)
     implementation(projects.navigation)
     implementation(projects.presentationWidget)
@@ -653,7 +617,6 @@ androidComponents {
 
     onVariants { variant ->
         variant.sources.jniLibs?.addGeneratedSourceDirectory(buildTorrentCore) { it.outputDir }
-        variant.sources.assets?.addGeneratedSourceDirectory(copyNovelRuntime) { it.outputDir }
         variant.sources.assets?.addGeneratedSourceDirectory(copyNovelReader) { it.outputDir }
         variant.sources.assets?.addGeneratedSourceDirectory(copyContributors) { it.outputDir }
     }

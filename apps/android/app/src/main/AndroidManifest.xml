@@ -130,6 +130,7 @@
             android:excludeFromRecents="true"
             android:exported="true"
             android:noHistory="true"
+            android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay">
 
             <!-- Legacy deeplink to add extension store -->

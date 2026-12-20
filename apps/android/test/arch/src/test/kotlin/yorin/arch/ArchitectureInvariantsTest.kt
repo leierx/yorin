@@ -57,13 +57,21 @@ class ArchitectureInvariantsTest {
 
     @Test
     fun `shells and shared UI stay isolated`() {
+        val phoneScreens = setOf(
+            "eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen",
+            "eu.kanade.tachiyomi.ui.download.DownloadQueueScreen",
+            "eu.kanade.tachiyomi.ui.home.HomeScreen",
+            "eu.kanade.tachiyomi.ui.manga.MangaScreen",
+            "mihon.feature.media.ui.detail.MediaDetailScreen",
+            "mihon.feature.media.ui.search.MediaSearchScreen",
+        )
         val violations = mainFiles.filter { (path, file) ->
             file.imports.any { import ->
                 val name = import.name
                 when (path.substringBefore('/')) {
                     "shell-mobile" -> name.inPackage("androidx.tv") || name.inPackage("yorin.shell.tv") ||
                         name.inPackage("mihon.feature.tv")
-                    "shell-tv" -> name.inPackage("yorin.shell.mobile")
+                    "shell-tv" -> name.inPackage("yorin.shell.mobile") || name in phoneScreens
                     "feature-runtime" -> name.inPackage("androidx.tv") || name.inPackage("yorin.shell.tv") ||
                         name.inPackage("yorin.shell.mobile") || name.inPackage("mihon.feature.tv")
                     "app" -> name.inPackage("androidx.tv")
@@ -93,17 +101,15 @@ class ArchitectureInvariantsTest {
 
     @Test
     fun `ViewModels do not import UI or TV detection`() {
-        val violations = mainFiles.filter { (path, file) ->
+        val violations = mainFiles.filter { (_, file) ->
             val impure = file.imports.any {
                 it.name.inPackage("androidx.compose.ui") || it.name.inPackage("android.view") ||
                     tvFlag.containsMatchIn(it.name)
             }
-            impure && (
-                path.startsWith("feature-vm/") || file.hasClass { declaration ->
-                    declaration.name.endsWith("ViewModel") ||
-                        declaration.hasParent { it.name.substringAfterLast('.') == "ViewModel" }
-                }
-                )
+            impure && file.hasClass { declaration ->
+                declaration.name.endsWith("ViewModel") ||
+                    declaration.hasParent { it.name.substringAfterLast('.') == "ViewModel" }
+            }
         }
         assertViolations(violations.keys)
     }

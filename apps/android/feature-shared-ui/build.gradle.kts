@@ -12,7 +12,6 @@ dependencies {
     api(projects.coreCapabilities)
     api(projects.navigation)
     api(projects.designSystem)
-    api(projects.featureVm)
     api(projects.i18n)
     implementation(projects.icons.materialSymbols)
     implementation(libs.androidx.compose.foundation)

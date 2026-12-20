@@ -30,7 +30,7 @@ import yorin.designsystem.components.yorinFreshPress
 // Collapsed drawer item, its horizontal padding and the gap to the page.
 val TvRailContentStart = 20.dp + NavigationDrawerItemDefaults.CollapsedDrawerItemWidth + 12.dp + 24.dp
 
-class TvUtilityHostScreen(private val root: Screen, private val showSideMenuOffset: Boolean = false) : Screen {
+class TvUtilityHostScreen(val root: Screen, private val showSideMenuOffset: Boolean = false) : Screen {
     override val key = uniqueScreenKey
 
     @Composable

@@ -3,7 +3,6 @@ package mihon.feature.account.continueon
 import android.content.Context
 import cafe.adriel.voyager.navigator.Navigator
 import eu.kanade.tachiyomi.ui.browse.migration.search.MigrateSearchScreen
-import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.ui.home.HomeTabBus
 import eu.kanade.tachiyomi.ui.home.HomeTabRequest
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
@@ -95,7 +94,12 @@ object ContinueOnOpener {
     /** "Find on another source": the title is made here from the record and the migrate search takes it from there. */
     suspend fun findElsewhere(context: Context, navigator: Navigator, missing: MissingSource) {
         val id = migrationId(context, missing)
-        navigator.push(if (id != null) MigrateSearchScreen(id) else GlobalSearchScreen(missing.title))
+        val screen = if (id != null) {
+            MigrateSearchScreen(id)
+        } else {
+            context.appGraph.routeRegistry.resolve(Route.GlobalSearch(missing.title))
+        }
+        navigator.push(screen)
     }
 
     suspend fun migrationId(context: Context, missing: MissingSource): Long? {
@@ -125,7 +129,7 @@ object ContinueOnOpener {
                 if (graph.mediaSourceAvailable(parsed.sourceId)) {
                     graph.mediaScreen(parsed.sourceId, parsed.url, record.title, record.cover)
                 } else {
-                    GlobalSearchScreen(record.title.orEmpty())
+                    graph.routeRegistry.resolve(Route.GlobalSearch(record.title.orEmpty()))
                 },
             )
             return

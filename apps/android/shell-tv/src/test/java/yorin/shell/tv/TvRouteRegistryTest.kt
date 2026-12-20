@@ -29,7 +29,13 @@ class TvRouteRegistryTest {
 
     @Test
     fun `hero routes keep the factory screen`() {
-        val routes = listOf(Route.Home(), Route.MangaDetail(1), Route.MediaDetail(2, "/show"), Route.Search())
+        val routes = listOf(
+            Route.Home(),
+            Route.MangaDetail(1),
+            Route.MediaDetail(2, "/show"),
+            Route.Search(),
+            Route.GlobalSearch("query"),
+        )
         routes.forEach { registry.resolve(it) shouldBe TestScreen }
     }
 

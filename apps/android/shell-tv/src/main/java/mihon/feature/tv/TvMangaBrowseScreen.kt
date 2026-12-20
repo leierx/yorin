@@ -68,6 +68,7 @@ import tachiyomi.domain.source.model.Pin
 import tachiyomi.domain.source.model.Source
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import yorin.shell.tv.TvUtilityHostScreen
 
 /**
  * The manga sources on TV: one chip per source, then its popular, latest, searched or filtered titles as a poster
@@ -292,7 +293,9 @@ internal fun TvMangaSourceContent(
                                 )
                             }
                             BrowseChip.Filter -> viewModel.openFilterSheet()
-                            BrowseChip.Settings -> navigator.push(SourcePreferencesScreen(active.id))
+                            BrowseChip.Settings -> navigator.push(
+                                TvUtilityHostScreen(SourcePreferencesScreen(active.id)),
+                            )
                             null -> Unit
                         }
                     },
@@ -352,13 +355,12 @@ internal fun TvMangaSourceContent(
                                     label = stringResource(MR.strings.action_open_in_web_view),
                                     icon = MaterialSymbols.Rounded.Public,
                                     onClick = {
-                                        navigator.push(
-                                            WebViewScreen(
-                                                url = source.getHomeUrl(),
-                                                initialTitle = source.name,
-                                                sourceId = source.id,
-                                            ),
+                                        val screen = WebViewScreen(
+                                            url = source.getHomeUrl(),
+                                            initialTitle = source.name,
+                                            sourceId = source.id,
                                         )
+                                        navigator.push(TvUtilityHostScreen(screen))
                                     },
                                 )
                             }

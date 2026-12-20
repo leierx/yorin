@@ -35,6 +35,7 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.source.local.isLocal
+import yorin.shell.tv.TvUtilityHostScreen
 
 class TvMangaDetailScreen(
     val mangaId: Long,
@@ -124,13 +125,8 @@ class TvMangaDetailScreen(
 
     private fun openMangaInWebView(navigator: Navigator, manga_: Manga?, source_: Source?) {
         getMangaUrl(manga_, source_)?.let { url ->
-            navigator.push(
-                WebViewScreen(
-                    url = url,
-                    initialTitle = manga_?.title,
-                    sourceId = source_?.id,
-                ),
-            )
+            val screen = WebViewScreen(url = url, initialTitle = manga_?.title, sourceId = source_?.id)
+            navigator.push(TvUtilityHostScreen(screen))
         }
     }
 }

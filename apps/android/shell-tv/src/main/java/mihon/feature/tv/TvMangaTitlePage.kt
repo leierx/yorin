@@ -62,11 +62,9 @@ import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.source.isLocalOrStub
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
-import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import eu.kanade.tachiyomi.ui.manga.notes.MangaNotesScreen
-import eu.kanade.tachiyomi.ui.setting.SettingsScreen
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
@@ -100,6 +98,10 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.tvRow
 import tachiyomi.source.local.isLocal
+import yorin.feature.sharedui.LocalAppNavigator
+import yorin.navigation.Route
+import yorin.navigation.SettingsSection
+import yorin.shell.tv.TvUtilityHostScreen
 import kotlin.time.Clock
 
 private enum class TitlePagePanel {
@@ -126,6 +128,7 @@ fun TvMangaTitlePage(
 ) {
     TvTheme {
         val navigator = LocalNavigator.currentOrThrow
+        val appNavigator = requireNotNull(LocalAppNavigator.current)
         val manga = state.manga
         val nextChapter = remember(state) { viewModel.getNextUnreadChapter() }
         val cover = remember(manga.id, manga.thumbnailUrl, manga.coverLastModified) { manga.asMangaCover() }
@@ -412,8 +415,8 @@ fun TvMangaTitlePage(
                     "interval" -> viewModel.showSetFetchIntervalDialog()
                     "read_all" -> viewModel.markChaptersRead(state.chapters.map { it.chapter }, true)
                     "unread_all" -> viewModel.markChaptersRead(state.chapters.map { it.chapter }, false)
-                    "notes" -> navigator.push(MangaNotesScreen(manga = manga))
-                    "migrate" -> navigator.push(MigrationConfigScreen(manga.id))
+                    "notes" -> navigator.push(TvUtilityHostScreen(MangaNotesScreen(manga = manga)))
+                    "migrate" -> navigator.push(TvUtilityHostScreen(MigrationConfigScreen(manga.id)))
                     "webview" -> onWebView?.invoke()
                     "cover" -> viewModel.showCoverDialog()
                     "suggest" -> onSuggest?.invoke()
@@ -641,7 +644,7 @@ fun TvMangaTitlePage(
                                 if (state.hasLoggedInTrackers) {
                                     viewModel.showTrackDialog()
                                 } else {
-                                    navigator.push(SettingsScreen(SettingsScreen.Destination.Tracking))
+                                    appNavigator.push(Route.Settings(SettingsSection.TRACKING))
                                 }
                             },
                         )
@@ -675,7 +678,7 @@ fun TvMangaTitlePage(
                             showEnglishTitles = showEnglishTitles,
                             onExpand = { extras.moreLikeThisExpanded.toggle() },
                             onRetry = extras::loadRecommendations,
-                            onSearch = { navigator.push(GlobalSearchScreen(it)) },
+                            onSearch = { appNavigator.push(Route.GlobalSearch(it)) },
                         )
                     }
                 }

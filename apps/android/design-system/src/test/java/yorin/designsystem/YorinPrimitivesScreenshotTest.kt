@@ -1,5 +1,7 @@
 package yorin.designsystem
 
+import android.graphics.Canvas
+import android.graphics.drawable.RippleDrawable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +29,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -46,6 +49,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.annotation.ReflectorObject
+import org.robolectric.shadows.ShadowDrawable
+import org.robolectric.shadows.ShadowLooper
+import org.robolectric.util.reflector.Direct
+import org.robolectric.util.reflector.ForType
 import yorin.core.capabilities.DeviceCapabilities
 import yorin.designsystem.components.YorinButton
 import yorin.designsystem.components.YorinChip
@@ -61,6 +71,28 @@ import yorin.designsystem.components.YorinTextButton
 import yorin.designsystem.components.YorinTextField
 import yorin.designsystem.components.YorinTwoPane
 import yorin.designsystem.theme.YorinTheme
+import java.time.Duration
+
+// Run the real ripple on Robolectric's main looper instead of the wall-clock RenderThread.
+@Implements(RippleDrawable::class)
+class ClockedRipple : ShadowDrawable() {
+    @ForType(RippleDrawable::class)
+    interface Ripple {
+        fun setForceSoftware(force: Boolean)
+
+        @Direct
+        fun draw(canvas: Canvas)
+    }
+
+    @ReflectorObject
+    lateinit var ripple: Ripple
+
+    @Implementation
+    protected fun draw(canvas: Canvas) {
+        ripple.setForceSoftware(true)
+        ripple.draw(canvas)
+    }
+}
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -70,10 +102,11 @@ class YorinPrimitivesScreenshotTest {
     val compose = createComposeRule()
 
     @Test
+    @Config(shadows = [ClockedRipple::class])
     fun dpadControls() = controls(DeviceCapabilities.TvDefault)
 
     @Test
-    @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
+    @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi", shadows = [ClockedRipple::class])
     fun touchControls() = controls(DeviceCapabilities.MobileDefault)
 
     @Test
@@ -120,8 +153,15 @@ class YorinPrimitivesScreenshotTest {
                 }
             }
         }
-        fun capture(state: String) {
+        fun settleRipple() {
+            // Android starts the enter and exit animations on the first draw after each event.
+            compose.onRoot().captureToImage()
+            ShadowLooper.shadowMainLooper().idleFor(Duration.ofMillis(500))
+            compose.waitForIdle()
+        }
+        fun capture(state: String, pressed: Boolean = false) {
             compose.mainClock.advanceTimeBy(250)
+            if (pressed) settleRipple()
             compose.onRoot().captureRoboImage(file(device, state))
         }
         capture("idle")
@@ -132,13 +172,15 @@ class YorinPrimitivesScreenshotTest {
             capture("$tag-focused")
             if (device.isDpad && tag != "slider") {
                 node.performKeyInput { keyDown(Key.DirectionCenter) }
-                capture("$tag-pressed")
+                capture("$tag-pressed", pressed = true)
                 node.performKeyInput { keyUp(Key.DirectionCenter) }
             } else {
                 node.performTouchInput { down(center) }
-                capture("$tag-pressed")
+                capture("$tag-pressed", pressed = true)
                 node.performTouchInput { up() }
             }
+            compose.mainClock.advanceTimeBy(1_000)
+            settleRipple()
         }
         compose.runOnIdle { enabled = false }
         capture("disabled")

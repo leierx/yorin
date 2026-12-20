@@ -159,10 +159,13 @@ internal fun BaseActivity.handleViewIntent(intent: Intent, navigator: Navigator,
 }
 
 @Composable
-internal fun CheckForUpdates() {
+internal fun CheckForUpdates(
+    navigator: Navigator = LocalNavigator.currentOrThrow,
+    isUpdateScreen: (Screen) -> Boolean = { it is NewUpdateScreen },
+    open: (Screen) -> Unit = navigator::push,
+) {
     val context = LocalContext.current
     val preferences = context.appGraph.basePreferences
-    val navigator = LocalNavigator.currentOrThrow
 
     LaunchedEffect(Unit) {
         if (!updaterEnabled) return@LaunchedEffect
@@ -176,7 +179,7 @@ internal fun CheckForUpdates() {
                 if (
                     result is GetApplicationRelease.Result.NewUpdate &&
                     result.release.version != preferences.skippedAppUpdate.get() &&
-                    navigator.items.none { it is NewUpdateScreen }
+                    navigator.items.none(isUpdateScreen)
                 ) {
                     val updateScreen = NewUpdateScreen(
                         versionName = result.release.version,
@@ -184,7 +187,7 @@ internal fun CheckForUpdates() {
                         releaseLink = result.release.releaseLink,
                         downloadLink = result.release.downloadLink,
                     )
-                    navigator.push(updateScreen)
+                    open(updateScreen)
                 }
             } catch (e: CancellationException) {
                 throw e

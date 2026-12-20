@@ -1,253 +1,105 @@
 # ADR 0001: Unified Android Mobile & Android TV Architecture (Single APK)
 
-- **Status:** Accepted
+- **Status:** Accepted; Wave 1 implemented
 - **Date:** 2026-12-17
 - **Scope:** `apps/android` (Yorin Android + Android TV)
 
----
-
 ## 1. Context & Diagnosis
 
-Yorin ships a single universal Android APK supporting both handheld (phone/tablet, touch-first) and 10-foot Android TV (D-pad / remote / gamepad) experiences. While `mihon/feature/tv/` already delivers dedicated Compose for TV screens (`androidx.tv:tv-material:1.1.0`, 19 files, 8,382 LOC) sharing existing ViewModels, static audit of `apps/android` (branch `feat/tv-manga`) exposes severe architectural drift:
+Yorin ships one APK for handheld devices and Android TV. Touch and D-pad users need different browsing layouts, navigation and media controls, but should share business logic and utility screens.
 
-| Metric (Baseline Audit) | Count | Impact |
-|---|---:|---|
-| Files referencing `LocalIsTv` / `isTelevision()` | **113** (304 occurrences: 246 `LocalIsTv`, 58 `isTelevision`) | Form-factor branching leaks into feature screens, preferences, ViewModels, readers, player, and utilities |
-| Banned raw M3 overlays/inputs outside `:presentation-core` | **61 imports in 55 files** (31 `OutlinedTextField`, 20 `DropdownMenu`, 6 `Slider`, 4 `ModalBottomSheet`) | Call sites open touch-only sheets/menus/keyboards on TV or carry ad-hoc TV patches |
-| `TvPhoneScreen` / `TvPhonePage` compatibility wrappers | **5** `TvPhoneScreen` + **2** `TvPhonePage` | Nested Voyager navigators + focus hacks bolted around phone screens instead of shell-level route hosting |
-| Voyager-coupled files in `:app` | **187** (122 `: Screen()`, 14 `SearchableSettings`, 7 `Tab`) | Navigation contracts live inside `:app` UI classes; inline `if (isTv)` switches sit inside `MangaScreen`, `MediaDetailScreen`, `MainActivity`, etc. |
-| Direct `androidx.compose.material3.MaterialTheme` vs `androidx.tv.material3.MaterialTheme` | **326** M3 vs **16** TV M3 | Two Material theme worlds fight over `LocalIndication`, surface colors, typography, and focus visuals |
-| Automated arch / Compose UI / screenshot tests | **0** | Visual regressions (see-through overlays, clipped focus rings, mismatched sibling focus, IME popups on TV dialogs) recur silently |
-
-### Root Cause of Recurring TV Visual Defects
-Recurring TV regressions—overlays rendered without an opaque surface or scrim, clipped focus rings inside rounded controls, mismatched focus shapes between sibling controls, accidental IME popups when a sheet opens, and janky focus scaling—are structural symptoms of two root defects:
-1. **Two competing Material worlds:** `TachiyomiTheme` (`MaterialExpressiveTheme`) and `TvTheme` (`androidx.tv.material3.MaterialTheme`) both own surfaces, typography, and indications, forcing ad-hoc `LocalIndication` re-providing (`TvLocals`, `GlassPanel`, `TvFocusedRowColors`, `PlayerActivity`).
-2. **Distributed form-factor branching:** Individual screens branch on `LocalIsTv.current` instead of consuming adaptive design-system primitives and typed `DeviceCapabilities`.
-
----
+Before the split, screens and ViewModels detected TV independently. Mobile and TV themes competed over surfaces, typography and focus indications. Touch-only overlays, clipped focus rings and unwanted keyboard activation were recurring symptoms. The `TvPhoneScreen` and `TvPhonePage` wrappers also spread responsibility for TV focus restoration across navigation call sites.
 
 ## 2. Decision
 
-Adopt a **single-APK, dual-shell, unified design-system architecture** combining three proven production patterns:
-- **VLC for Android:** 1 universal APK with strict Gradle module separation between mobile and TV UI shells.
-- **ProtonVPN:** Separate `MainActivity` (`LAUNCHER`) and `TvMainActivity` (`LEANBACK_LAUNCHER`, `landscape`, TV lifecycle/gamepad/WatchNext), fronted by `DeepLinkRouterActivity`.
-- **Mullvad VPN:** Unified adaptive `:design-system`, pure ViewModels, and CI-enforced architecture tests (`:test:arch`).
+Use two independent UI shells in one APK. Select the shell at entry, share typed routes and device capabilities, and let one design system adapt common controls to touch or D-pad input. Keep shared feature logic independent of either shell.
 
-### 2.1 Target Gradle Module Graph
+### Implementation Status (Wave 1 vs. Future Waves)
+
+**Wave 1 — implemented on `feat/tv-manga`:** Separate launcher activities and shell modules, capability-based bootstrap, shared navigation contracts, `YorinTheme` and adaptive controls, TV utility hosting, architecture checks, and screenshot and focus tests. The split isolates the shells; it does **not** finish extracting features or replacing Voyager. Existing ViewModels and shared utility screens still live in `:feature-runtime`.
+
+**Future waves — not yet executed:**
+
+| Wave | Planned change |
+|---|---|
+| 2 | Create `:feature-vm` and extract pure ViewModels, state and actions into it for unidirectional data flow. Move shared utility and CRUD screens incrementally into `:feature-shared-ui`. |
+| 3 | Replace the internal `LocalIsTv` bridge with direct `LocalInputProfile` or `LocalDeviceCapabilities` reads. Replace the nested TV utility `Navigator` with a flat route stack backed by `:navigation`. |
+| 4 | Decompose remaining `:feature-runtime` services and retire remaining Voyager coupling. |
+
+### 2.1 Gradle Module Graph (Wave 1)
+
+Selected direct dependencies from `apps/android` (not the full build graph):
 
 ```text
-                    ┌─────────────────────────┐
-                    │          :app           │  Thin 1-APK assembly & DI root:
-                    │ MainActivity (Mobile)   │  App, AppGraph, AndroidManifest,
-                    │ TvMainActivity (TV)     │  DeepLinkRouterActivity, PlayerActivity,
-                    │ DeepLinkRouterActivity  │  ReaderActivity, NovelReaderActivity
-                    └─────┬──────┬──────┬─────┘
-                          │      │      │
-          ┌───────────────┘      │      └───────────────┐
-          ▼                      ▼                      ▼
-  ┌───────────────┐    ┌───────────────────┐    ┌───────────────┐
-  │ :shell-mobile │    │:feature-shared-ui │    │   :shell-tv   │
-  │ (NO tv-mat,   │───▶│ (Utility/Settings │◀───│ (tv-material, │
-  │  NO :shell-tv)│    │  Sources/Account) │    │  NO :shell-m) │
-  └───────┬───────┘    └─────────┬─────────┘    └───────┬───────┘
-          │                      │                      │
-          └──────────────────────┼──────────────────────┘
-                                 │
-          ┌──────────────────────┼──────────────────────┐
-          ▼                      ▼                      ▼
-  ┌───────────────┐    ┌───────────────────┐    ┌───────────────┐
-  │:design-system │    │    :feature-vm    │    │  :navigation  │
-  │(ONLY UI aware │    │ (Pure ViewModels, │    │ (Pure Route + │
-  │of InputProfile│    │  UiState, Action, │    │ RouteRegistry)│
-  │M3 + tv-mat)   │    │  HudAction, DSL)  │    └───────────────┘
-  └───────┬───────┘    └─────────┬─────────┘
-          │                      ▼
-          │            ┌───────────────────┐
-          │            │ :feature-runtime  │  Non-UI services/engines/repos
-          │            │ (ExoEngine, Sync, │  extracted from :app monolith
-          │            │  Managers, Prefs) │
-          │            └─────────┬─────────┘
-          ▼                      ▼
-  ┌────────────────────────────────────────┐    ┌───────────────┐
-  │           :core-capabilities           │    │  :test:arch   │
-  │   DeviceCapabilities + InputProfile    │    │  Konsist CI   │
-  └────────────────────────────────────────┘    └───────────────┘
+:app               -> :shell-mobile, :shell-tv, :feature-runtime, :feature-shared-ui
+:shell-mobile      -> :feature-runtime, :feature-shared-ui, :design-system, :navigation, :core-capabilities
+:shell-tv          -> :feature-runtime, :feature-shared-ui, :design-system, :navigation, :core-capabilities
+:feature-runtime   -> :feature-shared-ui, :design-system, :navigation, :core-capabilities
+:feature-shared-ui -> :design-system, :navigation, :core-capabilities
+:design-system     -> :core-capabilities
 ```
 
-#### Code-Grounded Adaptations
-1. **`:feature-runtime` beneath `:feature-vm`:** Static inspection shows ~809 non-UI files currently live in `:app` (services, managers, repositories, `ExoEngine`, `SourceManager`, `DownloadManager`, `MediaSourceManager`, etc.) that `mihon/feature/tv` and ViewModels depend on. Placing non-UI runtime services/engines into `:feature-runtime` (and exposing an `AppBuildConfig` interface in `:core:common` bound by `:app`) breaks `:app` circularity while keeping `:feature-vm` 100% pure (zero Compose UI or `android.view` imports).
-2. **Complete elimination of `LocalIsTv`:** Inside `:design-system`, components adapt solely on `LocalInputProfile.current` (`InputProfile.TOUCH` vs `InputProfile.DPAD`) and `LocalDeviceCapabilities.current`. Feature code reads `DeviceCapabilities` (never `InputProfile`, never `LocalIsTv`, never `isTelevision()`). `Context.isTelevision()` is confined strictly to `:app` bootstrap (`DeviceCapabilitiesFactory` and `DeepLinkRouterActivity`).
-3. **Activity-based media flows (`PlayerActivity`, `ReaderActivity`, `NovelReaderActivity`):** Engines and ViewModels stay shared in `:feature-runtime` / `:feature-vm`. Touch chrome (`TouchPlayerControls`, `TouchReaderOverlay`) lives in `:shell-mobile`; D-pad chrome (`DpadPlayerControls`, `DpadReaderOverlay`) lives in `:shell-tv`. The thin Activities in `:app` select the shell HUD renderer via `DeviceCapabilities.inputProfile` and bind shared `PlayerHudAction` / `ReaderHudAction` contracts.
-4. **Metro DI preservation:** The single `@DependencyGraph AppGraph` stays in `:app`. New modules contribute bindings via `@ContributesBinding` / `@ContributesIntoMap` / narrowed graph projections (matching existing `PresentationWidgetGraph` / `TransferGraph` / `SetupGraph` patterns).
+Neither shell depends on the other. `:feature-runtime` depends on shared UI infrastructure, not vice versa. Wave 1 keeps ViewModels in `:feature-runtime` and does not create `:feature-vm`. `:test:arch` inspects sources and build scripts separately from the APK.
 
 ### 2.2 Module Responsibilities
 
-- **`:core-capabilities`** *(pure Kotlin/JVM)*:
-  - `enum class InputProfile { TOUCH, DPAD }`
-  - `data class DeviceCapabilities(val inputProfile: InputProfile, val hasBrowser: Boolean, val hasFilePicker: Boolean, val supportsPipOnLeave: Boolean, val supportsBackgroundPlay: Boolean, val supportsOrientationLock: Boolean, val supportsNotifications: Boolean, val supportsTouchGestures: Boolean, val alwaysDark: Boolean)`
-- **`:navigation`** *(pure Kotlin/JVM, zero Compose/Voyager)*:
-  - `sealed interface Route` hierarchy (`Home`, `MangaDetail`, `MediaDetail`, `Search`, `GlobalSearch`, `Sources`, `Settings`, `CatalogInfo`, `DownloadQueue`, `History`, `BingeQueue`, `LibrarySections`, `Account`, `MigrationConfig`, `Categories`, `NovelDetail`, `WebView`, `Reader`, `Player`, etc.)
-  - `interface RouteRegistry<S>` and `interface AppNavigator` contracts.
-- **`:design-system`** *(evolves `:presentation-core`; Android + Compose + M3 + `tv-material`)*:
-  - **Only UI module aware of `InputProfile`.**
-  - Single unified token system: `YorinTheme`, `YorinColors`, `YorinTypography`, `YorinFocusTokens` feeding both `androidx.compose.material3` and `androidx.tv.material3` from one token source so **focus = white (`#F2F2F5` / 3dp ring + dark hairline)** and **selected = accent** everywhere by construction, with zero `LocalIndication` clobbering.
-  - Complete adaptive primitive set:
-    - `YorinScaffold` (overscan-safe margins, TV rail offset, non-tinting top bar on DPAD)
-    - `YorinTwoPane` (single/two-pane layout, DPAD pane handoff, Back returns to list pane)
-    - `YorinDialog` (opaque centered M3 dialog on TOUCH; full-height right panel `#17171D`@0.97 + gradient scrim + focus trap + `tvFreshPress` on DPAD)
-    - `YorinSheet` (opaque modal sheet on TOUCH; right side panel + scrim + focus trap + `tvFreshPress` on DPAD)
-    - `YorinDropdownMenu` & `YorinSelect` (menu on TOUCH; side-panel choice picker on DPAD)
-    - `YorinRow` (touch list item; DPAD focused near-white fill + dark text + focus memory key)
-    - `YorinButton`, `YorinIconButton`, `YorinChip` (unified `YorinFocusTokens`, unclipped focus rings, clear disabled treatment)
-    - `YorinTextField`, `YorinSearchField` (`showKeyboardOnFocus = inputProfile == TOUCH`, no accidental IME popup on DPAD window open)
-    - `YorinSlider` (DPAD Up/Down focus escape, Left/Right stepping)
-    - `YorinTabs` (`selectOnFocus` on DPAD, focused = white, selected = accent, swipe disabled on DPAD)
-    - `YorinFocusScope`, `YorinScreenContainer` (automatic initial focus, focus memory, `tvFreshPress`, overscan margins)
-    - `YorinQrLinkFallback` (QR link dialog when `!capabilities.hasBrowser`)
-- **`:feature-vm`**:
-  - Pure UDF/MVI ViewModels (`StateFlow<UiState>`, `onAction(Action)`) and data-driven contracts (`DiscoverSection`, `TitleAction`, `PlayerHudAction`, `PlayerPanelState`, `ReaderHudAction`, `FilterSchema`, `Preference` DSL).
-  - Zero `androidx.compose.ui.*`, zero `android.view.*`, zero `LocalIsTv` / `isTelevision()`.
-- **`:feature-shared-ui`**:
-  - All utility/CRUD/form/list screens: Settings, Sources, Repos, Extensions, Trackers, Media Servers, Backups, Storage, Categories, Account, Migration, Updates, Cleanup, Info, Novels utility UI.
-  - Built 100% from `:design-system` + `Preference` DSL + `DeviceCapabilities` + `:navigation`.
-  - **Zero** `LocalIsTv`, `isTelevision()`, `InputProfile`, or banned raw M3 imports.
-- **`:shell-mobile`**:
-  - Mobile `NavigationRoot` + `MobileRouteRegistry`, bottom navigation, phone Home/Library/Browse/Search/VideoTitle/MangaTitle, `TouchPlayerControls`, `TouchReaderOverlay`.
-  - Cannot depend on `:shell-tv` or `androidx.tv.*`.
-- **`:shell-tv`**:
-  - `TvNavigationRoot` + `TvRouteRegistry` (auto-wraps shared utility routes in TV focus-memory + side-menu-offset container, deleting `TvPhoneScreen`/`TvPhonePage`), `TvShell` rail, 10-foot Home/Anime/Movies/Manga/Library/Search/VideoTitle/MangaTitle/Browse/History/Queue, `DpadPlayerControls`, `DpadReaderOverlay`, `TvWatchNext`, gamepad/remote keymaps.
-  - Cannot depend on `:shell-mobile`.
-- **`:app`**:
-  - Thin 1-APK assembly & Metro DI root: `MainActivity` (`LAUNCHER`), `TvMainActivity` (`LEANBACK_LAUNCHER`, `landscape`, TV banner/gamepad/WatchNext), `DeepLinkRouterActivity` (single `isTelevision()` router for intents, shortcuts, search, backups, Watch Next), `DeviceCapabilitiesFactory`, and media Activities mounting shell HUDs.
+| Module | Wave 1 responsibility |
+|---|---|
+| `:app` | APK assembly, Metro `AppGraph`, launcher activities, `DeepLinkRouterActivity`, `AndroidDeviceCapabilitiesFactory`, route factories and HUD renderer bindings. |
+| `:core-capabilities` | Kotlin/JVM `InputProfile` (`TOUCH` or `DPAD`), `DeviceCapabilities` and capability defaults. |
+| `:navigation` | Kotlin/JVM `Route`, `RouteRegistry` and `AppNavigator` contracts. No Compose or Voyager dependency; the shells still use Voyager to implement navigation. |
+| `:design-system` | `YorinTheme`, shared focus tokens, adaptive `Yorin*` components and legacy `tachiyomi.presentation.core` components. |
+| `:feature-runtime` | Shared services, engines, ViewModels, utility screens, media activities and HUD contracts. This is still a mixed UI and runtime module. |
+| `:feature-shared-ui` | `LocalAppNavigator` and `sourceGridColumns`. Screen extraction starts in Wave 2. |
+| `:shell-mobile` | `MobileNavigationRoot`, `MobileRouteRegistry`, handheld home, tabs and detail screens, `TouchPlayerControls` and `TouchReaderOverlay`. |
+| `:shell-tv` | `TvNavigationRoot`, `TvRouteRegistry`, TV rail and browsing screens, utility host, `DpadPlayerControls` and `DpadReaderOverlay`. |
+| `:test:arch` | Source and dependency checks described in §5.1. |
 
----
+#### Entry points and device capabilities
+
+`MainActivity` handles `LAUNCHER`; `TvMainActivity` handles `LEANBACK_LAUNCHER` in landscape. `DeepLinkRouterActivity` forwards incoming intents addressed to it to the appropriate activity. It and `AndroidDeviceCapabilitiesFactory` are the only app callers of `Context.isTelevision()`, defined in `:design-system`. The factory also probes browser and file picker availability on TV.
+
+`YorinTheme` supplies both Material 3 themes from shared colors and typography. It provides `LocalDeviceCapabilities` and `LocalInputProfile`, and installs the D-pad focus indication for TV. Legacy design-system components still read `LocalIsTv`: the theme sets it from `capabilities.isDpad`, the same value exposed by `LocalDeviceCapabilities.current.isDpad`. This is a compatibility bridge, not a second device check.
+
+#### Navigation and utility screens
+
+`AppRouteRegistries.kt` maps routes to Voyager screens for both shells. For example, both use the same `SettingsScreen` and `SourcesScreen` from `:feature-runtime`. `TvRouteRegistry` wraps routes marked `Route.isUtilityRoute` in `TvUtilityHostScreen`. `TvRootScreen` embeds Sources and Settings directly via `TvEmbeddedUtilityHost` with the side-rail offset enabled. Standalone utility routes do not reserve rail space.
+
+Both paths use the same nested Voyager `Navigator` in `TvUtilityHostScreen.kt`. Pushed sub-screens stay inside the host, retaining per-screen focus memory, `yorinFreshPress` key handling and the applicable rail padding. This replaces `TvPhoneScreen` and `TvPhonePage`, not Voyager itself. Flat utility navigation is planned for Wave 3.
+
+#### Media flows
+
+`PlayerActivity`, `ReaderActivity` and `NovelReaderActivity` live in `:feature-runtime`, not `:app`. The player and reader share `PlayerHudAction` and `ReaderHudAction` contracts with their respective shell controls. `AppBindings` in `:app` selects touch or D-pad HUD renderers using `DeviceCapabilities.supportsTouchGestures`, so the runtime need not import either shell.
 
 ## 3. Rejected Alternatives
 
-| Alternative | Why Rejected |
+| Alternative | Why rejected |
 |---|---|
-| **Two separate APKs (Mobile + TV)** | Doubles build/release/update pipelines, fragments signing & sideloading, and prevents universal distribution (Shield / Google TV / Android boxes). VLC proves 1 APK + strict module isolation delivers zero cross-leakage without release overhead. |
-| **Tailscale-style letterboxing / scaling phone UI on TV** | Produces second-class 10-foot browsing, tiny typography, broken spatial focus, and poor hero/backdrop media discovery. TV is a first-class experience. |
-| **ProtonVPN-style duplicated Settings & utility screens** | Duplicates hundreds of settings/source/account screens across mobile and TV, guaranteeing permanent feature drift. Sharing utility screens via `:design-system` + `:feature-shared-ui` gives automatic parity. |
-| **CloudStream-style monolith with inline `isTv` checks** | This is the exact failure mode we are escaping (113 files, 304 refs, recurring overlay/focus regressions, impossible to enforce in CI). |
+| Separate APKs | Duplicate distribution, signing and update pipelines. |
+| Scale the handheld UI for TV | Does not solve viewing distance, remote navigation or spatial focus. |
+| Duplicate settings and utility screens | Requires every feature and fix to be implemented twice. |
+| Keep inline TV detection across features | Distributes input, focus and overlay policy across unrelated screens. |
 
----
+## 4. How to Add a Feature in Wave 1
 
-## 4. Canonical "How to Add a Feature" Playbook
-
-### Step 1: Decision Tree
-
-```text
-Adding a new feature to Yorin Android?
-│
-├─► Is it a utility, CRUD, form, list, picker, or settings screen?
-│     (e.g. new tracker, media server config, backup option, source repo, preference)
-│     └──► PATH A: Shared Utility Screen (:feature-vm + :feature-shared-ui)
-│          Automatically works natively on BOTH Mobile and Android TV with zero TV-specific code.
-│
-├─► Does it add a section, filter, title action, or player/reader HUD control
-│   to an existing hero screen?
-│     (e.g. new Discover shelf, title quick-action, player panel toggle, reader action)
-│     └──► PATH B: Data-Driven Hero Extension (:feature-vm contract)
-│          Emit a DiscoverSection / TitleAction / PlayerHudAction / ReaderHudAction from VM.
-│          Both :shell-mobile and :shell-tv render it automatically in their native idiom.
-│
-└─► Does it introduce a genuinely new primary 10-foot vs handheld hero experience?
-      (e.g. new top-level media format hub or full-screen interactive canvas)
-      └──► PATH C: Dual-Shell Hero Screen (:feature-vm + :navigation + :shell-mobile + :shell-tv)
-           Share 100% of state/business logic in :feature-vm; add one Route in :navigation;
-           register mobile UI in MobileRouteRegistry and 10-foot UI in TvRouteRegistry.
-```
-
-### Step 2: Concrete Code Templates
-
-#### Path A — Shared Utility Screen (Auto-covers Mobile + TV)
-```kotlin
-// 1. :navigation — add pure route
-sealed interface Route {
-    data class ServerConfig(val serverId: Long?) : Route
-}
-
-// 2. :feature-vm — pure ViewModel (ZERO Compose / android.view imports)
-@Inject
-@ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
-@ViewModelKey(ServerConfigViewModel::class)
-class ServerConfigViewModel(
-    private val capabilities: DeviceCapabilities,
-    private val repo: ServerRepository,
-) : ViewModel() {
-    val state: StateFlow<ServerConfigUiState> = ...
-    fun onAction(action: ServerConfigAction) { ... }
-}
-
-// 3. :feature-shared-ui — built ONLY from :design-system + DeviceCapabilities + :navigation
-@Composable
-fun ServerConfigScreen(
-    state: ServerConfigUiState,
-    capabilities: DeviceCapabilities,
-    navigator: AppNavigator,
-    onAction: (ServerConfigAction) -> Unit,
-) {
-    YorinScreenContainer(title = stringResource(MR.strings.server_config)) {
-        YorinTextField(
-            value = state.host,
-            onValueChange = { onAction(ServerConfigAction.SetHost(it)) },
-            label = stringResource(MR.strings.host),
-        )
-        YorinRow(
-            focusKey = "save",
-            title = stringResource(MR.strings.action_save),
-            onClick = { onAction(ServerConfigAction.Save) },
-        )
-        if (capabilities.hasFilePicker) {
-            YorinRow(
-                focusKey = "import_cert",
-                title = stringResource(MR.strings.import_cert),
-                onClick = { onAction(ServerConfigAction.PickCertificate) },
-            )
-        }
-    }
-}
-// MobileRouteRegistry renders it directly; TvRouteRegistry auto-wraps it in the TV rail/focus container.
-```
-
-#### Path B — Data-Driven Hero Extension
-```kotlin
-// :feature-vm — add a declarative action or section; both shells already render lists of these.
-sealed interface TitleAction {
-    val id: String
-    val labelRes: StringResource
-    val enabled: Boolean
-    data class Play(val episodeId: Long, override val enabled: Boolean = true) : TitleAction { ... }
-    data class ToggleLibrary(val inLibrary: Boolean, override val enabled: Boolean = true) : TitleAction { ... }
-}
-```
-
-#### Path C — New Dual-Shell Hero Screen
-1. Define `Route.NewHub` in `:navigation`.
-2. Implement pure `NewHubViewModel` (`StateFlow<NewHubUiState>`, `onAction`) in `:feature-vm`.
-3. Implement handheld UI in `:shell-mobile` and register `Route.NewHub` in `MobileRouteRegistry`.
-4. Implement 10-foot UI (using `YorinTheme` + `YorinFocusTokens` + `androidx.tv.material3`) in `:shell-tv` and register `Route.NewHub` in `TvRouteRegistry`.
-
----
+- **Shared utility:** Reuse one screen for both shells. Keep existing runtime-dependent screens in `:feature-runtime` until their dependencies can move. Use adaptive controls such as `YorinRow`, `YorinTextField`, `YorinSelect` and `YorinSheet`. Check specific capabilities such as `hasFilePicker` rather than detecting TV.
+- **Player or reader control:** Extend the relevant runtime HUD contract and implement the interaction in the corresponding shell renderers. Adding an action alone does not render it.
+- **Distinct handheld and TV experience:** Share state and actions, but implement each layout in its shell. For a new typed destination, define the route and its utility classification in `:navigation`, then wire the shared or shell-specific screens in `AppRouteRegistries.kt`. Check both registries and D-pad focus on entry and return.
 
 ## 5. Non-Negotiable Invariants & Visual Quality Bar
 
-### 5.1 Automated CI Guardrails (`:test:arch`)
-Enforced on every build via Konsist in `:test:arch` (staged allowlists permitted only during Waves 1–3; **0 allowlist entries** by end of Wave 4):
-1. **Zero form-factor leaks:** No `LocalIsTv` or `isTelevision()` anywhere outside `:design-system` and `:app` bootstrap (`DeepLinkRouterActivity`, `DeviceCapabilitiesFactory`).
-2. **Zero raw M3 overlays/inputs:** No `androidx.compose.material3.{AlertDialog, ModalBottomSheet, ExposedDropdownMenuBox, DropdownMenu, TextField, OutlinedTextField, Slider}` outside `:design-system`.
-3. **Strict shell isolation:** `:shell-mobile` never imports `:shell-tv` or `androidx.tv.*`; `:shell-tv` never imports `:shell-mobile`.
-4. **Pure ViewModels:** No `androidx.compose.ui.*`, `android.view.*`, or `LocalIsTv` in ViewModel / UiState / Action classes.
-5. **Zero compatibility shims:** Zero `TvPhoneScreen` or `TvPhonePage` wrappers anywhere.
+### 5.1 Automated Guardrails (Wave 1, `:test:arch`)
+
+`ArchitectureInvariantsTest` uses Konsist to inspect Kotlin files under `src/main` and checks selected Gradle scripts. These are the checks performed by `:test:arch:test`, not guarantees about every build or every possible dependency:
+
+1. **TV detection:** No `LocalIsTv` or `isTelevision` references outside `:design-system` and designated `:app` bootstrap files. No feature, shell or app code currently reads `LocalIsTv`. The test exempts bootstrap files for both names; only `isTelevision()` is needed there.
+2. **Material 3 overlays and inputs:** No direct `androidx.compose.material3` imports of `AlertDialog`, `ModalBottomSheet`, `ExposedDropdownMenuBox`, `DropdownMenu`, `TextField`, `OutlinedTextField` or `Slider` outside `:design-system`.
+3. **Shell isolation:** Checks prohibit cross-shell imports and dependencies, TV imports in mobile, and shell or TV imports in runtime and shared UI. Shared UI must not import `InputProfile` or `LocalInputProfile`. The app binds the shells without importing `androidx.tv` directly.
+4. **ViewModel imports:** Files declaring a class named `*ViewModel` or directly extending `ViewModel` must not import `androidx.compose.ui`, `android.view`, `LocalIsTv` or `isTelevision`. This applies to existing runtime ViewModels; it is not a blanket check of standalone state and action classes.
+5. **Removed shims:** No `TvPhoneScreen` or `TvPhonePage` references in production Kotlin.
 
 ### 5.2 Visual Quality Bar
-- **Screenshot matrix in `:design-system`:** Every adaptive `Yorin*` primitive has Roborazzi + Compose UI test coverage across `InputProfile.TOUCH` and `InputProfile.DPAD` and interaction states (`idle`, `focused`, `pressed`, `disabled`).
-- **Real busy backdrops for overlays:** `YorinDialog`, `YorinSheet`, and `YorinDropdownMenu` screenshots render over a populated two-pane Settings screen—never a blank canvas—so missing opaque surfaces or scrims fail immediately.
-- **Visual defect checklist (mandatory before sign-off):**
-  1. Overlays are opaque, have a scrim, and are centered/anchored on their own surface.
-  2. Nothing focusable has a clipped focus ring or clipped scale growth.
-  3. Sibling controls share identical shape and focus treatment from `YorinFocusTokens` (never per-call-site `indication = null` hacks).
-  4. Disabled controls visibly read as disabled.
-  5. All TV content respects `48.dp` horizontal / `27.dp` vertical overscan-safe margins.
-  6. Focus animations have unclipped ancestor bounds and do not force per-frame recomposition.
+
+`YorinPrimitivesScreenshotTest` in `:design-system` uses Roborazzi for touch and D-pad snapshots of representative controls in idle, focused, pressed and disabled states. Dialog, sheet and select snapshots use a populated Settings layout. `YorinFocusBehaviorTest` uses Compose tests for slider stepping and escape, tab selection, disabled controls, panel focus containment and navigation between panes. These are representative scenarios, not exhaustive coverage of every primitive or screen.
+
+Before sign-off, check opaque overlay surfaces and scrims, unclipped focus rings and scale animations, consistent sibling focus treatment, visible disabled states and keyboard behavior on D-pad entry. Use `YorinFocusTokens` for TV safe margins (`48.dp` horizontal, `27.dp` vertical) and focus styling.
