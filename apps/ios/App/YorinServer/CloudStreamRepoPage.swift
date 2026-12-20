@@ -42,6 +42,12 @@ struct CloudStreamExtensionRow: View {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     Text(message).font(.footnote).foregroundStyle(.orange)
                     Spacer(minLength: 4)
+                    if hub.restartable.contains(YorinServerHub.progressKey(serverID, ext.internalName)) {
+                        Button("Restart") { restart(CloudStreamRepoLogic.actions(for: ext)[0]) }
+                            .font(.footnote.weight(.semibold))
+                            .buttonStyle(.plain)
+                            .foregroundStyle(accent)
+                    }
                     Button("Try again") { start(CloudStreamRepoLogic.actions(for: ext)[0]) }
                         .font(.footnote.weight(.semibold))
                         .buttonStyle(.plain)
@@ -96,6 +102,10 @@ struct CloudStreamExtensionRow: View {
             }
             .controlSize(.small)
         }
+    }
+
+    private func restart(_ action: CloudStreamRepoLogic.Action) {
+        app.yorinServer.restartAndStart(action, serverID: serverID, repoUrl: repoUrl, extension: ext)
     }
 
     private func start(_ action: CloudStreamRepoLogic.Action) {
@@ -284,7 +294,7 @@ struct CloudStreamRepoPage: View {
                 _ = try await app.yorinServer.repos(now)
                 failure = nil
             } catch {
-                failure = error.localizedDescription
+                failure = app.yorinServer.describe(error, server: now).text
             }
         }
         loadedOnce = true

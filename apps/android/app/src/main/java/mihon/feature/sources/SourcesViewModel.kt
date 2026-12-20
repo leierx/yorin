@@ -12,6 +12,7 @@ import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.Extension
+import eu.kanade.tachiyomi.extension.model.awaitFinished
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.await
 import eu.kanade.tachiyomi.network.awaitSuccess
@@ -332,9 +333,9 @@ class SourcesViewModel(
     private suspend fun run(source: AvailableSource) {
         when (val origin = source.origin) {
             is SourceOrigin.Apk -> {
-                var last: ApkStep = ApkStep.Idle
-                extensionManager.installExtension(origin.extension).collect { last = it }
-                check(last != ApkStep.Error) { "Install failed" }
+                check(extensionManager.installExtension(origin.extension).awaitFinished() != ApkStep.Error) {
+                    "Install failed"
+                }
             }
             is SourceOrigin.Js -> jsManager.install(origin.info)
             is SourceOrigin.Aniyomi -> check(aniyomi.installNow(origin.extension) != ApkStep.Error) {
@@ -350,13 +351,7 @@ class SourcesViewModel(
     fun update(keys: Collection<String> = emptyList()) {
         viewModelScope.launch(Dispatchers.IO) {
             val wanted = state.value.updates.map { it.rowKey }.filter { keys.isEmpty() || it in keys }.toSet()
-            for (key in wanted) {
-                setStep(key, InstallStep.WORKING)
-                val ok = runCatching { updateOne(key) }
-                    .onFailure { if (it is CancellationException) throw it }
-                    .isSuccess
-                setStep(key, if (ok) InstallStep.DONE else InstallStep.FAILED)
-            }
+            runUpdates(wanted, ::setStep, ::updateOne)
             loadNovels()
         }
     }
@@ -368,7 +363,9 @@ class SourcesViewModel(
                 val installed =
                     (extensionManager.loadedExtensionsFlow.first() + extensionManager.notLoadedExtensionsFlow.first())
                         .firstOrNull { it.pkgName == pkg } ?: return
-                extensionManager.updateExtension(installed).collect {}
+                check(extensionManager.updateExtension(installed).awaitFinished() != ApkStep.Error) {
+                    "Update failed"
+                }
             }
             key.startsWith("js-ext:") -> {
                 val pkg = key.removePrefix("js-ext:")
@@ -938,5 +935,24 @@ class SourcesViewModel(
         const val PROBE_BYTES = 64
         const val MAX_BODY = 24 * 1024 * 1024
         val ACTIVE = setOf(InstallStep.QUEUED, InstallStep.WORKING)
+    }
+}
+
+/**
+ * Runs [update] for every key in turn: all rows show as waiting at once, and a failure marks its row without
+ * stopping the rest.
+ */
+internal suspend fun runUpdates(
+    keys: Collection<String>,
+    setStep: (String, InstallStep) -> Unit,
+    update: suspend (String) -> Unit,
+) {
+    keys.forEach { setStep(it, InstallStep.QUEUED) }
+    for (key in keys) {
+        setStep(key, InstallStep.WORKING)
+        val ok = runCatching { update(key) }
+            .onFailure { if (it is CancellationException) throw it }
+            .isSuccess
+        setStep(key, if (ok) InstallStep.DONE else InstallStep.FAILED)
     }
 }

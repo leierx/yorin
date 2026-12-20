@@ -42,105 +42,112 @@ class WhatsNewNotesTest {
     @Test
     fun `an update from 65 shows the final app ID notes as a list`() {
         whatsNewVersions(sinceVersion = 65) shouldBe
-            listOf(86, 85, 84, 83, 80, 79, 78, 77, 76, 75, 74, 73, 72, 71, 70, 69, 68, 67, 66)
+            listOf(87, 86, 85, 84, 83, 80, 79, 78, 77, 76, 75, 74, 73, 72, 71, 70, 69, 68, 67, 66)
         notesByVersion.first { it.first == 66 }.second.size shouldBe 4
     }
 
     @Test
     fun `an update from 66 shows only the first-launch fix`() {
         whatsNewVersions(sinceVersion = 66) shouldBe
-            listOf(86, 85, 84, 83, 80, 79, 78, 77, 76, 75, 74, 73, 72, 71, 70, 69, 68, 67)
+            listOf(87, 86, 85, 84, 83, 80, 79, 78, 77, 76, 75, 74, 73, 72, 71, 70, 69, 68, 67)
     }
 
     @Test
     fun `an update from 67 shows Find repositories and the closed beta`() {
         whatsNewVersions(sinceVersion = 67) shouldBe
-            listOf(86, 85, 84, 83, 80, 79, 78, 77, 76, 75, 74, 73, 72, 71, 70, 69, 68)
+            listOf(87, 86, 85, 84, 83, 80, 79, 78, 77, 76, 75, 74, 73, 72, 71, 70, 69, 68)
         notesByVersion.first { it.first == 68 }.second.size shouldBe 3
     }
 
     @Test
     fun `an update from 68 shows torrent streaming, servers, hub, live results, search, seasons, subtitles, fixes`() {
         whatsNewVersions(sinceVersion = 68) shouldBe
-            listOf(86, 85, 84, 83, 80, 79, 78, 77, 76, 75, 74, 73, 72, 71, 70, 69)
+            listOf(87, 86, 85, 84, 83, 80, 79, 78, 77, 76, 75, 74, 73, 72, 71, 70, 69)
         notesByVersion.first { it.first == 69 }.second.size shouldBe 13
     }
 
     @Test
     fun `an update from 69 shows Aniyomi extensions, category layouts, Show in library and repository links`() {
-        whatsNewVersions(sinceVersion = 69) shouldBe listOf(86, 85, 84, 83, 80, 79, 78, 77, 76, 75, 74, 73, 72, 71, 70)
+        whatsNewVersions(sinceVersion = 69) shouldBe
+            listOf(87, 86, 85, 84, 83, 80, 79, 78, 77, 76, 75, 74, 73, 72, 71, 70)
         notesByVersion.first { it.first == 70 }.second.size shouldBe 5
     }
 
     @Test
     fun `an update from 70 shows the library and extension install fixes`() {
-        whatsNewVersions(sinceVersion = 70) shouldBe listOf(86, 85, 84, 83, 80, 79, 78, 77, 76, 75, 74, 73, 72, 71)
+        whatsNewVersions(sinceVersion = 70) shouldBe listOf(87, 86, 85, 84, 83, 80, 79, 78, 77, 76, 75, 74, 73, 72, 71)
         notesByVersion.first { it.first == 71 }.second.size shouldBe 2
     }
 
     @Test
     fun `an update from 71 shows Manage sources`() {
-        whatsNewVersions(sinceVersion = 71) shouldBe listOf(86, 85, 84, 83, 80, 79, 78, 77, 76, 75, 74, 73, 72)
+        whatsNewVersions(sinceVersion = 71) shouldBe listOf(87, 86, 85, 84, 83, 80, 79, 78, 77, 76, 75, 74, 73, 72)
         notesByVersion.first { it.first == 72 }.second.size shouldBe 1
     }
 
     @Test
     fun `an update from 72 shows Novels and the rest of 0_22_13`() {
-        whatsNewVersions(sinceVersion = 72) shouldBe listOf(86, 85, 84, 83, 80, 79, 78, 77, 76, 75, 74, 73)
+        whatsNewVersions(sinceVersion = 72) shouldBe listOf(87, 86, 85, 84, 83, 80, 79, 78, 77, 76, 75, 74, 73)
         notesByVersion.first { it.first == 73 }.second.size shouldBe 6
     }
 
     @Test
     fun `an update from 73 shows Novels is now Books`() {
-        whatsNewVersions(sinceVersion = 73) shouldBe listOf(86, 85, 84, 83, 80, 79, 78, 77, 76, 75, 74)
+        whatsNewVersions(sinceVersion = 73) shouldBe listOf(87, 86, 85, 84, 83, 80, 79, 78, 77, 76, 75, 74)
         notesByVersion.first { it.first == 74 }.second.size shouldBe 1
     }
 
     @Test
     fun `an update from 74 shows the customizable title pages`() {
-        whatsNewVersions(sinceVersion = 74) shouldBe listOf(86, 85, 84, 83, 80, 79, 78, 77, 76, 75)
+        whatsNewVersions(sinceVersion = 74) shouldBe listOf(87, 86, 85, 84, 83, 80, 79, 78, 77, 76, 75)
         notesByVersion.first { it.first == 75 }.second.size shouldBe 2
     }
 
     @Test
     fun `an update from 75 shows Browse and Modes`() {
-        whatsNewVersions(sinceVersion = 75) shouldBe listOf(86, 85, 84, 83, 80, 79, 78, 77, 76)
+        whatsNewVersions(sinceVersion = 75) shouldBe listOf(87, 86, 85, 84, 83, 80, 79, 78, 77, 76)
         notesByVersion.first { it.first == 76 }.second.size shouldBe 2
     }
 
     @Test
     fun `an update from 76 shows removing a server`() {
-        whatsNewVersions(sinceVersion = 76) shouldBe listOf(86, 85, 84, 83, 80, 79, 78, 77)
+        whatsNewVersions(sinceVersion = 76) shouldBe listOf(87, 86, 85, 84, 83, 80, 79, 78, 77)
         notesByVersion.first { it.first == 77 }.second.size shouldBe 1
     }
 
     @Test
     fun `an update from 77 shows uninstalling extensions`() {
-        whatsNewVersions(sinceVersion = 77) shouldBe listOf(86, 85, 84, 83, 80, 79, 78)
+        whatsNewVersions(sinceVersion = 77) shouldBe listOf(87, 86, 85, 84, 83, 80, 79, 78)
         notesByVersion.first { it.first == 78 }.second.size shouldBe 1
     }
 
     @Test
     fun `an update from 80 shows CloudStream, Stremio, Yorin Server, library display, Contributors and fixes`() {
-        whatsNewVersions(sinceVersion = 80) shouldBe listOf(86, 85, 84, 83)
+        whatsNewVersions(sinceVersion = 80) shouldBe listOf(87, 86, 85, 84, 83)
         notesByVersion.first { it.first == 83 }.second.size shouldBe 6
     }
 
     @Test
     fun `an update from 83 shows the book reader, novel trackers and fixes`() {
-        whatsNewVersions(sinceVersion = 83) shouldBe listOf(86, 85, 84)
+        whatsNewVersions(sinceVersion = 83) shouldBe listOf(87, 86, 85, 84)
         notesByVersion.first { it.first == 84 }.second.size shouldBe 4
     }
 
     @Test
     fun `an update from 84 shows the add-on update, novel tracker logos and WebView`() {
-        whatsNewVersions(sinceVersion = 84) shouldBe listOf(86, 85)
+        whatsNewVersions(sinceVersion = 84) shouldBe listOf(87, 86, 85)
         notesByVersion.first { it.first == 85 }.second.size shouldBe 3
     }
 
     @Test
     fun `an update from 85 shows source icons, CloudStream for anime and the fixes`() {
-        whatsNewVersions(sinceVersion = 85) shouldBe listOf(86)
+        whatsNewVersions(sinceVersion = 85) shouldBe listOf(87, 86)
         notesByVersion.first { it.first == 86 }.second.size shouldBe 3
+    }
+
+    @Test
+    fun `an update from 86 shows the novel theme, Update all and the add-on install`() {
+        whatsNewVersions(sinceVersion = 86) shouldBe listOf(87)
+        notesByVersion.first { it.first == 87 }.second.size shouldBe 3
     }
 }

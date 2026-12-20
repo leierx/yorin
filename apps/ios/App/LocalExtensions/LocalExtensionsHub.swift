@@ -356,6 +356,31 @@ final class LocalExtensionsHub {
         }
     }
 
+    /// Stops the engine and starts it again (it can die while the app is in the background, with the runtime still
+    /// up). The stop is best effort: an older runtime may not know it.
+    func restartCloudStream() async -> (url: String, token: String)? {
+        if case .running = runtime {
+            _ = try? await jvm.call("server.stop", json: Data("{}".utf8))
+        }
+        return await startCloudStream()
+    }
+
+    /// Where the engine stands, for the message when it doesn't answer (YorinServerNoAnswer).
+    var noAnswerEngine: YorinServerNoAnswer.Engine {
+        guard enabled else { return .off }
+        if download.isBusy {
+            return .updating
+        }
+        if let cloudStreamError {
+            return .engineFailed(cloudStreamError)
+        }
+        switch runtime {
+        case let .failed(error): return .runtimeFailed(error)
+        case .running: return .running
+        default: return .starting
+        }
+    }
+
     /// Why the on-iPhone CloudStream engine last failed to start, if it did.
     private(set) var cloudStreamError: String?
 

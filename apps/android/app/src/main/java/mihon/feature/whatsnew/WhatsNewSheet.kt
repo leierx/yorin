@@ -819,6 +819,26 @@ internal val notesByVersion: List<Pair<Int, List<Highlight>>> = listOf(
             MR.strings.whats_new_86_fixes,
         ),
     ),
+    87 to listOf(
+        Highlight(
+            MaterialSymbols.Rounded.Storage,
+            Color(0xFF007AFF),
+            MR.strings.whats_new_87_theme_title,
+            MR.strings.whats_new_87_theme,
+        ),
+        Highlight(
+            MaterialSymbols.Rounded.Sync,
+            Color(0xFFFF9500),
+            MR.strings.whats_new_87_update_title,
+            MR.strings.whats_new_87_update,
+        ),
+        Highlight(
+            MaterialSymbols.Rounded.Download,
+            Color(0xFFAF52DE),
+            MR.strings.whats_new_87_addon_title,
+            MR.strings.whats_new_87_addon,
+        ),
+    ),
 )
 
 /** The notes to show: every release after [sinceVersion] (so a skipped update isn't missed), else the latest. */

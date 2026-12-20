@@ -191,6 +191,15 @@ final class YorinServerHub {
     /// app; nil when the beta is off or the runtime can't run it.
     @ObservationIgnored var startOnThisIPhone: (@MainActor () async -> (url: String, token: String)?)?
 
+    /// Stops and starts the engine on this iPhone again, set by the app.
+    @ObservationIgnored var restartOnThisIPhone: (@MainActor () async -> (url: String, token: String)?)?
+
+    /// Where the engine on this iPhone stands, set by the app; for the message when it doesn't answer.
+    @ObservationIgnored var engineOnThisIPhone: (@MainActor () -> YorinServerNoAnswer.Engine)?
+
+    /// Rows whose last failure was an engine on this iPhone that stopped: they offer Restart.
+    private(set) var restartable: Set<String> = []
+
     /// The CloudStream engine on this iPhone as a connected server ("This iPhone"): started and paired on first use.
     func connectOnThisIPhone() async -> YorinServerRecord? {
         // The add sheet starts the engine as soon as a CloudStream link is recognised and Add waits for the same
@@ -478,26 +487,94 @@ final class YorinServerHub {
         return CloudStreamRepoLogic.server(hosting: url, in: hosts).flatMap(server)
     }
 
-    /// Installs, updates or removes one extension with its progress on the row; failures stay on the row.
+    /// What to say when `error` is "no answer" from `record`: the engine's state on this iPhone, the server's name
+    /// elsewhere. Other errors keep their own text.
+    func describe(_ error: Error, server record: YorinServerRecord) -> YorinServerNoAnswer.Message {
+        guard YorinServerNoAnswer.isNoAnswer(error) else {
+            return YorinServerNoAnswer.Message(text: error.localizedDescription, canRestart: false)
+        }
+        return YorinServerNoAnswer.message(
+            isOnThisIPhone: record.isOnThisIPhone, serverName: record.name,
+            engine: engineOnThisIPhone?() ?? .starting
+        )
+    }
+
+    /// Stops the engine on this iPhone and starts it again, then pairs with it; false when it didn't come up.
+    @discardableResult
+    func restartEngineOnThisIPhone() async -> Bool {
+        guard let restartOnThisIPhone, let started = await restartOnThisIPhone() else { return false }
+        return await (try? connect(baseUrl: started.url, token: started.token, remoteID: nil)) != nil
+    }
+
+    /// Installs, updates or removes one extension with its progress on the row; failures stay on the row. On this
+    /// iPhone the engine is started first (waiting for the runtime), and an engine that doesn't answer is restarted
+    /// once before the action is tried again.
     func run(
         _ action: CloudStreamRepoLogic.Action, serverID: Int64, repoUrl: String, extension ext: YorinServerExtension
     ) async {
         guard let record = server(serverID) else { return }
         let key = Self.progressKey(serverID, ext.internalName)
         progress[key] = .working(action)
-        do {
+        restartable.remove(key)
+        func perform() async throws {
             if action == .remove {
                 try await uninstall(record, extension: ext)
             } else {
                 try await install(record, repoUrl: repoUrl, extension: ext)
             }
+        }
+        do {
+            if record.isOnThisIPhone, let startOnThisIPhone {
+                _ = await startOnThisIPhone()
+            }
+            do {
+                try await perform()
+            } catch where record.isOnThisIPhone && YorinServerNoAnswer.isNoAnswer(error) {
+                // The answer may have been lost while the engine was still converting and loading the extension:
+                // look at what it has before trying again, and restart it only when it really doesn't answer.
+                if let now = try? await repos(record),
+                   YorinServerNoAnswer.didFinish(action, internalName: ext.internalName, in: now) {
+                    let urls = urls(record)
+                    if let urls {
+                        await syncAddons(serverID, urls: urls)
+                    }
+                } else {
+                    let alive = await client.check(
+                        baseUrl: record.url, token: Self.token(serverID), savedRemoteId: record.remoteID
+                    ).state == .connected
+                    var ready = alive
+                    if !ready {
+                        ready = await restartEngineOnThisIPhone()
+                    }
+                    guard ready else { throw error }
+                    try await perform()
+                }
+            }
             progress[key] = nil
             let addonKey = action == .remove ? nil : addonKey(serverID: serverID, internalName: ext.internalName)
             notice = CloudStreamNotice(id: UUID(), name: ext.name, action: action, addonKey: addonKey)
         } catch {
-            progress[key] = .failed(error.localizedDescription)
+            let message = describe(error, server: record)
+            progress[key] = .failed(message.text)
+            if message.canRestart {
+                restartable.insert(key)
+            }
         }
         _ = try? await repos(record)
+    }
+
+    /// Restart on a failed row: restarts the engine on this iPhone, then runs the action again.
+    func restartAndStart(
+        _ action: CloudStreamRepoLogic.Action, serverID: Int64, repoUrl: String, extension ext: YorinServerExtension
+    ) {
+        let key = Self.progressKey(serverID, ext.internalName)
+        guard progress[key]?.workingText == nil else { return }
+        progress[key] = .working(action)
+        restartable.remove(key)
+        Task {
+            _ = await restartEngineOnThisIPhone()
+            await run(action, serverID: serverID, repoUrl: repoUrl, extension: ext)
+        }
     }
 
     /// Marks the row busy at once (before any await), so a second tap finds it busy, then runs the action.
@@ -570,6 +647,7 @@ final class YorinServerHub {
     /// Clears a row's failure (Try again or leaving the page).
     func dismissFailure(_ serverID: Int64, _ internalName: String) {
         let key = Self.progressKey(serverID, internalName)
+        restartable.remove(key)
         if case .failed = progress[key] {
             progress[key] = nil
         }

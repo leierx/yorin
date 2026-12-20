@@ -261,9 +261,20 @@ fun CloudStreamLinkHost(link: String, onDone: () -> Unit) {
     }
 }
 
-/** "CloudStream add-on not installed" with Install, under the add-ons that are paused. */
+/**
+ * "CloudStream add-on not installed" with Install, under the add-ons that are paused. While it downloads or installs
+ * it says which; when that failed it says so and offers Retry.
+ */
 @Composable
-fun CloudStreamBanner(paused: Int, installing: Boolean, onInstall: () -> Unit, modifier: Modifier = Modifier) {
+fun CloudStreamBanner(
+    paused: Int,
+    install: CompanionInstall,
+    sizeLabel: String?,
+    onInstall: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val installing = install == CompanionInstall.DOWNLOADING || install == CompanionInstall.INSTALLING
+    val failed = install == CompanionInstall.FAILED
     Row(
         modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(IosColors.Orange.copy(alpha = 0.14f))
             .padding(12.dp),
@@ -280,11 +291,26 @@ fun CloudStreamBanner(paused: Int, installing: Boolean, onInstall: () -> Unit, m
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            val line = when {
+                failed -> stringResource(MR.strings.cs_install_failed)
+                install == CompanionInstall.DOWNLOADING -> stringResource(MR.strings.cs_downloading_addon)
+                install == CompanionInstall.INSTALLING -> stringResource(MR.strings.cs_installing_addon)
+                else -> sizeLabel?.let { stringResource(MR.strings.cs_banner_size, it) }
+            }
+            line?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (failed) IosColors.Red else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         if (installing) {
             CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         } else {
-            TextButton(onClick = onInstall) { Text(stringResource(MR.strings.action_install)) }
+            TextButton(onClick = onInstall) {
+                Text(stringResource(if (failed) MR.strings.action_retry else MR.strings.cs_install))
+            }
         }
     }
 }

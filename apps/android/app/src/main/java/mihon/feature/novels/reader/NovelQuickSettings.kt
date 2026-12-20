@@ -54,7 +54,6 @@ import mihon.icons.materialsymbols.rounded.Add
 import mihon.icons.materialsymbols.rounded.Check
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.theme.IosColors
 
 private val SheetBackground = Color(0xFF1C1C20)
 private val Secondary = Color.White.copy(alpha = 0.72f)
@@ -121,13 +120,13 @@ private fun Tabs(selected: Int, onSelect: (Int) -> Unit) {
             ) {
                 Text(
                     label,
-                    color = if (on) IosColors.Novels else Secondary,
+                    color = if (on) NovelAccent else Secondary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                 )
                 Box(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(if (on) 3.dp else 1.dp)
-                        .background(if (on) IosColors.Novels else Color.White.copy(alpha = 0.12f)),
+                        .background(if (on) NovelAccent else Color.White.copy(alpha = 0.12f)),
                 )
             }
         }
@@ -151,7 +150,7 @@ private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
             .clip(RoundedCornerShape(20.dp))
             .then(
                 if (selected) {
-                    Modifier.background(IosColors.Novels.copy(alpha = 0.33f))
+                    Modifier.background(NovelAccent.copy(alpha = 0.33f))
                 } else {
                     Modifier.border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
                 },
@@ -222,9 +221,9 @@ private fun ReadingTab(
             checked = settings.keepAwake,
             onCheckedChange = { change("keepAwake", it) },
             colors = SwitchDefaults.colors(
-                checkedTrackColor = IosColors.Novels,
+                checkedTrackColor = NovelAccent,
                 checkedThumbColor = Color.White,
-                checkedBorderColor = IosColors.Novels,
+                checkedBorderColor = NovelAccent,
             ),
         )
     }
@@ -287,9 +286,9 @@ private fun ColoursTab(settings: NovelReaderSettings, change: (String, Any) -> U
             checked = settings.bool("followSystem"),
             onCheckedChange = { change("followSystem", it) },
             colors = SwitchDefaults.colors(
-                checkedTrackColor = IosColors.Novels,
+                checkedTrackColor = NovelAccent,
                 checkedThumbColor = Color.White,
-                checkedBorderColor = IosColors.Novels,
+                checkedBorderColor = NovelAccent,
             ),
         )
     }
@@ -335,8 +334,8 @@ private fun AccentSlider(
         },
         valueRange = range,
         colors = SliderDefaults.colors(
-            thumbColor = IosColors.Novels,
-            activeTrackColor = IosColors.Novels,
+            thumbColor = NovelAccent,
+            activeTrackColor = NovelAccent,
             inactiveTrackColor = Color.White.copy(alpha = 0.12f),
         ),
         modifier = modifier.semantics { contentDescription = description },
@@ -396,7 +395,7 @@ private fun Themes(settings: NovelReaderSettings, change: (String, Any) -> Unit)
                     .background(fill)
                     .border(
                         2.dp,
-                        if (on) IosColors.Novels else Color.White.copy(alpha = 0.18f),
+                        if (on) NovelAccent else Color.White.copy(alpha = 0.18f),
                         CircleShape,
                     )
                     .selectable(on, role = Role.RadioButton, onClick = { change("theme", theme.id) })

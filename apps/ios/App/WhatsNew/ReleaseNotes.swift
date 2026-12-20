@@ -39,6 +39,7 @@ struct ReleaseNotes: Identifiable, Equatable {
     /// Newest first.
     static var all: [ReleaseNotes] {
         [
+            cloudStreamInstalls2026,
             sourceKinds2026,
             discordNovels2026,
             iphoneExtensions2026,
@@ -621,6 +622,35 @@ extension ReleaseNotes {
                     color: .purple,
                     title: "One switch per mode",
                     detail: "Settings › Modes turns Manga, Anime, Movies & TV and Books on or off."
+                ),
+            ]
+        )
+    }
+}
+
+extension ReleaseNotes {
+    /// 0.22.27: Install on this iPhone waits for the engine; extension runtime 6 accepts outdated repository checksums.
+    private static var cloudStreamInstalls2026: ReleaseNotes {
+        ReleaseNotes(
+            id: "2026-12-cloudstream-installs",
+            version: "0.22.27",
+            title: "CloudStream installs that work",
+            date: DateComponents(year: 2026, month: 12),
+            highlights: [
+                Highlight(
+                    systemImage: "arrow.down.circle.fill",
+                    color: .blue,
+                    title: "Install on this iPhone just works",
+                    detail: "Run extensions on this iPhone starts the engine and waits for it, so the first install "
+                        + "no longer needs Try again. A stopped engine restarts once, and you see clear messages with "
+                        + "a Restart button."
+                ),
+                Highlight(
+                    systemImage: "puzzlepiece.extension.fill",
+                    color: .purple,
+                    title: "More CloudStream extensions install",
+                    detail: "Extensions whose repository lists an outdated checksum install again. The app downloads "
+                        + "the new engine once at launch and keeps your extensions."
                 ),
             ]
         )

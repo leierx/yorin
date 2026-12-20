@@ -65,6 +65,8 @@ data class CloudStreamState(
     val versionName: String = "",
     /** The version code Yorin needs. */
     val requiredVersionCode: Long = CloudStreamContract.MIN_ADDON_VERSION_CODE,
+    /** The add-on's download size in bytes, once known. */
+    val addonBytes: Long? = null,
 ) {
     /** The installed add-on is older than Yorin needs: every CloudStream entry point asks for the update first. */
     val updateRequired: Boolean get() = CloudStreamRequirement.updateRequired(versionCode, requiredVersionCode)
@@ -142,6 +144,25 @@ class CloudStreamCompanion(
         refreshRequirement()
         refreshInstalled()
         if (flow.value.requiredVersionCode != before) reconcile()
+        if (!flow.value.installed) refreshAddonSize()
+    }
+
+    /** The add-on's download size, from the file's headers, so the install button can say what it will download. */
+    private suspend fun refreshAddonSize() {
+        if (flow.value.addonBytes != null) return
+        val bytes = withContext(Dispatchers.IO) {
+            try {
+                client.newCall(Request.Builder().url(CloudStreamContract.apkUrl(nightly)).head().build()).await()
+                    .use { response ->
+                        if (response.isSuccessful) response.header("Content-Length")?.toLongOrNull() else null
+                    }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }
+        flow.update { it.copy(addonBytes = bytes) }
     }
 
     /** The app went to the background: the bind is let go after a while, so a short switch away keeps the server. */
@@ -267,20 +288,12 @@ class CloudStreamCompanion(
         var last: InstallStep = InstallStep.Idle
         try {
             val own = ownSigningKeys()
-            extensions.installAnimeExtension(
+            last = extensions.installAnimeExtension(
                 pkgName = packageName,
                 apkUrl = CloudStreamContract.apkUrl(nightly),
                 storeName = "Yorin",
                 signingKeys = own,
-            ).collect { step ->
-                last = step
-                val stage = when (step) {
-                    InstallStep.Installing -> CompanionInstall.INSTALLING
-                    InstallStep.Pending, InstallStep.Downloading -> CompanionInstall.DOWNLOADING
-                    else -> null
-                }
-                if (stage != null) flow.update { it.copy(companion = stage) }
-            }
+            ).awaitCompanionInstall(DOWNLOAD_TIMEOUT_MS) { stage -> flow.update { it.copy(companion = stage) } }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -530,6 +543,9 @@ class CloudStreamCompanion(
     private companion object {
         const val RELEASE_AFTER_MS = 30_000L
         const val MAX_BODY = 4 * 1024 * 1024
+
+        /** The download may take this long before the install shows an error and Retry. */
+        const val DOWNLOAD_TIMEOUT_MS = 5 * 60 * 1000L
         val json = Json { ignoreUnknownKeys = true }
     }
 }

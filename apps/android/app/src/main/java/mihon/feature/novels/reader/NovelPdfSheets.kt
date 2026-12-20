@@ -59,7 +59,6 @@ import mihon.feature.novels.PdfTheme
 import mihon.feature.novels.PdfView
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.theme.IosColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -247,7 +246,7 @@ private fun PdfContentsList(model: NovelPdfModel) {
                 Text(
                     entry.title,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = if (i == here) IosColors.Novels else MaterialTheme.colorScheme.onSurface,
+                    color = if (i == here) NovelAccent else MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -298,7 +297,7 @@ private fun PdfThumbnails(model: NovelPdfModel, book: PdfBook) {
                             if (here) {
                                 BorderStroke(
                                     2.dp,
-                                    IosColors.Novels,
+                                    NovelAccent,
                                 )
                             } else {
                                 BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -318,7 +317,7 @@ private fun PdfThumbnails(model: NovelPdfModel, book: PdfBook) {
                 Text(
                     "${index + 1}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (here) IosColors.Novels else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (here) NovelAccent else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }

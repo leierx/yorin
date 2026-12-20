@@ -48,6 +48,7 @@ import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import mihon.feature.media.cloudstream.CloudStreamExtension
 import mihon.feature.media.cloudstream.ExtensionStep
+import mihon.feature.media.cloudstream.addonSizeLabel
 import mihon.feature.media.cloudstream.stepKey
 import mihon.feature.sources.focusRing
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -154,9 +155,19 @@ class CloudStreamRepoScreen(private val url: String) : Screen() {
                 }
                 item(key = "status") {
                     Text(
-                        stringResource(if (ready) MR.strings.cs_repo_runs_in else MR.strings.cs_repo_away),
+                        stringResource(
+                            when {
+                                ready -> MR.strings.cs_repo_runs_in
+                                !state.installed -> MR.strings.cs_repo_not_installed
+                                else -> MR.strings.cs_repo_away
+                            },
+                        ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (ready) MaterialTheme.colorScheme.onSurfaceVariant else IosColors.Orange,
+                        color = if (ready || !state.installed) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            IosColors.Orange
+                        },
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                     )
                 }
@@ -164,8 +175,8 @@ class CloudStreamRepoScreen(private val url: String) : Screen() {
                     item(key = "banner") {
                         CloudStreamBanner(
                             paused = repo.installedCount,
-                            installing = state.companion != mihon.feature.media.cloudstream.CompanionInstall.IDLE &&
-                                state.companion != mihon.feature.media.cloudstream.CompanionInstall.FAILED,
+                            install = state.companion,
+                            sizeLabel = addonSizeLabel(state.addonBytes),
                             onInstall = { scope.launch { companion.installCompanion() } },
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         )

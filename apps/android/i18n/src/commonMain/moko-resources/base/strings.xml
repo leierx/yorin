@@ -3393,6 +3393,12 @@
     <string name="whats_new_86_anime">CloudStream extensions made for anime show up in Anime, in search and in Watching from. Anime sources group a long episode list into seasons.</string>
     <string name="whats_new_86_fixes_title">Search and switching fixes</string>
     <string name="whats_new_86_fixes">A source search that hangs stops after 25 seconds instead of spinning forever, and switching a source no longer fails with a database error.</string>
+    <string name="whats_new_87_theme_title">Novel reader follows your theme</string>
+    <string name="whats_new_87_theme">The novel reader\'s bar, slider and panels use your app theme colour instead of always gold.</string>
+    <string name="whats_new_87_update_title">Update all in one tap</string>
+    <string name="whats_new_87_update">Update all in Sources updates every extension in one tap instead of stopping after the first.</string>
+    <string name="whats_new_87_addon_title">CloudStream add-on install</string>
+    <string name="whats_new_87_addon">The install no longer spins forever: it has an Install add-on button with the download size, progress, and an error with Retry.</string>
     <string name="whats_new_83_cloudstream_title">CloudStream extensions</string>
     <string name="whats_new_83_cloudstream">Add a CloudStream repository and Yorin offers to install the Yorin CloudStream add-on. Backups keep your CloudStream repositories and extensions.</string>
     <string name="whats_new_83_stremio_title">Import from Stremio</string>
@@ -4389,6 +4395,9 @@
     <string name="cs_install">Install add-on</string>
     <string name="cs_not_now">Not now</string>
     <string name="cs_open_source">Open source (GPL-3.0) · Not affiliated with CloudStream</string>
+    <string name="cs_banner_size">Download %1$s</string>
+    <string name="cs_repo_not_installed">Install the CloudStream add-on to list and run this repository\'s extensions.</string>
+    <string name="cs_downloading_addon">Downloading the add-on…</string>
     <string name="cs_installing_addon">Installing the add-on…</string>
     <string name="cs_install_failed">The add-on couldn\'t be installed. Check your connection and try again.</string>
     <string name="cs_update_title">Update the CloudStream add-on</string>

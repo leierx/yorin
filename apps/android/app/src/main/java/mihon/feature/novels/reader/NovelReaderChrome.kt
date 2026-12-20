@@ -82,7 +82,6 @@ import mihon.icons.materialsymbols.roundedfilled.Pause
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.theme.IosColors
 import kotlin.math.roundToInt
 
 private val slide = tween<IntOffset>(200)
@@ -319,7 +318,7 @@ private fun NovelIconBar(
             Icon(
                 MaterialSymbols.Rounded.ScreenRotation,
                 stringResource(MR.strings.rotation_type),
-                tint = if (rotationLocked) IosColors.Novels else Color.White,
+                tint = if (rotationLocked) NovelAccent else Color.White,
             )
         }
         IconButton(onClick = actions.onSettings) {
@@ -345,7 +344,7 @@ private fun NovelAutoScrollBar(model: NovelReaderModel, onClose: () -> Unit) {
                 stringResource(
                     if (model.autoRunning) MR.strings.novels_rs_auto_stop else MR.strings.novels_rs_auto_start,
                 ),
-                tint = IosColors.Novels,
+                tint = NovelAccent,
             )
         }
         Text(
@@ -479,8 +478,8 @@ internal fun NovelReadAloudPanel(model: NovelReaderModel) {
                     modifier = Modifier.size(64.dp),
                     shape = RoundedCornerShape(20.dp),
                     colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = IosColors.Novels,
-                        contentColor = Color(0xFF160F2A),
+                        containerColor = NovelAccent,
+                        contentColor = OnNovelAccent,
                     ),
                 ) {
                     Icon(
@@ -503,7 +502,7 @@ internal fun NovelReadAloudPanel(model: NovelReaderModel) {
                         if (model.sleepMinutes >
                             0
                         ) {
-                            IosColors.Novels.copy(alpha = 0.35f)
+                            NovelAccent.copy(alpha = 0.35f)
                         } else {
                             Color.White.copy(alpha = 0.1f)
                         },
@@ -534,6 +533,7 @@ internal fun Scrubber(
     onChange: (Double, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val accent = NovelAccent
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(0f) }
     var width by remember { mutableFloatStateOf(1f) }
@@ -581,7 +581,7 @@ internal fun Scrubber(
             val track = 8.dp.toPx()
             val x = pad + span * shown.toFloat().coerceIn(0f, 1f)
             drawLine(text.copy(alpha = 0.12f), Offset(pad, y), Offset(pad + span, y), track, StrokeCap.Round)
-            drawLine(IosColors.Novels, Offset(pad, y), Offset(x, y), track, StrokeCap.Round)
+            drawLine(accent, Offset(pad, y), Offset(x, y), track, StrokeCap.Round)
             ticks.forEach { tick ->
                 val tx = pad + span * tick.toFloat()
                 drawLine(
@@ -594,7 +594,7 @@ internal fun Scrubber(
             val thumbW = 4.dp.toPx()
             val thumbH = 24.dp.toPx()
             drawRoundRect(
-                IosColors.Novels,
+                accent,
                 topLeft = Offset(x - thumbW / 2, y - thumbH / 2),
                 size = Size(thumbW, thumbH),
                 cornerRadius = CornerRadius(thumbW / 2),
@@ -603,13 +603,13 @@ internal fun Scrubber(
         if (dragging) {
             Text(
                 text = label(shown),
-                color = Color.Black,
+                color = OnNovelAccent,
                 style = MaterialTheme.typography.labelSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .offset(y = (-34).dp)
-                    .background(IosColors.Novels, RoundedCornerShape(6.dp))
+                    .background(NovelAccent, RoundedCornerShape(6.dp))
                     .padding(horizontal = 8.dp, vertical = 3.dp),
             )
         }

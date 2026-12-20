@@ -583,8 +583,8 @@ private fun TypeSection(
         if (mode == MediaMode.MOVIES_TV && pausedAddons > 0 && !cloud.installed) {
             CloudStreamBanner(
                 paused = pausedAddons,
-                installing = cloud.companion == CompanionInstall.DOWNLOADING ||
-                    cloud.companion == CompanionInstall.INSTALLING,
+                install = cloud.companion,
+                sizeLabel = mihon.feature.media.cloudstream.addonSizeLabel(cloud.addonBytes),
                 onInstall = onInstallCloud,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             )
