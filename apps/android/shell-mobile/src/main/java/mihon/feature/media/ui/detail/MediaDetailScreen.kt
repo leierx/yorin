@@ -5,7 +5,6 @@ import android.webkit.WebSettings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -247,8 +246,7 @@ class MediaDetailScreen(
             pendingChallenge?.let { passed ->
                 pendingChallenge = null
                 val userAgent = runCatching { WebSettings.getDefaultUserAgent(context) }.getOrNull()
-                viewModel.host?.challengePassed(passed, userAgent)
-                viewModel.load()
+                viewModel.onChallengePassed(passed, userAgent)
             }
         }
 
@@ -683,15 +681,13 @@ private fun Sheets(
         )
     }
     val context = LocalContext.current
-    val torrentPreferences = remember { context.appGraph.torrentPreferences }
-    // The first torrent the user picks waits for the P2P warning.
     PrefetchSourceIcons(state.watchChoices)
     var torrentWarning by remember { mutableStateOf<Pair<EpisodeRow, MediaStream>?>(null) }
     torrentWarning?.let { (row, stream) ->
         TorrentWarningDialog(
             onConfirm = {
                 torrentWarning = null
-                torrentPreferences.warningSeen.set(true)
+                viewModel.markTorrentWarningSeen()
                 play(row, stream)
             },
             onDismissRequest = { torrentWarning = null },
@@ -722,7 +718,7 @@ private fun Sheets(
         val onPick: (MediaStream) -> Unit = { stream ->
             onPickerDone()
             viewModel.rememberPlaySource(stream)
-            if (stream.torrent != null && !torrentPreferences.warningSeen.get()) {
+            if (viewModel.needsTorrentWarning(stream)) {
                 torrentWarning = row to stream
             } else {
                 play(row, stream)

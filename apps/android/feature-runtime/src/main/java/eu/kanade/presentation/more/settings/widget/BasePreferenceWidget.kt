@@ -29,14 +29,12 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.more.settings.LocalPreferenceHighlighted
 import eu.kanade.presentation.more.settings.LocalPreferenceMinHeight
 import kotlinx.coroutines.delay
 import tachiyomi.presentation.core.util.TvFocusedRowColors
 import tachiyomi.presentation.core.util.TvRowFocus
-import yorin.designsystem.components.yorinFocusKey
-import yorin.designsystem.theme.LocalDeviceCapabilities
+import tachiyomi.presentation.core.util.tvFocusKey
 import kotlin.time.Duration.Companion.seconds
 
 @Composable
@@ -52,11 +50,11 @@ internal fun BasePreferenceWidget(
     val contentAlpha = if (enabled) 1f else DisabledAlpha
     val highlighted = LocalPreferenceHighlighted.current
     val minHeight = LocalPreferenceMinHeight.current
-    val focusKey = if (enabled && onClick != null && !title.isNullOrBlank()) Modifier.yorinFocusKey(title) else Modifier
+    val focusKey = if (enabled && onClick != null && !title.isNullOrBlank()) Modifier.tvFocusKey(title) else Modifier
     val rowFocus = remember { TvRowFocus() }
     TvFocusedRowColors(rowFocus.focused) {
         Row(
-            modifier = rowFocus.observe(LocalDeviceCapabilities.current.isDpad)
+            modifier = rowFocus.observe()
                 .then(modifier)
                 .highlightBackground(highlighted)
                 .sizeIn(minHeight = minHeight)

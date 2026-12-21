@@ -3,7 +3,6 @@ package mihon.feature.sources
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -19,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import mihon.app.di.appGraph
@@ -29,6 +27,7 @@ import mihon.feature.managesources.ManagedItem
 import mihon.feature.managesources.ManagedRef
 import mihon.feature.managesources.settingsScreen
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.AdaptiveSheet
 import tachiyomi.presentation.core.components.GroupedRow
 import tachiyomi.presentation.core.components.GroupedSwitchRow
 import tachiyomi.presentation.core.i18n.pluralStringResource

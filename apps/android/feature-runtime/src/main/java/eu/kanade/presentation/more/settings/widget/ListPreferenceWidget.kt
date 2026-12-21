@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -29,10 +28,10 @@ import tachiyomi.presentation.core.components.material.AlertDialog
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.TvFocusedRowColors
 import tachiyomi.presentation.core.util.TvRowFocus
+import tachiyomi.presentation.core.util.rememberAdaptiveListState
 import tachiyomi.presentation.core.util.rememberOpening
 import tachiyomi.presentation.core.util.tvFocusOnEnter
 import tachiyomi.presentation.core.util.tvInitialFocus
-import yorin.designsystem.theme.LocalDeviceCapabilities
 
 @Composable
 fun <T> ListPreferenceWidget(
@@ -74,7 +73,6 @@ fun <T> ListPreferenceDialog(
     onDismissRequest: () -> Unit,
     message: String? = null,
 ) {
-    val dpad = LocalDeviceCapabilities.current.isDpad
     val focusSelected = rememberOpening()
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -85,9 +83,7 @@ fun <T> ListPreferenceDialog(
                 if (message != null) PreferenceDialogMessage(message)
                 Box(modifier = Modifier.weight(1f, fill = false)) {
                     // On TV the selected entry takes focus, so it has to be composed.
-                    val state = rememberLazyListState(
-                        if (dpad) entries.keys.indexOf(value).coerceAtLeast(0) else 0,
-                    )
+                    val state = rememberAdaptiveListState(entries.keys.indexOf(value))
                     ScrollbarLazyColumn(state = state) {
                         entries.forEach { current ->
                             val isSelected = value == current.key
@@ -134,7 +130,7 @@ private fun DialogRow(
     TvFocusedRowColors(rowFocus.focused) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = rowFocus.observe(LocalDeviceCapabilities.current.isDpad)
+            modifier = rowFocus.observe()
                 .then(modifier)
                 .clip(MaterialTheme.shapes.small)
                 .then(rowFocus.fill())

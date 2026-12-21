@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -15,14 +14,17 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
@@ -56,20 +58,18 @@ import org.robolectric.shadows.ShadowDrawable
 import org.robolectric.shadows.ShadowLooper
 import org.robolectric.util.reflector.Direct
 import org.robolectric.util.reflector.ForType
+import tachiyomi.presentation.core.components.SegmentedPicker
+import tachiyomi.presentation.core.components.TwoPanelBox
+import tachiyomi.presentation.core.components.material.AlertDialog
+import tachiyomi.presentation.core.components.material.Scaffold
 import yorin.core.capabilities.DeviceCapabilities
 import yorin.designsystem.components.YorinButton
-import yorin.designsystem.components.YorinChip
-import yorin.designsystem.components.YorinDialogSurface
-import yorin.designsystem.components.YorinOutlinedButton
+import yorin.designsystem.components.YorinDropdownMenu
+import yorin.designsystem.components.YorinDropdownMenuItem
 import yorin.designsystem.components.YorinRow
-import yorin.designsystem.components.YorinScaffold
-import yorin.designsystem.components.YorinSelect
-import yorin.designsystem.components.YorinSheetSurface
+import yorin.designsystem.components.YorinSheet
 import yorin.designsystem.components.YorinSlider
-import yorin.designsystem.components.YorinTabs
-import yorin.designsystem.components.YorinTextButton
 import yorin.designsystem.components.YorinTextField
-import yorin.designsystem.components.YorinTwoPane
 import yorin.designsystem.theme.YorinTheme
 import java.time.Duration
 
@@ -128,16 +128,12 @@ class YorinPrimitivesScreenshotTest {
                 LaunchedEffect(mode, useKeyboard) {
                     if (useKeyboard) mode.requestInputMode(InputMode.Keyboard)
                 }
-                YorinScaffold(title = "Reader") { padding ->
+                Scaffold(topBar = { TopAppBar(title = { Text("Reader") }) }) { padding ->
                     Column(
                         Modifier.padding(padding).widthIn(max = 600.dp).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            YorinButton({}, Modifier.testTag("button"), enabled) { Text("Apply") }
-                            YorinOutlinedButton({}, Modifier.testTag("outlined"), enabled) { Text("Reset") }
-                            YorinChip(true, {}, { Text("Auto") }, Modifier.testTag("chip"), enabled)
-                        }
+                        YorinButton({}, Modifier.testTag("button"), enabled) { Text("Apply") }
                         YorinRow(
                             "Page layout",
                             {},
@@ -148,7 +144,14 @@ class YorinPrimitivesScreenshotTest {
                         YorinTextField("Night", {}, Modifier.fillMaxWidth().testTag("field"), enabled, label = "Preset")
                         Text("Brightness")
                         YorinSlider(0.6f, {}, Modifier.testTag("slider"), enabled)
-                        YorinTabs(listOf("Page", "Strip", "Spread"), 0, {}, enabled = enabled)
+                        var index by remember { mutableIntStateOf(0) }
+                        SegmentedPicker(
+                            listOf("Page", "Strip", "Spread"),
+                            index,
+                            { index = it },
+                            selectOnFocus = true,
+                            enabled = enabled,
+                        )
                     }
                 }
             }
@@ -166,9 +169,17 @@ class YorinPrimitivesScreenshotTest {
         }
         capture("idle")
         compose.runOnIdle { useKeyboard = true }
-        for (tag in listOf("button", "outlined", "chip", "row", "field", "slider", "tabs")) {
-            val node = if (tag == "tabs") compose.onNodeWithText("Strip") else compose.onNodeWithTag(tag)
-            node.requestFocus().assertIsFocused()
+        for (tag in listOf("button", "row", "field", "slider", "tabs")) {
+            val node = if (tag == "tabs") {
+                if (device.isDpad) {
+                    compose.onNodeWithText("Page").requestFocus().performKeyInput { pressKey(Key.DirectionRight) }
+                }
+                compose.onNodeWithText("Strip")
+            } else {
+                compose.onNodeWithTag(tag)
+            }
+            if (!(tag == "tabs" && device.isDpad)) node.requestFocus()
+            node.assertIsFocused()
             capture("$tag-focused")
             if (device.isDpad && tag != "slider") {
                 node.performKeyInput { keyDown(Key.DirectionCenter) }
@@ -194,25 +205,22 @@ class YorinPrimitivesScreenshotTest {
                 val mode = LocalInputModeManager.current
                 LaunchedEffect(mode) { if (device.isDpad) mode.requestInputMode(InputMode.Keyboard) }
                 Box(Modifier.fillMaxSize()) {
-                    YorinScaffold(title = "Settings") { padding ->
-                        YorinTwoPane(
-                            showDetail = true,
+                    Scaffold(topBar = { TopAppBar(title = { Text("Settings") }) }) { padding ->
+                        TwoPanelBox(
+                            startContent = { SettingsList("Library") },
+                            endContent = { SettingsList("Appearance") },
                             modifier = Modifier.padding(padding),
-                            list = { SettingsList("Library") },
-                        ) {
-                            SettingsList("Appearance")
-                        }
+                        )
                     }
                     when (overlay) {
-                        "dialog" -> YorinDialogSurface(
+                        "dialog" -> AlertDialog(
                             onDismissRequest = {},
-                            title = "Restore defaults?",
+                            title = { Text("Restore defaults?") },
+                            text = { Text("Your custom reading preferences will be reset on this device.") },
                             confirmButton = { YorinButton({}) { Text("Restore") } },
-                            dismissButton = { YorinTextButton({}) { Text("Cancel") } },
-                        ) {
-                            Text("Your custom reading preferences will be reset on this device.")
-                        }
-                        "sheet" -> YorinSheetSurface({}) {
+                            dismissButton = { TextButton({}) { Text("Cancel") } },
+                        )
+                        "sheet" -> YorinSheet(onDismissRequest = {}) {
                             Text(
                                 "Reading mode",
                                 Modifier.padding(16.dp),
@@ -242,11 +250,7 @@ class YorinPrimitivesScreenshotTest {
             }
             compose.mainClock.advanceTimeBy(400)
             compose.waitForIdle()
-            if (state == "select") {
-                captureScreenRoboImage(file(device, state))
-            } else {
-                compose.onRoot().captureRoboImage(file(device, state))
-            }
+            captureScreenRoboImage(file(device, state))
         }
     }
 
@@ -256,7 +260,24 @@ class YorinPrimitivesScreenshotTest {
         Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(heading, style = MaterialTheme.typography.headlineSmall)
             if (heading == "Appearance") {
-                YorinSelect("Color theme", listOf("Midnight", "Sunrise", "Forest", "Ocean"), 0, {})
+                val themes = listOf("Midnight", "Sunrise", "Forest", "Ocean")
+                var selected by remember { mutableStateOf(themes.first()) }
+                var expanded by remember { mutableStateOf(false) }
+                Box {
+                    YorinRow("Color theme", { expanded = true }, subtitle = selected)
+                    YorinDropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+                        themes.forEach { theme ->
+                            YorinDropdownMenuItem(
+                                label = theme,
+                                selected = theme == selected,
+                                onClick = {
+                                    selected = theme
+                                    expanded = false
+                                },
+                            )
+                        }
+                    }
+                }
             }
             val items = listOf("Reader", "Downloads", "Tracking", "Navigation", "Privacy", "Backups", "Advanced")
             items.forEachIndexed { index, item ->

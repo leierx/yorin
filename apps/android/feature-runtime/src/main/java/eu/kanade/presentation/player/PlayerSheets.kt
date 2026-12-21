@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -26,7 +24,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -35,10 +32,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,7 +59,6 @@ import mihon.feature.media.core.SubtitleCat
 import mihon.feature.media.core.SubtitleLanguageFilter
 import mihon.feature.media.core.offerTorrent
 import mihon.feature.media.switcher.SourceLabel
-import mihon.feature.media.switcher.WatchSourceKind
 import mihon.feature.media.switcher.label
 import mihon.feature.media.ui.detail.StreamFilterChips
 import mihon.feature.media.ui.detail.StreamGroups
@@ -86,11 +78,11 @@ import mihon.icons.materialsymbols.roundedfilled.CheckCircle
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.util.TvFocusedRow
 import tachiyomi.presentation.core.util.TvRowFocus
 import tachiyomi.presentation.core.util.collectAsState
 import yorin.designsystem.components.YorinSlider
 import yorin.designsystem.theme.LocalDeviceCapabilities
+import yorin.designsystem.theme.YorinFocusTokens
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
@@ -241,9 +233,9 @@ private fun CheckRow(
     val tv = !LocalDeviceCapabilities.current.supportsTouchGestures
     val shape = RoundedCornerShape(if (tv) 9.dp else 12.dp)
     val rowFocus = remember { TvRowFocus() }
-    val content = if (rowFocus.focused) TvFocusedRow.Content else Color.White
+    val content = if (rowFocus.focused) YorinFocusTokens.FocusContent else Color.White
     Row(
-        modifier = rowFocus.observe(tv)
+        modifier = rowFocus.observe()
             .fillMaxWidth()
             .clip(shape)
             .background(Color.White.copy(alpha = if (selected) 0.14f else 0.06f))
@@ -291,7 +283,7 @@ private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Un
     val shape = RoundedCornerShape(9.dp)
     val rowFocus = remember { TvRowFocus() }
     Row(
-        modifier = rowFocus.observe(tv)
+        modifier = rowFocus.observe()
             .fillMaxWidth()
             .then(if (tv) Modifier.clip(shape).background(Color.White.copy(alpha = 0.06f)) else Modifier)
             .then(rowFocus.fill())
@@ -301,7 +293,7 @@ private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Un
     ) {
         Text(
             title,
-            color = if (rowFocus.focused) TvFocusedRow.Content else Color.Unspecified,
+            color = if (rowFocus.focused) YorinFocusTokens.FocusContent else Color.Unspecified,
             fontSize = if (tv) 14.sp else TextUnit.Unspecified,
             modifier = Modifier.weight(1f).padding(end = if (tv) 12.dp else 0.dp),
         )

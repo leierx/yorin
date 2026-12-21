@@ -48,17 +48,16 @@ import mihon.feature.media.cloudstream.CloudStreamExtension
 import mihon.feature.media.cloudstream.ExtensionStep
 import mihon.feature.media.cloudstream.addonSizeLabel
 import mihon.feature.media.cloudstream.stepKey
-import mihon.feature.sources.focusRing
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.MoreVert
 import mihon.icons.materialsymbols.rounded.Settings
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.AlertDialog
 import tachiyomi.presentation.core.components.material.Scaffold
-import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.IosColors
 import tachiyomi.presentation.core.theme.groupedRow
+import tachiyomi.presentation.core.util.focusRing
 import yorin.designsystem.components.YorinDropdownMenu
 import yorin.designsystem.components.YorinDropdownMenuItem
 

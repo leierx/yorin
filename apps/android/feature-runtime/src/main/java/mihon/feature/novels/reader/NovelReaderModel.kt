@@ -103,8 +103,9 @@ class NovelReaderModel(
     var bookPages by mutableIntStateOf(0)
         private set
 
-    /** The Contents sheet to open with the reader (the title page's bookmarks and highlights rows). */
-    var initialSheetTab: Int? = null
+    var contentsTab by mutableStateOf<Int?>(null)
+    var quickTab by mutableStateOf<Int?>(null)
+    var settingsOpen by mutableStateOf(false)
 
     /** Battery level 0..1 for the `battery` status item. */
     var batteryLevel by mutableStateOf<Double?>(null)

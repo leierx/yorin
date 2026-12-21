@@ -3,10 +3,20 @@ plugins {
     alias(mihonx.plugins.compose)
     alias(mihonx.plugins.spotless)
     alias(libs.plugins.metro)
+    alias(libs.plugins.roborazzi)
 }
 
 android {
     namespace = "yorin.shell.tv"
+
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all {
+                it.systemProperties["robolectric.graphicsMode"] = "NATIVE"
+            }
+        }
+    }
 
     lint {
         abortOnError = false
@@ -35,7 +45,6 @@ dependencies {
     api(projects.navigation)
     api(projects.designSystem)
     api(projects.featureRuntime)
-    api(projects.featureSharedUi)
     api(projects.i18n)
     implementation(projects.icons.materialSymbols)
     implementation(projects.icons.customMaterialSymbols)
@@ -46,6 +55,13 @@ dependencies {
     implementation(libs.metrox.viewmodel)
     implementation(libs.metrox.viewmodel.compose)
     api(libs.bundles.voyager)
+
     testImplementation(libs.bundles.test)
     testRuntimeOnly(libs.junit.platform.launcher)
+    testRuntimeOnly(libs.junit.vintage.engine)
+    testImplementation(libs.androidx.compose.uiTestJunit4)
+    debugImplementation(libs.androidx.compose.uiTestManifest)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi.core)
+    testImplementation(libs.roborazzi.compose)
 }

@@ -177,23 +177,6 @@ val copyContributors = tasks.register<CopyContributorsTask>("copyContributors") 
     outputDir.set(layout.buildDirectory.dir("generated/contributors"))
 }
 
-tasks.withType<Test>().configureEach {
-    // contracts/contributors.json until contracts/fixtures/contributors lands
-    val contributorsJson = layout.settingsDirectory.file("../../contracts/contributors.json").asFile.canonicalPath
-    systemProperty("yorin.contributors.json", contributorsJson)
-    inputs.file(contributorsJson).withPropertyName("contributorsJson")
-    // contracts/fixtures/stremio-import, the Stremio import's rules
-    val stremioImportFixtures = layout.settingsDirectory.dir("../../contracts/fixtures/stremio-import").asFile
-        .canonicalPath
-    systemProperty("yorin.stremioImport.fixtures", stremioImportFixtures)
-    inputs.dir(stremioImportFixtures).withPropertyName("stremioImportFixtures")
-    // contracts/fixtures/yorin-server, the Yorin Server client rules
-    val yorinServerFixtures = layout.settingsDirectory.dir("../../contracts/fixtures/yorin-server").asFile
-        .canonicalPath
-    systemProperty("yorin.yorinServer.fixtures", yorinServerFixtures)
-    inputs.dir(yorinServerFixtures).withPropertyName("yorinServerFixtures")
-}
-
 android {
     namespace = "eu.kanade.tachiyomi"
 
@@ -433,7 +416,6 @@ dependencies {
     implementation(projects.domain)
     implementation(projects.featureAccount)
     implementation(projects.featureRuntime)
-    implementation(projects.featureSharedUi)
     implementation(projects.featureSync)
     implementation(projects.designSystem)
     implementation(projects.navigation)
@@ -504,7 +486,6 @@ dependencies {
     // app.cash.quickjs binding extensions use does not; repacked so the two native libraries don't collide.
     // See scripts/repack-quickjs-kt.sh.
     implementation(files("libs/quickjs-kt-android-1.0.18-qjskt.aar"))
-    testImplementation("io.github.dokar3:quickjs-kt-jvm:1.0.18")
     implementation(libs.androidx.webkit)
 
     // Disk
@@ -561,18 +542,9 @@ dependencies {
     implementation(libs.apollo)
     implementation(libs.apollo.adapters)
 
-    // Tests
-    testImplementation(libs.bundles.test)
-    testRuntimeOnly(libs.junit.platform.launcher)
-    // An in-memory media database for the media backup tests
-    testImplementation(libs.sqldelight.sqliteDriver)
-    testImplementation(libs.sqldelight.async)
-
     // For detecting memory leaks; see https://square.github.io/leakcanary/
     // debugImplementation(libs.leakCanary.android)
     implementation(libs.leakCanary.plumber)
-
-    testImplementation(libs.kotlinx.coroutines.test)
 }
 
 val latestCommitCount = getLatestCommitCount()

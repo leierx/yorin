@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ScaffoldDefaults
@@ -39,9 +40,20 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import tachiyomi.presentation.core.util.LocalIsTv
-import tachiyomi.presentation.core.util.TvSafeHorizontal
-import tachiyomi.presentation.core.util.TvSafeVertical
+import yorin.designsystem.theme.YorinFocusTokens
+import yorin.designsystem.theme.isDpadInput
+
+val adaptiveTopBarInsets: WindowInsets
+    @Composable
+    get() = if (isDpadInput) WindowInsets(top = YorinFocusTokens.SafeVertical) else WindowInsets.statusBars
+
+val adaptiveAppBarWindowInsets: WindowInsets
+    @Composable
+    get() = if (isDpadInput) {
+        TvSafeInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+    } else {
+        TopAppBarDefaults.windowInsets
+    }
 
 @Composable
 fun Scaffold(
@@ -57,7 +69,7 @@ fun Scaffold(
     containerColor: Color = MaterialTheme.colorScheme.background,
     contentColor: Color = contentColorFor(containerColor),
     // Only by default: the app's root, which also holds the TV shell, passes its own.
-    contentWindowInsets: WindowInsets = if (LocalIsTv.current) {
+    contentWindowInsets: WindowInsets = if (isDpadInput) {
         ScaffoldDefaults.contentWindowInsets.add(TvSafeInsets)
     } else {
         ScaffoldDefaults.contentWindowInsets
@@ -66,7 +78,7 @@ fun Scaffold(
 ) {
     var fabHeight by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
-    val isTv = LocalIsTv.current
+    val isTv = isDpadInput
     val focusManager = LocalFocusManager.current
     val body = remember { FocusRequester() }
 
@@ -124,9 +136,9 @@ val LocalTvSideMenu = staticCompositionLocalOf { false }
 val TvSafeInsets: WindowInsets
     @Composable
     @ReadOnlyComposable
-    get() = WindowInsets(top = TvSafeVertical, bottom = TvSafeVertical)
+    get() = WindowInsets(top = YorinFocusTokens.SafeVertical, bottom = YorinFocusTokens.SafeVertical)
         .add(
-            WindowInsets(left = TvSafeHorizontal, right = TvSafeHorizontal).only(
+            WindowInsets(left = YorinFocusTokens.SafeHorizontal, right = YorinFocusTokens.SafeHorizontal).only(
                 if (LocalTvSideMenu.current) WindowInsetsSides.End else WindowInsetsSides.Horizontal,
             ),
         )

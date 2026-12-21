@@ -81,7 +81,6 @@ import mihon.feature.friends.ui.ArenaAlerts
 import mihon.feature.friends.ui.ArenaScreen
 import mihon.feature.habits.HabitsShortcuts
 import mihon.feature.habits.TodayScreen
-import mihon.feature.media.ui.MediaMode
 import mihon.feature.media.ui.detail.MediaDetailScreen
 import mihon.feature.sourcehealth.SourceHealthMonitor
 import mihon.feature.sourcehealth.SourceHealthScreen
@@ -97,7 +96,6 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.util.collectAsState
-import yorin.navigation.AppSection
 import yorin.shell.mobile.MobileNavigationRoot
 
 class MainActivity : BaseActivity(), LaunchReadyHost {
@@ -154,7 +152,6 @@ class MainActivity : BaseActivity(), LaunchReadyHost {
             MobileNavigationRoot(
                 rootScreen = HomeScreen,
                 registry = mobileRouteRegistry,
-                onOpenSection = ::openSection,
                 onNavigatorReady = { navigator, _ ->
                     LaunchedEffect(navigator) {
                         this@MainActivity.navigator = navigator
@@ -236,30 +233,6 @@ class MainActivity : BaseActivity(), LaunchReadyHost {
                 }
             }
         }
-    }
-
-    private fun openSection(section: AppSection) {
-        navigator?.popUntilRoot()
-        val tab = when (section) {
-            AppSection.HOME, AppSection.LIBRARY -> HomeTabRequest.Library()
-            AppSection.SEARCH -> HomeTabRequest.Search
-            AppSection.SOURCES -> HomeTabRequest.Browse()
-            AppSection.SETTINGS -> {
-                navigator?.push(SettingsScreen())
-                return
-            }
-            AppSection.ANIME, AppSection.MOVIES, AppSection.MANGA -> {
-                appGraph.mediaPreferences.mode.set(
-                    when (section) {
-                        AppSection.ANIME -> MediaMode.ANIME
-                        AppSection.MOVIES -> MediaMode.MOVIES_TV
-                        else -> MediaMode.MANGA
-                    },
-                )
-                HomeTabRequest.Browse()
-            }
-        }
-        lifecycleScope.launch { HomeTabBus.openTab(tab) }
     }
 
     override fun onProvideAssistContent(outContent: AssistContent) {

@@ -53,13 +53,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.metroViewModel
-import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
-import eu.kanade.tachiyomi.ui.setting.SettingsScreen
 import mihon.app.di.appGraph
 import mihon.feature.media.tracking.importer.AnimeImportContent
 import mihon.feature.media.tracking.importer.TvImportContent
@@ -71,6 +69,7 @@ import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.AdaptiveSheet
 import tachiyomi.presentation.core.components.SegmentedPicker
 import tachiyomi.presentation.core.components.material.AlertDialog
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -78,6 +77,9 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.secondaryItemAlpha
 import yorin.designsystem.components.YorinTextField
+import yorin.designsystem.navigation.LocalAppNavigator
+import yorin.navigation.Route
+import yorin.navigation.SettingsSection
 
 /** Settings → Tracking, the Library overflow menu and the post-login offer; [trackerId] preselects a tracker. */
 class TrackLibraryScreen(private val trackerId: Long? = null) : Screen() {
@@ -85,6 +87,7 @@ class TrackLibraryScreen(private val trackerId: Long? = null) : Screen() {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val appNavigator = requireNotNull(LocalAppNavigator.current)
         val context = LocalContext.current
         val viewModel = metroViewModel<TrackLibraryViewModel>()
         val state by viewModel.state.collectAsStateWithLifecycle()
@@ -144,7 +147,7 @@ class TrackLibraryScreen(private val trackerId: Long? = null) : Screen() {
                         bottom = padding.calculateBottomPadding() + 24.dp,
                     ),
                     header = scopePicker,
-                    onOpenSettings = { navigator.push(SettingsScreen(SettingsScreen.Destination.Tracking)) },
+                    onOpenSettings = { appNavigator.push(Route.Settings(SettingsSection.TRACKING)) },
                 )
                 return@Scaffold
             }
@@ -155,14 +158,14 @@ class TrackLibraryScreen(private val trackerId: Long? = null) : Screen() {
                         bottom = padding.calculateBottomPadding() + 24.dp,
                     ),
                     header = scopePicker,
-                    onOpenSettings = { navigator.push(SettingsScreen(SettingsScreen.Destination.Tracking)) },
+                    onOpenSettings = { appNavigator.push(Route.Settings(SettingsSection.TRACKING)) },
                 )
                 return@Scaffold
             }
             if (state.loaded && tracker == null) {
                 NoTrackers(
                     padding = padding,
-                    onOpenSettings = { navigator.push(SettingsScreen(SettingsScreen.Destination.Tracking)) },
+                    onOpenSettings = { appNavigator.push(Route.Settings(SettingsSection.TRACKING)) },
                 )
                 return@Scaffold
             }

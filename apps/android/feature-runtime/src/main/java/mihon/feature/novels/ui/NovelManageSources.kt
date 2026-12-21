@@ -38,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,16 +50,12 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
-import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import mihon.feature.novels.runtime.InstalledNovelPlugin
-import mihon.feature.novels.runtime.NovelRepoEntry
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
 import mihon.icons.materialsymbols.rounded.Book
 import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.Delete
-import mihon.icons.materialsymbols.rounded.Download
-import mihon.icons.materialsymbols.rounded.Error
 import mihon.icons.materialsymbols.rounded.Refresh
 import mihon.icons.materialsymbols.rounded.Settings
 import tachiyomi.i18n.MR
@@ -75,6 +70,8 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.GroupedSection
 import tachiyomi.presentation.core.theme.IosColors
 import yorin.designsystem.components.YorinTextField
+import yorin.designsystem.navigation.LocalAppNavigator
+import yorin.navigation.Route
 
 /**
  * Manage sources in Novels mode: repositories, installed plugins with updates and the catalog by language. [embedded]:
@@ -83,6 +80,7 @@ import yorin.designsystem.components.YorinTextField
 @Composable
 fun NovelManageSources(embedded: Boolean = false) {
     val navigator = LocalNavigator.currentOrThrow
+    val appNavigator = requireNotNull(LocalAppNavigator.current)
     val viewModel = metroViewModel<NovelSourcesViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -104,7 +102,7 @@ fun NovelManageSources(embedded: Boolean = false) {
     val passCheck = { url: String, pluginId: String? ->
         passingPlugin = pluginId
         passing = true
-        navigator.push(WebViewScreen(url, url.hostOf()))
+        appNavigator.push(Route.WebView(url, url.hostOf()))
     }
     val passLabel = stringResource(MR.strings.novels_pass_check)
 

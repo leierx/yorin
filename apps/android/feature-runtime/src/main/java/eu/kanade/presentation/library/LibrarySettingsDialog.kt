@@ -31,7 +31,6 @@ import mihon.feature.shelves.SmartShelvesSettings
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.core.common.preference.TriState
-import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibrarySort
@@ -133,7 +132,7 @@ private fun ColumnScope.FilterPage(
     TriStateItem(
         label = stringResource(MR.strings.library_filter_stalled),
         state = filterStalled,
-        onClick = { viewModel.extrasPreferences.filterStalled.getAndSet { it.next() } },
+        onClick = { viewModel.toggleFilterStalled() },
     )
     if (LibraryPreferences.MANGA_OUTSIDE_RELEASE_PERIOD in autoUpdateMangaRestrictions) {
         val filterIntervalCustom by viewModel.libraryPreferences.filterIntervalCustom.collectAsState()

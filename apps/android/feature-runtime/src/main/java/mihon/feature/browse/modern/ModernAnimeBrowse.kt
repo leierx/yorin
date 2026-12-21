@@ -65,17 +65,16 @@ import mihon.feature.media.ui.MediaMode
 import mihon.feature.media.ui.browse.MediaRowScreen
 import mihon.feature.media.ui.browse.MediaSourceScreen
 import mihon.feature.media.ui.browse.itemSubtitle
-import mihon.feature.media.ui.extensions.MediaExtensionsScreen
 import mihon.feature.media.ui.library.ContinueWatchingRow
 import mihon.feature.media.ui.library.MediaLibraryEntry
 import mihon.feature.sources.SourceKind
-import mihon.feature.sources.SourcesScreen
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import yorin.designsystem.navigation.LocalAppNavigator
 import yorin.navigation.Route
 import java.time.LocalDate
 import java.time.ZoneId
@@ -146,6 +145,7 @@ fun animeAvailable(sourceIds: Collection<Long>): List<String> =
 @Composable
 fun ModernAnimeContent(padding: PaddingValues, onCustomize: () -> Unit) {
     val navigator = LocalNavigator.currentOrThrow
+    val appNavigator = requireNotNull(LocalAppNavigator.current)
     val context = LocalContext.current
     val graph = context.appGraph
     val viewModel = metroViewModel<DiscoverViewModel>()
@@ -232,7 +232,7 @@ fun ModernAnimeContent(padding: PaddingValues, onCustomize: () -> Unit) {
                     icon = icon,
                     onLanguage = { language = it },
                     onMenu = { menuFor = it },
-                    onMore = { navigator.push(SourcesScreen(SourceKind.ANIME)) },
+                    onMore = { appNavigator.push(Route.Sources(kind = SourceKind.ANIME.name)) },
                     onOpenSource = { navigator.push(MediaSourceScreen(it)) },
                 )
             }

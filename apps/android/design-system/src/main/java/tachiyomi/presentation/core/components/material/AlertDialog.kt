@@ -20,8 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import tachiyomi.presentation.core.components.TvPanelDialog
-import tachiyomi.presentation.core.util.LocalIsTv
-import tachiyomi.presentation.core.util.TvFocusedRow
+import yorin.designsystem.theme.YorinFocusTokens
+import yorin.designsystem.theme.isDpadInput
 
 @Composable
 fun AlertDialogContent(
@@ -150,7 +150,7 @@ fun AlertDialog(
     text: @Composable (() -> Unit)? = null,
     properties: DialogProperties = DialogProperties(),
 ) {
-    if (!LocalIsTv.current) {
+    if (!isDpadInput) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = onDismissRequest,
             confirmButton = confirmButton,
@@ -191,7 +191,7 @@ private fun TvDialogButtons(confirmButton: @Composable () -> Unit, dismissButton
     val colors = MaterialTheme.colorScheme
     val indication = LocalIndication.current
     // White, not the accent, which on TV marks what is selected; MaterialTheme brings back its ripple indication.
-    MaterialTheme(colorScheme = colors.copy(primary = colors.onSurface, onPrimary = TvFocusedRow.Content)) {
+    MaterialTheme(colorScheme = colors.copy(primary = colors.onSurface, onPrimary = YorinFocusTokens.FocusContent)) {
         CompositionLocalProvider(LocalIndication provides indication) {
             FlowRow(
                 Modifier.padding(top = 24.dp),

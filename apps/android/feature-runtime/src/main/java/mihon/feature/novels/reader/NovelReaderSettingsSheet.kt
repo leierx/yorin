@@ -66,7 +66,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
@@ -76,6 +75,7 @@ import mihon.feature.novels.NovelSetting
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Delete
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.AdaptiveSheet
 import tachiyomi.presentation.core.components.GroupedDivider
 import tachiyomi.presentation.core.components.GroupedRow
 import tachiyomi.presentation.core.components.GroupedSwitchRow

@@ -35,8 +35,8 @@ import mihon.feature.media.core.SubtitleCue
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.presentation.core.util.dpadFocusScale
 import yorin.designsystem.components.YorinSlider
-import yorin.designsystem.theme.LocalDeviceCapabilities
 import kotlin.math.roundToInt
 
 /**
@@ -75,7 +75,7 @@ fun SubtitleStyleEditor(preferences: PlayerPreferences, modifier: Modifier = Mod
                 val on = swatch == color
                 Box(
                     Modifier
-                        .tvFocusScale()
+                        .dpadFocusScale()
                         .size(32.dp)
                         .clip(CircleShape)
                         .background(Color(swatch))
@@ -147,13 +147,12 @@ private fun LabeledSlider(
             Text(title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Text(value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        val touch = LocalDeviceCapabilities.current.supportsTouchGestures
         YorinSlider(
             value = current.toFloat(),
             onValueChange = { onChange(((it / step).roundToInt() * step).coerceIn(range)) },
             valueRange = range.first.toFloat()..range.last.toFloat(),
             // A key press moves a continuous slider by 1 % of its range, which rounds back to the same step.
-            steps = if (touch) 0 else (range.last - range.first) / step - 1,
+            dpadSteps = (range.last - range.first) / step - 1,
         )
     }
 }

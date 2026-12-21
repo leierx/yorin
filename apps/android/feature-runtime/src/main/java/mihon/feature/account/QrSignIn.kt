@@ -40,13 +40,13 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
 import kotlinx.coroutines.delay
 import mihon.app.di.appGraph
-import mihon.feature.transfer.qrBitmap
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import yorin.account.AccountApi
 import yorin.account.AccountError
 import yorin.account.QrStart
+import yorin.designsystem.components.qrImageBitmap
 
 /** A phone signing in with another, already signed-in phone. */
 object QrSignInScreen : Screen() {
@@ -120,7 +120,7 @@ fun QrSignInContent(onSignedIn: () -> Unit) {
     }
 
     val qr = start
-    val bitmap = remember(qr) { qr?.let { qrBitmap(it.link) } }
+    val bitmap = remember(qr) { qr?.let { qrImageBitmap(it.link) } }
     val code: @Composable (Dp) -> Unit = { size ->
         Box(
             Modifier.size(size).clip(RoundedCornerShape(16.dp)).background(Color.White).padding(12.dp),

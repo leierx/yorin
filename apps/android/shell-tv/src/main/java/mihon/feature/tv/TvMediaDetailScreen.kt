@@ -77,7 +77,7 @@ import tachiyomi.presentation.core.components.material.AlertDialog
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.util.collectAsState
-import yorin.feature.sharedui.LocalAppNavigator
+import yorin.designsystem.navigation.LocalAppNavigator
 import yorin.navigation.Route
 import yorin.navigation.SettingsSection
 
@@ -220,8 +220,7 @@ class TvMediaDetailScreen(
             pendingChallenge?.let { passed ->
                 pendingChallenge = null
                 val userAgent = runCatching { WebSettings.getDefaultUserAgent(context) }.getOrNull()
-                viewModel.host?.challengePassed(passed, userAgent)
-                viewModel.load()
+                viewModel.onChallengePassed(passed, userAgent)
             }
         }
 
@@ -324,6 +323,7 @@ class TvMediaDetailScreen(
                         seasonRow = seasonRow,
                         actions = TvTitleActions(
                             onPlay = pressPlay,
+                            onApplyContinueOn = viewModel::applyContinueOnProgress,
                             onSources = { pickerFor = it },
                             onToggleFavorite = viewModel::toggleFavorite,
                             onMoveToAnime = viewModel::moveToAnime,
@@ -459,14 +459,12 @@ private fun TvDetailSheets(
         )
     }
     val context = LocalContext.current
-    val torrentPreferences = remember { context.appGraph.torrentPreferences }
-    // The first torrent the user picks waits for the P2P warning.
     var torrentWarning by remember { mutableStateOf<Pair<EpisodeRow, MediaStream>?>(null) }
     torrentWarning?.let { (row, stream) ->
         TorrentWarningDialog(
             onConfirm = {
                 torrentWarning = null
-                torrentPreferences.warningSeen.set(true)
+                viewModel.markTorrentWarningSeen()
                 play(row, stream)
             },
             onDismissRequest = { torrentWarning = null },
@@ -497,7 +495,7 @@ private fun TvDetailSheets(
         val onPick: (MediaStream) -> Unit = { stream ->
             onPickerDone()
             viewModel.rememberPlaySource(stream)
-            if (stream.torrent != null && !torrentPreferences.warningSeen.get()) {
+            if (viewModel.needsTorrentWarning(stream)) {
                 torrentWarning = row to stream
             } else {
                 play(row, stream)

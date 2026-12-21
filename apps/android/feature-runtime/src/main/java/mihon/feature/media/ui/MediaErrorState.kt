@@ -10,9 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
-import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import mihon.feature.media.runtime.ChallengeRequired
 import mihon.feature.media.runtime.MediaSourceHost
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -22,6 +19,8 @@ import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.EmptyScreenAction
+import yorin.designsystem.navigation.LocalAppNavigator
+import yorin.navigation.Route
 
 /**
  * A failed source call. A Cloudflare or captcha check is never solved for the user: it opens the app's WebView,
@@ -35,7 +34,7 @@ fun MediaErrorState(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val navigator = LocalNavigator.currentOrThrow
+    val appNavigator = requireNotNull(LocalAppNavigator.current)
     var pendingHost by rememberSaveable { mutableStateOf<String?>(null) }
 
     // An event effect, not a resume effect: setting the host must not fire it before the WebView opens.
@@ -56,7 +55,7 @@ fun MediaErrorState(
             challenge?.let {
                 EmptyScreenAction(MR.strings.action_open_in_web_view, MaterialSymbols.Rounded.Public) {
                     pendingHost = it.host
-                    navigator.push(WebViewScreen(it.url, it.host))
+                    appNavigator.push(Route.WebView(it.url, it.host))
                 }
             },
             EmptyScreenAction(MR.strings.action_retry, MaterialSymbols.Rounded.Refresh, onRetry),

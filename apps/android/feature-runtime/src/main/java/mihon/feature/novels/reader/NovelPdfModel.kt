@@ -161,6 +161,7 @@ class NovelPdfModel(
 
     /** A page turn: a spread in the paged layout, a page in the scroll one. Returns false at the book's ends. */
     fun turn(forward: Boolean) {
+        if (total <= 0) return
         val next = if (view.layout == PdfLayoutMode.PAGED) {
             PdfView.spreadStep(page, total, spreadActive, view.coverAlone, forward)
         } else {

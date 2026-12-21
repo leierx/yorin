@@ -46,16 +46,13 @@ import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.icerock.moko.resources.StringResource
-import eu.kanade.presentation.components.AdaptiveSheet
 import kotlinx.coroutines.delay
 import mihon.app.di.appGraph
 import mihon.feature.media.ui.MediaMode
-import mihon.feature.media.ui.extensions.MediaExtensionsScreen
 import mihon.feature.media.ui.icon
 import mihon.feature.media.ui.label
 import mihon.feature.media.ui.tint
 import mihon.feature.sources.SourceKind
-import mihon.feature.sources.SourcesScreen
 import mihon.feature.tracklibrary.TrackLibraryScreen
 import mihon.feature.whatsnew.PageText
 import mihon.feature.whatsnew.ShowcaseFooter
@@ -68,7 +65,10 @@ import mihon.icons.materialsymbols.rounded.Storage
 import mihon.icons.materialsymbols.rounded.Sync
 import mihon.icons.materialsymbols.roundedfilled.Extension
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.AdaptiveSheet
 import tachiyomi.presentation.core.i18n.stringResource
+import yorin.designsystem.navigation.LocalAppNavigator
+import yorin.navigation.Route
 
 private const val PAGES = 4
 private val PageHeight = 470.dp
@@ -80,6 +80,7 @@ private val PageHeight = 470.dp
 @Composable
 fun MediaOnboardingSheet(mode: MediaMode, onFinish: () -> Unit) {
     val navigator = LocalNavigator.currentOrThrow
+    val appNavigator = requireNotNull(LocalAppNavigator.current)
     val pager = rememberPagerState { PAGES }
     val haptic = LocalHapticFeedback.current
     LaunchedEffect(pager.currentPage) {
@@ -107,7 +108,7 @@ fun MediaOnboardingSheet(mode: MediaMode, onFinish: () -> Unit) {
                         actionIcon = MaterialSymbols.Rounded.Storage,
                     ) {
                         onFinish()
-                        navigator.push(SourcesScreen(SourceKind.MOVIES_TV))
+                        appNavigator.push(Route.Sources(kind = SourceKind.MOVIES_TV.name))
                     }
                     2 -> ActionPage(
                         colors = listOf(Color(0xFF02303A), Color(0xFF02A9FF)),

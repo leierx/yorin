@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,19 +36,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
 import eu.kanade.presentation.manga.components.MangaCover
-import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import mihon.feature.media.ui.MediaProgressBar
@@ -70,6 +64,8 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.theme.IosColors
+import yorin.designsystem.navigation.LocalAppNavigator
+import yorin.navigation.Route
 
 @Composable
 fun NovelKind.label(): String = stringResource(
@@ -293,7 +289,7 @@ fun NovelErrorState(
     onPassed: suspend (host: String, userAgent: String?) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
-    val navigator = LocalNavigator.currentOrThrow
+    val appNavigator = requireNotNull(LocalAppNavigator.current)
     val scope = rememberCoroutineScope()
     var pendingHost by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -318,7 +314,7 @@ fun NovelErrorState(
                 EmptyScreenAction(MR.strings.action_open_in_web_view, MaterialSymbols.Rounded.Public) {
                     val host = runCatching { java.net.URI(url).host }.getOrNull().orEmpty()
                     pendingHost = host
-                    navigator.push(WebViewScreen(url, host))
+                    appNavigator.push(Route.WebView(url, host))
                 }
             },
             EmptyScreenAction(MR.strings.action_retry, MaterialSymbols.Rounded.Refresh, onRetry),

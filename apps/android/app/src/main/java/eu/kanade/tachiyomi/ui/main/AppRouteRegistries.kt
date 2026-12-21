@@ -46,7 +46,7 @@ import mihon.feature.tv.TvMediaDetailScreen
 import mihon.feature.tv.TvRootScreen
 import mihon.feature.tv.TvSearchPage
 import mihon.feature.tv.TvTheme
-import yorin.feature.sharedui.LocalAppNavigator
+import yorin.designsystem.navigation.LocalAppNavigator
 import yorin.navigation.Route
 import yorin.navigation.SettingsSection
 import yorin.shell.mobile.MobileRouteRegistry
@@ -86,6 +86,7 @@ private fun sharedScreen(route: Route): Screen = when (route) {
         initialKind = route.kind?.let { kind ->
             SourceKind.entries.firstOrNull { it.name.equals(kind, ignoreCase = true) }
         } ?: SourceKind.ALL,
+        link = route.link,
         query = route.query.orEmpty(),
     )
     is Route.Settings -> settingsScreen(route.section)
@@ -111,6 +112,7 @@ private fun settingsScreen(section: SettingsSection): Screen = when (section) {
     SettingsSection.LIBRARY -> SettingsScreen(Destination.Library)
     SettingsSection.READER -> SettingsScreen(Destination.Reader)
     SettingsSection.WATCHING -> SettingsScreen(Destination.Watching)
+    SettingsSection.MEDIA -> SettingsScreen(Destination.Media)
     SettingsSection.DOWNLOADS -> SettingsScreen(Destination.Downloads)
     SettingsSection.TRACKING -> SettingsScreen(Destination.Tracking)
     SettingsSection.BROWSE -> SettingsScreen(Destination.Browse)

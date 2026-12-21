@@ -39,9 +39,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import cafe.adriel.voyager.navigator.LocalNavigator
 import eu.kanade.presentation.components.DropdownMenu
-import eu.kanade.tachiyomi.ui.setting.SettingsScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
@@ -61,6 +59,9 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.IosColors
 import tachiyomi.presentation.core.theme.iosGlassCapsule
 import tachiyomi.presentation.core.util.collectAsState
+import yorin.designsystem.navigation.LocalAppNavigator
+import yorin.navigation.Route
+import yorin.navigation.SettingsSection
 import mihon.icons.materialsymbols.roundedfilled.CollectionsBookmark as CollectionsBookmarkFilled
 import mihon.icons.materialsymbols.roundedfilled.Movie as MovieFilled
 import mihon.icons.materialsymbols.roundedfilled.SmartDisplay as SmartDisplayFilled
@@ -151,7 +152,7 @@ fun MediaModeChip() {
     val mediaOn by prefs.enabled.collectAsState()
     val novelsOn by prefs.novelsEnabled.collectAsState()
     var expanded by remember { mutableStateOf(false) }
-    val navigator = LocalNavigator.current
+    val appNavigator = LocalAppNavigator.current
     val chipDescription = stringResource(MR.strings.media_mode_chip_description, mode.label())
 
     Box {
@@ -207,7 +208,7 @@ fun MediaModeChip() {
             },
             onManage = {
                 expanded = false
-                navigator?.push(SettingsScreen(SettingsScreen.Destination.Media))
+                appNavigator?.push(Route.Settings(SettingsSection.MEDIA))
             },
         )
         ModeChipCoachMark(mode)

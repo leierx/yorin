@@ -19,7 +19,6 @@ import androidx.core.content.getSystemService
 import androidx.core.net.toUri
 import com.hippo.unifile.UniFile
 import eu.kanade.domain.ui.model.ThemeMode
-import eu.kanade.presentation.components.canOpenLink
 import eu.kanade.tachiyomi.runtime.R
 import eu.kanade.tachiyomi.ui.base.delegate.ThemingDelegate
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
@@ -60,6 +59,17 @@ fun Context.copyToClipboard(label: String, content: String) {
 
 val Context.powerManager: PowerManager
     get() = getSystemService()!!
+
+/**
+ * Whether an app here opens [url]. Android TV's framework stubs take web links on TVs without a browser, only to say
+ * there's none, so they don't count.
+ */
+fun Context.canOpenLink(url: String): Boolean {
+    val handler = Intent(Intent.ACTION_VIEW, url.toUri()).resolveActivity(packageManager)?.packageName
+    return handler != null && handler != TV_FRAMEWORK_STUBS
+}
+
+private const val TV_FRAMEWORK_STUBS = "com.android.tv.frameworkpackagestubs"
 
 fun Context.openInBrowser(url: String, forceDefaultBrowser: Boolean = false) {
     this.openInBrowser(url.toUri(), forceDefaultBrowser)

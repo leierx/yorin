@@ -43,6 +43,7 @@ import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.tvMenuKey
+import yorin.designsystem.theme.YorinFocusTokens
 
 /** The manga download queue on TV: the phone screen reorders by dragging, which the remote can't. */
 class TvDownloadQueueScreen : Screen() {
@@ -64,10 +65,10 @@ class TvDownloadQueueScreen : Screen() {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().focusGroup(),
                     contentPadding = PaddingValues(
-                        start = TvDimens.SafeHorizontal,
-                        end = TvDimens.SafeHorizontal,
-                        top = TvDimens.SafeVertical,
-                        bottom = TvDimens.SafeVertical,
+                        start = YorinFocusTokens.SafeHorizontal,
+                        end = YorinFocusTokens.SafeHorizontal,
+                        top = YorinFocusTokens.SafeVertical,
+                        bottom = YorinFocusTokens.SafeVertical,
                     ),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {

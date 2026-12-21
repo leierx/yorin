@@ -16,7 +16,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import tachiyomi.presentation.core.components.material.padding
-import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.TvFocusedRowColors
 import tachiyomi.presentation.core.util.TvRowFocus
 
@@ -31,7 +30,7 @@ fun LabeledCheckbox(
     val rowFocus = remember { TvRowFocus() }
     TvFocusedRowColors(rowFocus.focused) {
         Row(
-            modifier = rowFocus.observe(LocalIsTv.current)
+            modifier = rowFocus.observe()
                 .then(modifier)
                 .clip(MaterialTheme.shapes.small)
                 .then(rowFocus.fill())

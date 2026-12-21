@@ -11,13 +11,12 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
-import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
-import mihon.app.di.appGraph
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.LoadingScreen
+import yorin.designsystem.navigation.LocalAppNavigator
 import yorin.navigation.Route
 
 class DeepLinkScreen(
@@ -28,6 +27,7 @@ class DeepLinkScreen(
     override fun Content() {
         val context = LocalContext.current
         val navigator = LocalNavigator.currentOrThrow
+        val appNavigator = requireNotNull(LocalAppNavigator.current)
 
         val viewModel = assistedMetroViewModel<DeepLinkViewModel, DeepLinkViewModel.Factory> { create(query = query) }
         val state by viewModel.state.collectAsState()
@@ -45,19 +45,12 @@ class DeepLinkScreen(
                     LoadingScreen(Modifier.padding(contentPadding))
                 }
                 is DeepLinkViewModel.State.NoResults -> {
-                    navigator.replace(GlobalSearchScreen(query))
+                    appNavigator.replace(Route.GlobalSearch(query))
                 }
                 is DeepLinkViewModel.State.Result -> {
                     val resultState = state as DeepLinkViewModel.State.Result
                     if (resultState.chapterId == null) {
-                        navigator.replace(
-                            context.appGraph.routeRegistry.resolve(
-                                Route.MangaDetail(
-                                    resultState.manga.id,
-                                    true,
-                                ),
-                            ),
-                        )
+                        appNavigator.replace(Route.MangaDetail(resultState.manga.id, fromSource = true))
                     } else {
                         navigator.pop()
                         ReaderActivity.newIntent(

@@ -11,6 +11,7 @@ import eu.kanade.presentation.util.AssistContentScreen
 import eu.kanade.presentation.util.Screen
 import eu.kanade.presentation.webview.WebViewScreenContent
 import tachiyomi.presentation.core.screens.LoadingScreen
+import yorin.designsystem.navigation.LocalAppNavigator
 
 class WebViewScreen(
     private val url: String,
@@ -25,6 +26,7 @@ class WebViewScreen(
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val appNavigator = LocalAppNavigator.current
         val context = LocalContext.current
         val viewModel =
             assistedMetroViewModel<WebViewViewModel, WebViewViewModel.Factory> { create(sourceId = sourceId) }
@@ -36,7 +38,7 @@ class WebViewScreen(
         }
 
         WebViewScreenContent(
-            onNavigateUp = { navigator.pop() },
+            onNavigateUp = { appNavigator?.pop() ?: navigator.pop() },
             initialTitle = initialTitle,
             url = url,
             headers = headers.orEmpty(),

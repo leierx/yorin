@@ -71,6 +71,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.rememberTvFocusMemory
+import yorin.designsystem.theme.YorinFocusTokens
 
 /** Turns the app's titles into [TvItem]s whose actions open or play them. */
 class TvItems(
@@ -597,7 +598,7 @@ fun TvMangaPage() {
         TvBackdrop(focused)
         LazyColumn(
             modifier = Modifier.fillMaxSize().focusRequester(page).focusGroup(),
-            contentPadding = PaddingValues(top = TvDimens.SafeVertical, bottom = TvDimens.SafeVertical),
+            contentPadding = PaddingValues(top = YorinFocusTokens.SafeVertical, bottom = YorinFocusTokens.SafeVertical),
         ) {
             item(key = "title") {
                 Row(Modifier.padding(start = start), verticalAlignment = Alignment.CenterVertically) {
@@ -651,7 +652,7 @@ fun TvMangaPage() {
                                 MR.strings.tvui_nothing_yet
                             },
                         ),
-                        modifier = Modifier.padding(start = start, end = TvDimens.SafeHorizontal),
+                        modifier = Modifier.padding(start = start, end = YorinFocusTokens.SafeHorizontal),
                     )
                 }
             }

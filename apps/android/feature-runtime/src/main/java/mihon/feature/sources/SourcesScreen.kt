@@ -72,7 +72,6 @@ import mihon.feature.managesources.RemovalPlan
 import mihon.feature.managesources.RemoveDialog
 import mihon.feature.media.cloudstream.CloudStreamAddonSync
 import mihon.feature.media.cloudstream.CloudStreamState
-import mihon.feature.media.cloudstream.CompanionInstall
 import mihon.feature.media.cloudstream.ui.CloudStreamBadge
 import mihon.feature.media.cloudstream.ui.CloudStreamBanner
 import mihon.feature.media.cloudstream.ui.CloudStreamRepoScreen
@@ -98,11 +97,12 @@ import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.theme.GroupedSectionHeader
 import tachiyomi.presentation.core.theme.IosColors
 import tachiyomi.presentation.core.theme.card
+import tachiyomi.presentation.core.util.focusRing
 import tachiyomi.presentation.core.util.tvFocusKey
 import tachiyomi.presentation.core.util.tvRow
 import yorin.designsystem.components.YorinDropdownMenu
 import yorin.designsystem.components.YorinDropdownMenuItem
-import cafe.adriel.voyager.core.screen.Screen as VoyagerScreen
+import yorin.designsystem.navigation.LocalAppNavigator
 
 /**
  * Settings › Sources: one section per type that is on, with its repositories, servers and add-ons, then what holds for
@@ -119,6 +119,7 @@ class SourcesScreen(
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val appNavigator = LocalAppNavigator.current
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
         val manage = metroViewModel<ManageSourcesViewModel>()
@@ -172,8 +173,7 @@ class SourcesScreen(
                 AppBar(
                     title = stringResource(MR.strings.src_title),
                     subtitle = stringResource(MR.strings.ms_subtitle),
-                    // As a TV menu's page it is the root of its stack: a back arrow there would do nothing.
-                    navigateUp = if (navigator.canPop) ({ navigator.pop() }) else null,
+                    navigateUp = { if (navigator.canPop) navigator.pop() else appNavigator?.pop() },
                     actions = {
                         IconButton(onClick = { vm.open("") }) {
                             Icon(

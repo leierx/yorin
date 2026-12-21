@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,8 +20,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -36,8 +33,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.util.TvFocusedRow
-import yorin.designsystem.theme.LocalDeviceCapabilities
+import tachiyomi.presentation.core.util.onDpadFocusChanged
+import tachiyomi.presentation.core.util.tvFocusOnEnter
+import yorin.designsystem.theme.YorinFocusTokens
 
 object HabitsColors {
     val Amber = Color(0xFFFFC27A)
@@ -51,7 +49,7 @@ private const val MAX_PIN = 6
 
 /**
  * A numeric keypad with the PIN's dots above it. The keys take focus, so a TV remote's D-pad walks them and the
- * focused one gets a ring; number keys of a keyboard or remote type digits too. The check key submits.
+ * focused one turns white; number keys of a keyboard or remote type digits too. The check key submits.
  */
 @Composable
 fun PinPad(
@@ -62,10 +60,6 @@ fun PinPad(
     contentColor: Color = HabitsColors.Text,
     accent: Color = HabitsColors.Amber,
 ) {
-    val firstKey = remember { FocusRequester() }
-    val tv = LocalDeviceCapabilities.current.isDpad
-    LaunchedEffect(Unit) { if (tv) runCatching { firstKey.requestFocus() } }
-
     fun append(digit: Char) {
         if (pin.length < MAX_PIN) onPinChange(pin + digit)
     }
@@ -98,7 +92,7 @@ fun PinPad(
             }
         }
         Column(
-            modifier = Modifier.padding(top = 22.dp),
+            modifier = Modifier.padding(top = 22.dp).tvFocusOnEnter(),
             verticalArrangement = Arrangement.spacedBy(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -112,7 +106,6 @@ fun PinPad(
                             contentColor = contentColor,
                             accent = accent,
                             filled = true,
-                            focusRequester = if (digit == '1') firstKey else null,
                         )
                     }
                 }
@@ -154,33 +147,29 @@ private fun PinKey(
     onClick: () -> Unit,
     contentColor: Color,
     accent: Color,
-    modifier: Modifier = Modifier,
     filled: Boolean = false,
     enabled: Boolean = true,
-    focusRequester: FocusRequester? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
-    // On TV a focused key turns white, as the TV pages' buttons; the accent ring is for a keyboard's focus.
-    val tv = LocalDeviceCapabilities.current.isDpad
-    val white = focused && tv
+    var dpadFocused by remember { mutableStateOf(false) }
     Box(
-        modifier = modifier
+        modifier = Modifier
             .size(72.dp)
             .clip(CircleShape)
             .background(
                 when {
-                    white -> TvFocusedRow.Fill
+                    dpadFocused -> YorinFocusTokens.FocusFill
                     filled -> contentColor.copy(alpha = 0.08f)
                     else -> Color.Transparent
                 },
             )
-            .then(if (focused && !white) Modifier.border(3.dp, accent, CircleShape) else Modifier)
-            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .then(if (focused && !dpadFocused) Modifier.border(3.dp, accent, CircleShape) else Modifier)
+            .onDpadFocusChanged { dpadFocused = it }
             .onFocusChanged { focused = it.isFocused }
             .clickable(
                 interactionSource = null,
                 // The white key is the focus; the TV ring indication would draw clipped inside it
-                indication = if (tv) null else LocalIndication.current,
+                indication = if (dpadFocused) null else LocalIndication.current,
                 enabled = enabled,
                 onClickLabel = description,
                 role = Role.Button,
@@ -191,7 +180,7 @@ private fun PinKey(
         Text(
             text = label,
             color = when {
-                white -> TvFocusedRow.Content
+                dpadFocused -> YorinFocusTokens.FocusContent
                 enabled -> contentColor
                 else -> contentColor.copy(alpha = 0.3f)
             },

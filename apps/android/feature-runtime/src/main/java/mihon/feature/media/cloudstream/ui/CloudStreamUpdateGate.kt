@@ -12,23 +12,20 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import eu.kanade.presentation.components.AdaptiveSheet
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import mihon.feature.media.cloudstream.CompanionInstall
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.AdaptiveSheet
 import tachiyomi.presentation.core.components.material.AlertDialog
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.tvInitialFocus
 import yorin.designsystem.theme.LocalDeviceCapabilities
 
 /**
@@ -48,8 +45,6 @@ fun CloudStreamUpdateGate(onLeave: () -> Unit) {
         Unit
     }
     if (!LocalDeviceCapabilities.current.supportsTouchGestures) {
-        val focus = remember { FocusRequester() }
-        LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
         AlertDialog(
             onDismissRequest = onLeave,
             icon = { CloudStreamIcon(60.dp) },
@@ -61,7 +56,7 @@ fun CloudStreamUpdateGate(onLeave: () -> Unit) {
                 }
             },
             confirmButton = {
-                Button(onClick = update, enabled = !busy, modifier = Modifier.focusRequester(focus)) {
+                Button(onClick = update, enabled = !busy, modifier = tvInitialFocus()) {
                     if (busy) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     } else {

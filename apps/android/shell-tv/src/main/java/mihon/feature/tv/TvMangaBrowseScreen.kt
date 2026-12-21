@@ -68,6 +68,7 @@ import tachiyomi.domain.source.model.Pin
 import tachiyomi.domain.source.model.Source
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import yorin.designsystem.theme.YorinFocusTokens
 import yorin.shell.tv.TvUtilityHostScreen
 
 /**
@@ -232,7 +233,7 @@ internal fun TvMangaSourceContent(
             modifier = Modifier
                 .fillMaxSize()
                 .focusGroup(),
-            contentPadding = PaddingValues(top = TvDimens.SafeVertical, bottom = TvDimens.SafeVertical),
+            contentPadding = PaddingValues(top = YorinFocusTokens.SafeVertical, bottom = YorinFocusTokens.SafeVertical),
         ) {
             item(key = "title") {
                 Text(
@@ -332,7 +333,11 @@ internal fun TvMangaSourceContent(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .padding(start = start, end = TvDimens.SafeHorizontal, top = TvDimens.EmptyTopInline),
+                            .padding(
+                                start = start,
+                                end = YorinFocusTokens.SafeHorizontal,
+                                top = TvDimens.EmptyTopInline,
+                            ),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {

@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -55,11 +57,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import tachiyomi.presentation.core.components.material.Scaffold
 import yorin.core.capabilities.DeviceCapabilities
 import yorin.designsystem.components.YorinRow
-import yorin.designsystem.components.YorinScaffold
+import yorin.designsystem.navigation.LocalAppNavigator
 import yorin.designsystem.theme.YorinTheme
-import yorin.feature.sharedui.LocalAppNavigator
 import yorin.navigation.Route
 
 @RunWith(RobolectricTestRunner::class)
@@ -215,7 +217,7 @@ class MobileTouchRuntimeTest {
                 is Route.MangaDetail -> "Manga ${route.mangaId}"
                 else -> error("Unexpected route: $route")
             }
-            YorinScaffold(title = title) { padding ->
+            Scaffold(topBar = { TopAppBar(title = { Text(title) }) }) { padding ->
                 Column(Modifier.padding(padding).padding(16.dp)) {
                     if (route is Route.Home) {
                         Skyline(Modifier.fillMaxWidth().aspectRatio(1.5f))

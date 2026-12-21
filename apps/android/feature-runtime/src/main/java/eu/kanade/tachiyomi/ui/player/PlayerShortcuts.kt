@@ -24,13 +24,17 @@ enum class PlayerShortcut {
 object PlayerShortcuts {
 
     /** The action for a key, or null to let the system handle it (volume keys, back, …). */
-    fun action(keyCode: Int, shift: Boolean, isTv: Boolean = false): PlayerShortcut? = when (keyCode) {
+    fun action(
+        keyCode: Int,
+        shift: Boolean,
+        allowMediaTransport: Boolean = false,
+    ): PlayerShortcut? = when (keyCode) {
         KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_K, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> PlayerShortcut.PLAY_PAUSE
-        KeyEvent.KEYCODE_MEDIA_PLAY -> if (isTv) PlayerShortcut.PLAY else null
-        KeyEvent.KEYCODE_MEDIA_PAUSE -> if (isTv) PlayerShortcut.PAUSE else null
-        KeyEvent.KEYCODE_MEDIA_STOP -> if (isTv) PlayerShortcut.STOP else null
-        KeyEvent.KEYCODE_MEDIA_REWIND -> if (isTv) PlayerShortcut.SEEK_BACK else null
-        KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> if (isTv) PlayerShortcut.SEEK_FORWARD else null
+        KeyEvent.KEYCODE_MEDIA_PLAY -> if (allowMediaTransport) PlayerShortcut.PLAY else null
+        KeyEvent.KEYCODE_MEDIA_PAUSE -> if (allowMediaTransport) PlayerShortcut.PAUSE else null
+        KeyEvent.KEYCODE_MEDIA_STOP -> if (allowMediaTransport) PlayerShortcut.STOP else null
+        KeyEvent.KEYCODE_MEDIA_REWIND -> if (allowMediaTransport) PlayerShortcut.SEEK_BACK else null
+        KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> if (allowMediaTransport) PlayerShortcut.SEEK_FORWARD else null
         KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_J -> PlayerShortcut.SEEK_BACK
         KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_L -> PlayerShortcut.SEEK_FORWARD
         KeyEvent.KEYCODE_DPAD_UP -> PlayerShortcut.VOLUME_UP

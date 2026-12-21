@@ -1,5 +1,6 @@
 package tachiyomi.presentation.core.components
 
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -26,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -45,35 +47,77 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
-import tachiyomi.presentation.core.util.LocalIsTv
-import tachiyomi.presentation.core.util.TvSafeHorizontal
-import tachiyomi.presentation.core.util.TvSafeVertical
-import tachiyomi.presentation.core.util.TvSidePanelColor
-import tachiyomi.presentation.core.util.TvSidePanelScrim
-import tachiyomi.presentation.core.util.TvSidePanelWidth
+import tachiyomi.presentation.core.util.isTabletUi
+import tachiyomi.presentation.core.util.tvFocusOnEnter
+import yorin.designsystem.theme.YorinFocusTokens
+import yorin.designsystem.theme.isDpadInput
 import kotlin.math.roundToInt
 
 @Composable
 fun AdaptiveSheet(
-    isTabletUi: Boolean,
-    enableImplicitDismiss: Boolean,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    /** The dialog's width on tablets. */
+    enableImplicitDismiss: Boolean = true,
     tabletMaxWidth: Dp = 460.dp,
+    content: @Composable () -> Unit,
+) {
+    val isTv = isDpadInput
+    val isTabletUi = isTabletUi()
+
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = dialogProperties,
+    ) {
+        if (isTv) {
+            val view = LocalView.current
+            SideEffect {
+                (view.parent as? DialogWindowProvider)?.window?.setSoftInputMode(
+                    WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN,
+                )
+            }
+        }
+        SheetContent(
+            isTabletUi = isTabletUi,
+            isTv = isTv,
+            enableImplicitDismiss = enableImplicitDismiss,
+            onDismissRequest = onDismissRequest,
+            modifier = modifier,
+            tabletMaxWidth = tabletMaxWidth,
+        ) {
+            Box(Modifier.tvFocusOnEnter()) { content() }
+        }
+    }
+}
+
+private val dialogProperties = DialogProperties(
+    usePlatformDefaultWidth = false,
+    decorFitsSystemWindows = true,
+)
+
+@Composable
+private fun SheetContent(
+    isTabletUi: Boolean,
+    isTv: Boolean,
+    enableImplicitDismiss: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier,
+    tabletMaxWidth: Dp,
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
-    val isTv = LocalIsTv.current
     if (isTabletUi) {
         var targetAlpha by remember { mutableFloatStateOf(0f) }
         val alpha by animateFloatAsState(
@@ -100,7 +144,7 @@ fun AdaptiveSheet(
                 )
                 .fillMaxSize()
                 .alpha(alpha)
-                .then(if (isTv) Modifier.background(TvSidePanelScrim) else Modifier),
+                .then(if (isTv) Modifier.background(YorinFocusTokens.SidePanelScrim) else Modifier),
             // On TV the side panel of the TV pages' pickers, not a phone dialog in the middle of the screen
             contentAlignment = if (isTv) Alignment.CenterEnd else Alignment.Center,
         ) {
@@ -108,7 +152,7 @@ fun AdaptiveSheet(
                 modifier = Modifier
                     .then(
                         if (isTv) {
-                            Modifier.fillMaxHeight().width(maxOf(tabletMaxWidth, TvSidePanelWidth))
+                            Modifier.fillMaxHeight().width(maxOf(tabletMaxWidth, YorinFocusTokens.SidePanelWidth))
                         } else {
                             Modifier.requiredWidthIn(max = tabletMaxWidth)
                         },
@@ -122,7 +166,7 @@ fun AdaptiveSheet(
                     .then(if (isTv) Modifier else Modifier.systemBarsPadding().padding(vertical = 16.dp))
                     .then(modifier),
                 shape = if (isTv) RectangleShape else MaterialTheme.shapes.extraLarge,
-                color = if (isTv) TvSidePanelColor else MaterialTheme.colorScheme.surfaceContainerHigh,
+                color = if (isTv) YorinFocusTokens.SidePanelColor else MaterialTheme.colorScheme.surfaceContainerHigh,
                 content = {
                     BackHandler(
                         enabled = enableImplicitDismiss && remember { derivedStateOf { alpha > 0f } }.value,
@@ -130,7 +174,8 @@ fun AdaptiveSheet(
                     )
                     if (isTv) {
                         Box(
-                            Modifier.padding(vertical = TvSafeVertical).padding(end = TvSafeHorizontal - 16.dp),
+                            Modifier.padding(vertical = YorinFocusTokens.SafeVertical)
+                                .padding(end = YorinFocusTokens.SafeHorizontal - 16.dp),
                         ) { content() }
                     } else {
                         content()
@@ -158,10 +203,10 @@ fun AdaptiveSheet(
         }
         Box(
             modifier = Modifier
-                .focusProperties { canFocus = !isTv }
                 .clickable(
                     interactionSource = null,
                     indication = null,
+                    enabled = enableImplicitDismiss,
                     onClick = internalOnDismissRequest,
                 )
                 .fillMaxSize()
@@ -177,7 +222,6 @@ fun AdaptiveSheet(
             Surface(
                 modifier = Modifier
                     .widthIn(max = 460.dp)
-                    .focusProperties { canFocus = !isTv }
                     .clickable(
                         interactionSource = null,
                         indication = null,

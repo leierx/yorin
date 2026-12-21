@@ -23,7 +23,6 @@ import android.provider.Settings
 import android.util.Rational
 import android.view.Display
 import android.view.KeyEvent
-import android.view.MotionEvent
 import android.view.OrientationEventListener
 import android.view.SurfaceView
 import android.view.WindowManager
@@ -54,7 +53,9 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.presentation.player.PlayerPanelState
 import eu.kanade.presentation.player.PlayerScreen
+import eu.kanade.presentation.player.PlayerSheet
 import eu.kanade.presentation.player.PlayerSpeeds
 import eu.kanade.presentation.player.PlayerSystemControls
 import eu.kanade.presentation.player.PlayerWindow
@@ -80,9 +81,8 @@ import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.AlertDialog
 import tachiyomi.presentation.core.util.GamepadMaps
-import tachiyomi.presentation.core.util.GamepadTriggerMapper
-import tachiyomi.presentation.core.util.TvFocusIndication
-import tachiyomi.presentation.core.util.remapGamepad
+import tachiyomi.presentation.core.util.isFromGamepad
+import yorin.designsystem.theme.YorinFocusIndication
 import eu.kanade.tachiyomi.ui.main.AppIntents as MainActivity
 import tachiyomi.presentation.core.i18n.stringResource as composeString
 
@@ -127,7 +127,7 @@ class PlayerActivity : BaseActivity() {
     private val audioManager by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
 
     private val caps by lazy { appGraph.deviceCapabilities }
-    private val gamepadTriggers = GamepadTriggerMapper()
+    override val gamepadMap = GamepadMaps.PLAYER
 
     private val system = object : PlayerSystemControls {
         override var brightness: Float
@@ -329,7 +329,7 @@ class PlayerActivity : BaseActivity() {
                 },
                 // Over video a ring reads as a glitch: focused controls fill white instead.
                 LocalIndication provides
-                    if (caps.isDpad) TvFocusIndication(fillOnly = true) else LocalIndication.current,
+                    if (caps.isDpad) YorinFocusIndication(fillOnly = true) else LocalIndication.current,
             ) {
                 PlayerScreen(
                     viewModel = viewModel,
@@ -481,35 +481,26 @@ class PlayerActivity : BaseActivity() {
         if (!playerWindow.wide && isLandscape) toggleFullscreen() else finish()
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (caps.isDpad) {
-            if (gamepadTriggers.consumeDuplicateKey(event)) return true
-            val mapped = event.remapGamepad(GamepadMaps.PLAYER)
-            if (mapped != null) {
-                super.dispatchKeyEvent(mapped)
-                return true
-            }
-        }
-        return super.dispatchKeyEvent(event)
-    }
-
-    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
-        if (caps.isDpad && gamepadTriggers.onMotion(ev, GamepadMaps.PLAYER, ::dispatchKeyEvent)) return true
-        return super.dispatchGenericMotionEvent(ev)
-    }
-
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (!started) return super.onKeyDown(keyCode, event)
         // On TV an arrow that reaches here found nowhere to move focus: it must not change the volume or seek.
         val arrow = keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
             keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
-        if (arrow && caps.isDpad) return super.onKeyDown(keyCode, event)
-        val action = PlayerShortcuts.action(keyCode, event.isShiftPressed, caps.isDpad)
+        if (arrow && (caps.isDpad || playerWindow.panel != PlayerPanelState.Closed)) {
+            return super.onKeyDown(keyCode, event)
+        }
+        val isGamepad = event.isFromGamepad()
+        if (keyCode == KeyEvent.KEYCODE_MENU && isGamepad && !viewModel.state.value.inPip) {
+            if (event.repeatCount == 0) playerWindow.toggleSheet(PlayerSheet.MORE)
+            return true
+        }
+        val remote = caps.isDpad || isGamepad
+        val action = PlayerShortcuts.action(keyCode, event.isShiftPressed, allowMediaTransport = remote)
             ?: return super.onKeyDown(keyCode, event)
         // A held remote key repeats: seeking and volume keep going, a toggle would flip many times a second.
         val repeats = action == PlayerShortcut.SEEK_BACK || action == PlayerShortcut.SEEK_FORWARD ||
             action == PlayerShortcut.VOLUME_UP || action == PlayerShortcut.VOLUME_DOWN
-        if (caps.isDpad && event.repeatCount > 0 && !repeats) return true
+        if (remote && event.repeatCount > 0 && !repeats) return true
         val step = preferences.doubleTapSeconds.get() * 1000L
         when (action) {
             PlayerShortcut.PLAY_PAUSE -> viewModel.togglePlay()
@@ -685,7 +676,6 @@ class PlayerActivity : BaseActivity() {
 
     override fun onStop() {
         super.onStop()
-        gamepadTriggers.reset()
         if (isFinishing || !started || isChangingConfigurations) return
         if (isInPictureInPictureMode) return
         // Background play: phones keep sound going without the surface; TV-NP pauses video and drops the session.

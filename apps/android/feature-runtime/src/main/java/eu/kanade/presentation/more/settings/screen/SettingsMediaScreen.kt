@@ -12,14 +12,12 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.more.settings.Preference
 import mihon.app.di.appGraph
-import mihon.feature.managesources.ManageSourcesScreen
 import mihon.feature.media.discover.DiscoverLayout
 import mihon.feature.media.discover.DiscoverViewModel
 import mihon.feature.media.discover.ui.EditDiscoverSheet
 import mihon.feature.media.discover.ui.rowTitles
 import mihon.feature.media.ui.MediaMode
 import mihon.feature.media.ui.MediaModes
-import mihon.feature.media.ui.extensions.MediaExtensionsScreen
 import mihon.feature.media.ui.icon
 import mihon.feature.media.ui.label
 import mihon.feature.media.ui.rememberModeCounts
@@ -32,6 +30,9 @@ import tachiyomi.presentation.core.components.GroupedSwitchRow
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.GroupedSection
 import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.presentation.core.util.isTabletUi
+import yorin.designsystem.navigation.LocalAppNavigator
+import yorin.navigation.Route
 
 /** Settings › Modes: one switch per mode, then the settings of the modes that are on. */
 object SettingsMediaScreen : SearchableSettings {
@@ -44,6 +45,17 @@ object SettingsMediaScreen : SearchableSettings {
     override fun getPreferences(): List<Preference> {
         val context = LocalContext.current
         val navigator = LocalNavigator.currentOrThrow
+        val appNavigator = requireNotNull(LocalAppNavigator.current)
+        val twoPane = isTabletUi()
+
+        fun openSources(kind: SourceKind) {
+            if (twoPane) {
+                navigator.push(SourcesScreen(initialKind = kind))
+            } else {
+                appNavigator.push(Route.Sources(kind = kind.name))
+            }
+        }
+
         val preferences = remember { context.appGraph.mediaPreferences }
         val enabled by preferences.enabled.collectAsState()
         val hidden by preferences.hiddenModes.collectAsState()
@@ -127,11 +139,11 @@ object SettingsMediaScreen : SearchableSettings {
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.manage_sources),
                         subtitle = stringResource(MR.strings.manage_sources_summary),
-                        onClick = { navigator.push(SourcesScreen(SourceKind.ANIME)) },
+                        onClick = { openSources(SourceKind.ANIME) },
                     ),
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.pref_media_sources),
-                        onClick = { navigator.push(SourcesScreen(SourceKind.MOVIES_TV)) },
+                        onClick = { openSources(SourceKind.MOVIES_TV) },
                     ),
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.pref_category_tracking),
@@ -144,7 +156,7 @@ object SettingsMediaScreen : SearchableSettings {
                 preferenceItems = listOf(
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.src_menu_novel_sources),
-                        onClick = { navigator.push(SourcesScreen(SourceKind.NOVELS)) },
+                        onClick = { openSources(SourceKind.NOVELS) },
                     ),
                 ),
             ).takeIf { novelsOn },

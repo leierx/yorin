@@ -53,9 +53,7 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
-import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.util.Screen
-import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import mihon.feature.friends.cards.ArenaCardsSection
@@ -67,8 +65,6 @@ import mihon.feature.friends.data.FriendsRepository
 import mihon.feature.friends.data.Suggestion
 import mihon.feature.friends.data.SuggestionStatus
 import mihon.feature.friends.domain.Race
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.Person
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.PullRefresh
@@ -78,6 +74,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
 import yorin.designsystem.components.YorinTextField
+import yorin.designsystem.navigation.LocalAppNavigator
 import yorin.navigation.Route
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -88,6 +85,7 @@ class ArenaScreen : Screen() {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val appNavigator = requireNotNull(LocalAppNavigator.current)
         val context = LocalContext.current
         val viewModel = metroViewModel<ArenaViewModel>()
         val cards = metroViewModel<CardsViewModel>()
@@ -106,7 +104,7 @@ class ArenaScreen : Screen() {
                     is ArenaViewModel.Event.OpenManga -> navigator.push(
                         context.appGraph.routeRegistry.resolve(Route.MangaDetail(event.mangaId)),
                     )
-                    is ArenaViewModel.Event.Search -> navigator.push(GlobalSearchScreen(event.query))
+                    is ArenaViewModel.Event.Search -> appNavigator.push(Route.GlobalSearch(event.query))
                 }
             }
         }

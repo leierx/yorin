@@ -7,6 +7,7 @@ import mihon.feature.media.core.SkipModes
 import mihon.feature.media.core.SkipToggles
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
+import tachiyomi.presentation.core.util.GamepadMaps
 
 class PlayerExtrasTest {
 
@@ -29,7 +30,28 @@ class PlayerExtrasTest {
     }
 
     @Test
-    fun `TV transport keys stay with the system on phones`() {
+    fun `every player button resolves on TV and mobile gamepads`() {
+        val shortcuts = mapOf(
+            KeyEvent.KEYCODE_BUTTON_L1 to PlayerShortcut.SEEK_BACK,
+            KeyEvent.KEYCODE_BUTTON_R1 to PlayerShortcut.SEEK_FORWARD,
+            KeyEvent.KEYCODE_BUTTON_L2 to PlayerShortcut.PREVIOUS,
+            KeyEvent.KEYCODE_BUTTON_R2 to PlayerShortcut.NEXT,
+            KeyEvent.KEYCODE_BUTTON_X to PlayerShortcut.PLAY_PAUSE,
+            KeyEvent.KEYCODE_BUTTON_Y to PlayerShortcut.SUBTITLES,
+        )
+        GamepadMaps.PLAYER.keys shouldBe shortcuts.keys + KeyEvent.KEYCODE_BUTTON_START
+        for ((button, key) in GamepadMaps.PLAYER) {
+            if (button == KeyEvent.KEYCODE_BUTTON_START) {
+                key shouldBe KeyEvent.KEYCODE_MENU
+                continue
+            }
+            val expected = shortcuts.getValue(button)
+            PlayerShortcuts.action(key, false, allowMediaTransport = true) shouldBe expected
+        }
+    }
+
+    @Test
+    fun `transport keys stay with the system for phone headsets but not gamepads`() {
         val actions = mapOf(
             KeyEvent.KEYCODE_MEDIA_PLAY to PlayerShortcut.PLAY,
             KeyEvent.KEYCODE_MEDIA_PAUSE to PlayerShortcut.PAUSE,
@@ -38,8 +60,8 @@ class PlayerExtrasTest {
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD to PlayerShortcut.SEEK_FORWARD,
         )
         for ((key, action) in actions) {
-            PlayerShortcuts.action(key, false, isTv = true) shouldBe action
-            PlayerShortcuts.action(key, false, isTv = false) shouldBe null
+            PlayerShortcuts.action(key, false, allowMediaTransport = true) shouldBe action
+            PlayerShortcuts.action(key, false) shouldBe null
         }
     }
 

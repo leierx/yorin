@@ -10,7 +10,9 @@ import java.io.ObjectOutputStream
 class RouteTest {
     private val utilityRoutes = listOf(
         Route.Sources("manga", "query"),
+        Route.Sources("manga", "query", link = ""),
         Route.Settings(SettingsSection.ACCOUNT),
+        Route.Settings(SettingsSection.MEDIA),
         Route.CatalogInfo(1L, "catalog", "Title"),
         Route.Categories,
         Route.BingeQueue,
@@ -19,6 +21,7 @@ class RouteTest {
         Route.MigrationConfig,
         Route.ManageSources,
         Route.Contributors,
+        Route.NovelDetail(5L),
         Route.WebView("https://example.org", "Example", 2L),
     )
 
@@ -31,7 +34,6 @@ class RouteTest {
         Route.DownloadQueue,
         Route.History,
         Route.Updates,
-        Route.NovelDetail(5L),
         Route.Reader(6L, 7L, initialPage = 8),
         Route.Player(9L, "/media", "/episode"),
     )

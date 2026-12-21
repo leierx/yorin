@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -62,9 +61,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.metroViewModel
-import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.components.AppBar
-import eu.kanade.presentation.components.TvMoveButtons
 import eu.kanade.presentation.util.Screen
 import mihon.app.di.appGraph
 import mihon.feature.media.discover.CatalogMatcher
@@ -83,6 +80,8 @@ import mihon.icons.materialsymbols.roundedfilled.ViewCompact
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.AdaptiveReorderHandle
+import tachiyomi.presentation.core.components.AdaptiveSheet
 import tachiyomi.presentation.core.components.IosSwitch
 import tachiyomi.presentation.core.components.SegmentedPicker
 import tachiyomi.presentation.core.components.material.AlertDialog
@@ -95,7 +94,6 @@ import tachiyomi.presentation.core.theme.GroupedSeparator
 import tachiyomi.presentation.core.theme.card
 import tachiyomi.presentation.core.theme.groupedRow
 import tachiyomi.presentation.core.util.collectAsState
-import yorin.designsystem.theme.LocalDeviceCapabilities
 import java.time.LocalDate
 import mihon.icons.materialsymbols.roundedfilled.Keep as KeepFilled
 
@@ -204,7 +202,6 @@ fun CustomizeBrowseContent(
     val accent = browseAccent(mode)
     val modern = style == BrowseStyle.MODERN
     var confirmingReset by remember { mutableStateOf(false) }
-    val caps = LocalDeviceCapabilities.current
 
     val rows = remember(mode) { model.sections.toMutableStateList() }
     val listState = rememberLazyListState()
@@ -315,9 +312,11 @@ fun CustomizeBrowseContent(
                         .heightIn(min = 52.dp)
                         .padding(start = 4.dp, end = 16.dp),
                 ) {
-                    if (!caps.supportsTouchGestures) {
-                        TvMoveButtons(index, rows.size, onMove = { from, to -> if (modern) move(from, to) })
-                    } else {
+                    AdaptiveReorderHandle(
+                        index,
+                        rows.size,
+                        onMove = { from, to -> if (modern) move(from, to) },
+                    ) {
                         Icon(
                             MaterialSymbols.Rounded.DragHandle,
                             contentDescription = stringResource(MR.strings.discover_reorder),

@@ -113,6 +113,11 @@ private val PageBackground = Color(0xFF0F0F0F)
 class PlayerWindow {
     var wide by mutableStateOf(false)
     var panelHidden by mutableStateOf(false)
+    internal var panel by mutableStateOf<PlayerPanelState>(PlayerPanelState.Closed)
+
+    internal fun toggleSheet(target: PlayerSheet) {
+        panel = if (panel == target) PlayerPanelState.Closed else target
+    }
 }
 
 internal fun PlayerViewModel.handlePlaybackAction(action: PlayerHudAction.Playback) {
@@ -156,21 +161,20 @@ fun PlayerScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val capabilities = LocalDeviceCapabilities.current
-    var panel by remember { mutableStateOf<PlayerPanelState>(PlayerPanelState.Closed) }
-    val sheet = panel as? PlayerSheet
+    val sheet = window.panel as? PlayerSheet
     val onAction: (PlayerHudAction) -> Unit = { action ->
         when (action) {
             is PlayerHudAction.Playback -> viewModel.handlePlaybackAction(action)
-            is PlayerHudAction.OpenPanel -> panel = action.panel
-            PlayerHudAction.ClosePanel -> panel = PlayerPanelState.Closed
+            is PlayerHudAction.OpenPanel -> window.panel = action.panel
+            PlayerHudAction.ClosePanel -> window.panel = PlayerPanelState.Closed
             PlayerHudAction.EnterPip -> onEnterPip?.invoke()
             PlayerHudAction.ToggleFullscreen -> onToggleFullscreen()
             PlayerHudAction.OpenTitle -> onOpenTitle?.invoke()
             PlayerHudAction.Back -> {
-                if (panel == PlayerPanelState.Closed) {
+                if (window.panel == PlayerPanelState.Closed) {
                     onBack()
                 } else {
-                    panel = panel.back(capabilities.supportsTouchGestures)
+                    window.panel = window.panel.back(capabilities.supportsTouchGestures)
                 }
             }
         }
@@ -218,20 +222,16 @@ fun PlayerScreen(
         return
     }
 
-    val remoteKeys = if (!capabilities.supportsTouchGestures) {
-        Modifier.onKeyEvent { event ->
-            val target = when (event.key) {
-                Key.Menu -> PlayerSheet.MORE
-                Key.Captions -> PlayerSheet.AUDIO_SUBS
-                else -> return@onKeyEvent false
-            }
-            if (event.type == KeyEventType.KeyDown) {
-                onAction(if (sheet == target) PlayerHudAction.ClosePanel else PlayerHudAction.OpenPanel(target))
-            }
-            true
+    val remoteKeys = Modifier.onKeyEvent { event ->
+        val target = when (event.key) {
+            Key.Menu -> PlayerSheet.MORE
+            Key.Captions -> PlayerSheet.AUDIO_SUBS
+            else -> return@onKeyEvent false
         }
-    } else {
-        Modifier
+        if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+            window.toggleSheet(target)
+        }
+        true
     }
     GlassTheme {
         BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).then(remoteKeys)) {

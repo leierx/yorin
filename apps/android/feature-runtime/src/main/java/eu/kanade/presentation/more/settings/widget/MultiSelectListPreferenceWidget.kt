@@ -2,7 +2,6 @@ package eu.kanade.presentation.more.settings.widget
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -18,10 +17,10 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.LabeledCheckbox
 import tachiyomi.presentation.core.components.material.AlertDialog
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.rememberAdaptiveListState
 import tachiyomi.presentation.core.util.rememberOpening
 import tachiyomi.presentation.core.util.tvFocusOnEnter
 import tachiyomi.presentation.core.util.tvInitialFocus
-import yorin.designsystem.theme.LocalDeviceCapabilities
 
 @Composable
 fun <T> MultiSelectListPreferenceWidget(
@@ -69,7 +68,6 @@ fun <T> MultiSelectListPreferenceDialog(
             .toMutableStateList()
     }
     val firstSelected = remember { entries.keys.firstOrNull { it in values } }
-    val dpad = LocalDeviceCapabilities.current.isDpad
     val focusSelected = rememberOpening()
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -79,9 +77,7 @@ fun <T> MultiSelectListPreferenceDialog(
             Column {
                 if (message != null) PreferenceDialogMessage(message)
                 // On TV the first selected entry takes focus, so it has to be composed.
-                val state = rememberLazyListState(
-                    if (dpad) entries.keys.indexOf(firstSelected).coerceAtLeast(0) else 0,
-                )
+                val state = rememberAdaptiveListState(entries.keys.indexOf(firstSelected))
                 LazyColumn(state = state, modifier = Modifier.weight(1f, fill = false)) {
                     entries.forEach { current ->
                         item {

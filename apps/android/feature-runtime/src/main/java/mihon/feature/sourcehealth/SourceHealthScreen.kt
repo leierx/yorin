@@ -42,7 +42,6 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.util.Screen
 import eu.kanade.presentation.util.relativeTimeSpanString
-import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import mihon.app.di.appGraph
 import mihon.domain.source.health.SourceOperation
 import mihon.feature.migration.config.MigrationConfigScreen
@@ -61,6 +60,8 @@ import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
+import yorin.designsystem.navigation.LocalAppNavigator
+import yorin.navigation.Route
 
 /**
  * How each source the library uses has been doing: its status from recent requests, the last success, what went
@@ -71,6 +72,7 @@ class SourceHealthScreen : Screen() {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val appNavigator = requireNotNull(LocalAppNavigator.current)
         val viewModel = metroViewModel<SourceHealthViewModel>()
         val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -111,7 +113,7 @@ class SourceHealthScreen : Screen() {
                     onClickWebView = { item ->
                         val url = item.homeUrl ?: return@SourceHealthContent
                         viewModel.openedWebView(item.source.id)
-                        navigator.push(WebViewScreen(url, item.source.name, item.source.id))
+                        appNavigator.push(Route.WebView(url, item.source.name, item.source.id))
                     },
                     onClickMigrate = { navigator.push(MigrationConfigScreen(it.mangaIds)) },
                 )

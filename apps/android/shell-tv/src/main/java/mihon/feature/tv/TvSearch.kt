@@ -93,6 +93,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.tvRow
+import yorin.designsystem.theme.YorinFocusTokens
 
 /**
  * Search on TV: one field (the system keyboard, with its voice input, opens on OK), scope chips (Everything and the
@@ -372,7 +373,7 @@ private fun TvScopeChips(scopes: List<SearchScope>, selected: SearchScope, onSel
     val selectedRequester = remember { FocusRequester() }
     LazyRow(
         modifier = Modifier.padding(bottom = 16.dp).tvRow().focusRestorer(selectedRequester),
-        contentPadding = PaddingValues(start = LocalTvContentStart.current, end = TvDimens.SafeHorizontal),
+        contentPadding = PaddingValues(start = LocalTvContentStart.current, end = YorinFocusTokens.SafeHorizontal),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(scopes, key = { it.name }) { scope ->
@@ -399,7 +400,9 @@ private fun TvScopeChips(scopes: List<SearchScope>, selected: SearchScope, onSel
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun TvRecentSearches(history: List<String>, onPick: (String) -> Unit, onClear: () -> Unit) {
-    Column(Modifier.padding(start = LocalTvContentStart.current, end = TvDimens.SafeHorizontal, bottom = 16.dp)) {
+    Column(
+        Modifier.padding(start = LocalTvContentStart.current, end = YorinFocusTokens.SafeHorizontal, bottom = 16.dp),
+    ) {
         Text(
             stringResource(MR.strings.search_recent),
             style = MaterialTheme.typography.titleMedium,
@@ -447,7 +450,7 @@ internal fun TvSearchField(
     voice: Boolean = true,
     padding: PaddingValues = PaddingValues(
         start = LocalTvContentStart.current,
-        end = TvDimens.SafeHorizontal,
+        end = YorinFocusTokens.SafeHorizontal,
         bottom = 12.dp,
     ),
 ) {

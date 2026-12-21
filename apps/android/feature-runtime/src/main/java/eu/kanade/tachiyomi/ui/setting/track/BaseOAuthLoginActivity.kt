@@ -14,6 +14,8 @@ import tachiyomi.presentation.core.screens.LoadingScreen
 @HasMemberInjections
 abstract class BaseOAuthLoginActivity : BaseActivity() {
 
+    override val gamepadMap: Map<Int, Int>? = null
+
     @Inject protected lateinit var trackerManager: TrackerManager
 
     abstract fun handleResult(uri: Uri)

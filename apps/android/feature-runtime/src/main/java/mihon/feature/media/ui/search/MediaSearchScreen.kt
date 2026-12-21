@@ -46,9 +46,11 @@ import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchViewModel
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchItemResult
 import eu.kanade.tachiyomi.util.system.LocaleHelper
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import logcat.LogPriority
 import mihon.app.di.appGraph
 import mihon.feature.media.anilist.AniListAnimeProvider
 import mihon.feature.media.anilist.catalogFacts
@@ -65,11 +67,10 @@ import mihon.feature.media.ui.mediaErrorMessage
 import mihon.feature.novels.books.CatalogBook
 import mihon.feature.novels.ui.BookMetadataSheet
 import mihon.feature.novels.ui.FindCopyViewModel
-import mihon.feature.novels.ui.NovelDetailScreen
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.TravelExplore
 import shiori.domain.media.model.MediaSources
-import tachiyomi.domain.manga.model.Manga
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.IosSearchField
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -77,6 +78,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.theme.GroupedSectionHeader
 import tachiyomi.presentation.core.util.collectAsState
+import yorin.designsystem.navigation.LocalAppNavigator
 import yorin.navigation.Route
 
 /**
@@ -87,7 +89,7 @@ import yorin.navigation.Route
 @Composable
 fun MediaSearchScreen(scope: SearchScopeState) {
     val navigator = LocalNavigator.currentOrThrow
-    val context = LocalContext.current
+    val appNavigator = requireNotNull(LocalAppNavigator.current)
     val viewModel = metroViewModel<MediaSearchViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
@@ -145,9 +147,17 @@ fun MediaSearchScreen(scope: SearchScopeState) {
     }
     val copies = metroViewModel<FindCopyViewModel>()
     val copyState by copies.state.collectAsStateWithLifecycle()
-    val sections = searchCards(state, scope.scope, mangaState?.filteredItems, navigator, copies::show) { result ->
+    val sections = searchCards(state, scope.scope, mangaState?.filteredItems, copies::show) { result ->
         coroutines.launch {
-            runCatching { viewModel.openNovel(result) }.onSuccess { navigator.push(NovelDetailScreen(it)) }
+            val id = try {
+                viewModel.openNovel(result)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.WARN, e)
+                return@launch
+            }
+            appNavigator.push(Route.NovelDetail(id))
         }
     }
     val popular by viewModel.popular.collectAsStateWithLifecycle()
@@ -242,16 +252,8 @@ fun MediaSearchScreen(scope: SearchScopeState) {
                                 is SearchItemResult.Success -> GlobalSearchCardRow(
                                     titles = result.result,
                                     getManga = { manga!!.getManga(it) },
-                                    onClick = {
-                                        navigator.push(
-                                            context.appGraph.routeRegistry.resolve(Route.MangaDetail(it.id, true)),
-                                        )
-                                    },
-                                    onLongClick = {
-                                        navigator.push(
-                                            context.appGraph.routeRegistry.resolve(Route.MangaDetail(it.id, true)),
-                                        )
-                                    },
+                                    onClick = { appNavigator.push(Route.MangaDetail(it.id, true)) },
+                                    onLongClick = { appNavigator.push(Route.MangaDetail(it.id, true)) },
                                 )
                                 is SearchItemResult.Error -> GlobalSearchErrorResultItem(result.throwable.message)
                             }
@@ -267,7 +269,7 @@ fun MediaSearchScreen(scope: SearchScopeState) {
         onAdd = copies::add,
         onOpen = { id ->
             copies.dismiss()
-            navigator.push(NovelDetailScreen(id))
+            appNavigator.push(Route.NovelDetail(id))
         },
         onDismiss = copies::dismiss,
         onRetry = copies::retry,
@@ -286,14 +288,14 @@ private fun popularCards(
     navigator: Navigator,
 ): List<PopularRowCards> = sections.mapNotNull { section ->
     val title = popularLabel(section)
-    val context = LocalContext.current
+    val appNavigator = requireNotNull(LocalAppNavigator.current)
     if (section == SearchSection.ANIME) {
         val cards = when (val anime = popular.anime) {
             null, Loadable.Loading -> null
             is Loadable.Ready -> anime.value.map { media ->
                 val name = AniListAnimeProvider.displayTitle(media, popular.englishTitles)
                 SearchCard("popular-anilist-${media.id}", name, media.cover, catalogFacts(media)) {
-                    navigator.openCatalogTitle(context, media, popular.englishTitles)
+                    appNavigator.openCatalogTitle(media, popular.englishTitles)
                 }
             }.ifEmpty { return@mapNotNull null }
             is Loadable.Failed -> return@mapNotNull null
@@ -307,10 +309,8 @@ private fun popularCards(
                 val catalog = row.value
                 val cards = catalog.items.map { item ->
                     SearchCard("popular-stremio-${item.type}-${item.id}", item.name, item.poster, item.releaseInfo) {
-                        navigator.push(
-                            context.appGraph.routeRegistry.resolve(
-                                Route.MediaDetail(MediaSources.STREMIO_ID, item.ref.url, item.name, item.poster),
-                            ),
+                        appNavigator.push(
+                            Route.MediaDetail(MediaSources.STREMIO_ID, item.ref.url, item.name, item.poster),
                         )
                     }
                 }
@@ -335,46 +335,35 @@ private fun searchCards(
     state: MediaSearchViewModel.State,
     scope: SearchScope,
     manga: Map<Source, SearchItemResult>?,
-    navigator: Navigator,
     openBook: (CatalogBook) -> Unit,
     openNovel: (MediaSearchViewModel.NovelResult) -> Unit,
 ): List<Pair<SearchSection, List<SearchCard>>> {
-    val context = LocalContext.current
+    val appNavigator = requireNotNull(LocalAppNavigator.current)
     val kinds = SearchScopes.sections(scope)
     val library = state.library.filter { it.section in kinds }.map { hit ->
         SearchCard("lib-${hit.key}", hit.title, hit.cover, hit.section.label()) {
             val media = hit.media
             val novel = hit.novel
             if (novel != null) {
-                navigator.push(NovelDetailScreen(novel.id))
+                appNavigator.push(Route.NovelDetail(novel.id))
             } else if (media != null) {
-                navigator.push(
-                    context.appGraph.routeRegistry.resolve(
-                        Route.MediaDetail(media.sourceId, media.url, media.title, media.thumbnailUrl),
-                    ),
-                )
+                appNavigator.push(Route.MediaDetail(media.sourceId, media.url, media.title, media.thumbnailUrl))
             } else {
-                hit.manga?.let {
-                    navigator.push(context.appGraph.routeRegistry.resolve(Route.MangaDetail(it.id, true)))
-                }
+                hit.manga?.let { appNavigator.push(Route.MangaDetail(it.id, true)) }
             }
         }
     }
     val stremio = state.stremioByType.filter { it.first in kinds }.map { (section, items) ->
         section to items.map { item ->
             SearchCard("stremio-${item.type}-${item.id}", item.name, item.poster, item.releaseInfo) {
-                navigator.push(
-                    context.appGraph.routeRegistry.resolve(
-                        Route.MediaDetail(MediaSources.STREMIO_ID, item.ref.url, item.name, item.poster),
-                    ),
-                )
+                appNavigator.push(Route.MediaDetail(MediaSources.STREMIO_ID, item.ref.url, item.name, item.poster))
             }
         }
     }
     val anime = state.catalog.orEmpty().takeIf { SearchSection.ANIME in kinds }.orEmpty().map { media ->
         val title = AniListAnimeProvider.displayTitle(media, state.englishTitles)
         SearchCard("anilist-${media.id}", title, media.cover, catalogFacts(media)) {
-            navigator.openCatalogTitle(context, media, state.englishTitles)
+            appNavigator.openCatalogTitle(media, state.englishTitles)
         }
     }
     val mangaCards = manga.orEmpty().values.filterIsInstance<SearchItemResult.Success>()
@@ -382,7 +371,7 @@ private fun searchCards(
         .flatMap { it.result.take(MANGA_PER_SOURCE) }
         .map { item ->
             SearchCard("manga-${item.id}", item.title, item.thumbnailUrl) {
-                navigator.push(context.appGraph.routeRegistry.resolve(Route.MangaDetail(item.id, true)))
+                appNavigator.push(Route.MangaDetail(item.id, true))
             }
         }
     val novels = state.novels.takeIf { SearchSection.NOVELS in kinds }.orEmpty().map { result ->
@@ -426,8 +415,7 @@ private fun CatalogRow(
     asAnimeSection: Boolean,
     onSeeAll: (SearchSection) -> Unit,
 ) {
-    val navigator = LocalNavigator.currentOrThrow
-    val context = LocalContext.current
+    val appNavigator = requireNotNull(LocalAppNavigator.current)
     Column(Modifier.padding(top = 8.dp)) {
         // With other types around (All) it is the Anime section; alone it is AniList's catalog above the sources.
         GroupedSectionHeader(
@@ -459,7 +447,7 @@ private fun CatalogRow(
                     cover = media.cover,
                     subtitle = catalogFacts(media),
                     onClick = {
-                        navigator.openCatalogTitle(context, media, english)
+                        appNavigator.openCatalogTitle(media, english)
                     },
                 )
             }
@@ -469,13 +457,8 @@ private fun CatalogRow(
 
 @Composable
 private fun SourceTopMatch(sourceId: Long, item: MediaItem, sourceName: String?) {
-    val navigator = LocalNavigator.currentOrThrow
-    val context = LocalContext.current
-    val open = {
-        navigator.push(
-            context.appGraph.routeRegistry.resolve(Route.MediaDetail(sourceId, item.url, item.title, item.cover)),
-        )
-    }
+    val appNavigator = requireNotNull(LocalAppNavigator.current)
+    val open = { appNavigator.push(Route.MediaDetail(sourceId, item.url, item.title, item.cover)) }
     Column(Modifier.padding(top = 8.dp)) {
         GroupedSectionHeader(stringResource(MR.strings.media_top_match))
         Row(
@@ -500,7 +483,7 @@ private fun SourceTopMatch(sourceId: Long, item: MediaItem, sourceName: String?)
 
 @Composable
 private fun SourceResults(result: MediaSearchViewModel.SourceResult, title: String) {
-    val navigator = LocalNavigator.currentOrThrow
+    val appNavigator = requireNotNull(LocalAppNavigator.current)
     val context = LocalContext.current
     Column(Modifier.padding(top = 8.dp)) {
         GroupedSectionHeader(title)
@@ -530,11 +513,7 @@ private fun SourceResults(result: MediaSearchViewModel.SourceResult, title: Stri
                         cover = item.cover,
                         subtitle = itemSubtitle(item),
                         onClick = {
-                            navigator.push(
-                                context.appGraph.routeRegistry.resolve(
-                                    Route.MediaDetail(result.sourceId, item.url, item.title, item.cover),
-                                ),
-                            )
+                            appNavigator.push(Route.MediaDetail(result.sourceId, item.url, item.title, item.cover))
                         },
                     )
                 }

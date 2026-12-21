@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.CircularProgressIndicator
@@ -32,9 +31,8 @@ import androidx.compose.ui.util.fastMap
 import androidx.compose.ui.util.fastMaxBy
 import dev.icerock.moko.resources.StringResource
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.material.adaptiveTopBarInsets
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.util.TvSafeVertical
-import yorin.designsystem.theme.LocalDeviceCapabilities
 
 val DownloadedOnlyBannerBackgroundColor
     @Composable get() = MaterialTheme.colorScheme.tertiary
@@ -68,12 +66,7 @@ fun AppStateBanners(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
-    // On TV the first banner keeps its text out of the overscan, as it keeps it under the status bar on a phone.
-    val mainInsets = if (LocalDeviceCapabilities.current.isDpad) {
-        WindowInsets(top = TvSafeVertical)
-    } else {
-        WindowInsets.statusBars
-    }
+    val mainInsets = adaptiveTopBarInsets
     val mainInsetsTop = mainInsets.getTop(density)
     SubcomposeLayout(modifier = modifier) { constraints ->
         val indexingPlaceable = subcompose(0) {

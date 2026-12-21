@@ -7,15 +7,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -77,8 +74,10 @@ import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.IosSearchField
 import tachiyomi.presentation.core.components.material.TvSafeInsets
+import tachiyomi.presentation.core.components.material.adaptiveAppBarWindowInsets
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.iosGlassCapsule
+import tachiyomi.presentation.core.util.adaptiveKeyboardOptions
 import tachiyomi.presentation.core.util.clearFocusOnSoftKeyboardHide
 import tachiyomi.presentation.core.util.runOnEnterKeyPressed
 import tachiyomi.presentation.core.util.secondaryItemAlpha
@@ -205,7 +204,7 @@ fun AppBar(
         navigationIconContentColor = barButtons,
         actionIconContentColor = barButtons,
     )
-    val windowInsets = appBarWindowInsets()
+    val windowInsets = adaptiveAppBarWindowInsets
     Column(
         modifier = if (bottomContent != null) modifier.background(containerColor) else modifier,
     ) {
@@ -444,7 +443,7 @@ fun SearchToolbar(
                     fontWeight = FontWeight.Normal,
                     fontSize = 18.sp,
                 ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, showKeyboardOnFocus = !dpad),
+                keyboardOptions = adaptiveKeyboardOptions(imeAction = ImeAction.Search),
                 onKeyboardAction = { searchAndClearFocus() },
                 lineLimits = TextFieldLineLimits.SingleLine,
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.onBackground),
@@ -580,12 +579,4 @@ sealed interface AppBar {
         val icon: ImageVector? = null,
         val onClick: () -> Unit,
     ) : AppBarAction
-}
-
-/** A top bar's insets; on TV its safe margins, as the bar's own, so that its background still runs to the edges. */
-@Composable
-fun appBarWindowInsets(): WindowInsets = if (LocalDeviceCapabilities.current.isDpad) {
-    TopAppBarDefaults.windowInsets.add(TvSafeInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-} else {
-    TopAppBarDefaults.windowInsets
 }

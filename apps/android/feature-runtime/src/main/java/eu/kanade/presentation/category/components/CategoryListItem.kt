@@ -3,7 +3,9 @@ package eu.kanade.presentation.category.components
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -14,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.components.TvMoveButtons
 import mihon.feature.library.SmartCategory
 import mihon.feature.library.SmartCategoryRowContent
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -24,9 +25,9 @@ import mihon.icons.materialsymbols.rounded.Edit
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import tachiyomi.domain.category.model.Category
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.AdaptiveReorderHandle
 import tachiyomi.presentation.core.components.IosSwitch
 import tachiyomi.presentation.core.i18n.stringResource
-import yorin.designsystem.theme.LocalDeviceCapabilities
 
 @Composable
 fun ReorderableCollectionItemScope.CategoryListItem(
@@ -41,12 +42,9 @@ fun ReorderableCollectionItemScope.CategoryListItem(
     shown: Boolean? = null,
     onToggleShown: (Boolean) -> Unit = {},
 ) {
-    // Not clickable on TV, where the rename button does it: the remote can't reach buttons nested in a clickable row.
-    val touch = LocalDeviceCapabilities.current.supportsTouchGestures
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (touch) Modifier.clickable(onClick = onRename) else Modifier)
             .padding(start = 4.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -54,7 +52,7 @@ fun ReorderableCollectionItemScope.CategoryListItem(
         Text(
             text = category.name,
             style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp).clickable(onClick = onRename).wrapContentHeight(),
         )
         IconButton(onClick = onRename) {
             Icon(
@@ -94,12 +92,9 @@ fun ReorderableCollectionItemScope.SmartCategoryListItem(
     onToggleShown: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // On TV only the content is clickable: the remote can't reach the switch nested in a clickable row.
-    val touch = LocalDeviceCapabilities.current.supportsTouchGestures
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (touch) Modifier.clickable(onClick = onEdit) else Modifier)
             .padding(start = 4.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -107,7 +102,7 @@ fun ReorderableCollectionItemScope.SmartCategoryListItem(
         SmartCategoryRowContent(
             category,
             sourceNames,
-            modifier = Modifier.weight(1f).then(if (touch) Modifier else Modifier.clickable(onClick = onEdit)),
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp).clickable(onClick = onEdit).wrapContentHeight(),
         )
         val showLabel = stringResource(MR.strings.smart_category_show)
         IosSwitch(
@@ -122,16 +117,12 @@ fun ReorderableCollectionItemScope.SmartCategoryListItem(
 
 @Composable
 private fun ReorderableCollectionItemScope.DragHandle(index: Int, count: Int, onMove: (from: Int, to: Int) -> Unit) {
-    if (!LocalDeviceCapabilities.current.supportsTouchGestures) {
-        TvMoveButtons(index, count, onMove)
-        return
+    AdaptiveReorderHandle(index, count, onMove) {
+        Icon(
+            imageVector = MaterialSymbols.Rounded.DragHandle,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.draggableHandle().padding(12.dp),
+        )
     }
-    Icon(
-        imageVector = MaterialSymbols.Rounded.DragHandle,
-        contentDescription = null,
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier
-            .draggableHandle()
-            .padding(12.dp),
-    )
 }

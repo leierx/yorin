@@ -36,8 +36,8 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Newspaper
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
-import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.secondaryItemAlpha
+import yorin.designsystem.theme.isDpadInput
 
 @Composable
 fun InfoScreen(
@@ -53,7 +53,7 @@ fun InfoScreen(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // On a TV a phone-width page stretched edge to edge reads as oversized: keep it a centred column.
-    val tv = LocalIsTv.current
+    val tv = isDpadInput
     Box(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.TopCenter,

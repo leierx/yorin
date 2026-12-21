@@ -2,7 +2,6 @@ package mihon.feature.transfer
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -37,22 +36,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.EncodeHintType
-import com.google.zxing.qrcode.QRCodeWriter
-import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
 import kotlinx.coroutines.delay
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
+import yorin.designsystem.components.qrImageBitmap
 import kotlin.system.exitProcess
 
 /** TV: Settings › Transfer from phone. Shows the QR code while a one-time server waits for the phone. */
@@ -119,7 +114,7 @@ private fun Offer(onNewCode: () -> Unit) {
             TransferReceiver.apply(context, plain)
         }
         val port = runCatching { server.start() }.getOrNull()
-        qr = port?.let { qrBitmap(session.invite(address.hostAddress.orEmpty(), it).toUri()) }
+        qr = port?.let { qrImageBitmap(session.invite(address.hostAddress.orEmpty(), it).toUri()) }
         onDispose { server.stop() }
     }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -226,23 +221,6 @@ private fun Done(summary: TransferSummary, onInstall: () -> Unit, onRestart: () 
             Button(onClick = onRestart) { Text(stringResource(MR.strings.transfer_restart)) }
         }
     }
-}
-
-internal fun qrBitmap(text: String): ImageBitmap {
-    val matrix = QRCodeWriter().encode(
-        text,
-        BarcodeFormat.QR_CODE,
-        0,
-        0,
-        mapOf(EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M, EncodeHintType.MARGIN to 0),
-    )
-    val bitmap = Bitmap.createBitmap(matrix.width, matrix.height, Bitmap.Config.ARGB_8888)
-    for (x in 0 until matrix.width) {
-        for (y in 0 until matrix.height) {
-            bitmap.setPixel(x, y, if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
-        }
-    }
-    return bitmap.asImageBitmap()
 }
 
 private fun restartApp(context: Context) {

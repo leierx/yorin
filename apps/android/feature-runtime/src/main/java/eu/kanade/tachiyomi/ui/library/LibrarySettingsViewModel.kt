@@ -55,6 +55,10 @@ class LibrarySettingsViewModel(
         }
     }
 
+    fun toggleFilterStalled() {
+        extrasPreferences.filterStalled.getAndSet { it.next() }
+    }
+
     fun toggleTracker(id: Int) {
         toggleFilter { libraryPreferences.filterTracking(id) }
     }

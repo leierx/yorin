@@ -1,8 +1,10 @@
 package eu.kanade.tachiyomi.ui.library
 
+import android.content.Context
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.icerock.moko.resources.StringResource
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -19,11 +21,13 @@ import eu.kanade.presentation.manga.DownloadAction
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
+import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.chapter.getNextUnread
 import eu.kanade.tachiyomi.util.removeCovers
+import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -85,15 +89,23 @@ import tachiyomi.domain.manga.model.applyFilter
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracksPerManga
 import tachiyomi.domain.track.model.Track
+import tachiyomi.i18n.MR
 import tachiyomi.source.local.isLocal
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 
+enum class LibraryUpdateOutcome(val messageRes: StringResource) {
+    STARTED_CATEGORY(MR.strings.updating_category),
+    STARTED_ALL(MR.strings.updating_library),
+    ALREADY_RUNNING(MR.strings.update_already_running),
+}
+
 @Inject
 @ViewModelKey
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 class LibraryViewModel(
+    private val context: Context,
     @AppCoroutineScope private val appScope: CoroutineScope,
     private val getLibraryManga: GetLibraryManga,
     private val getCategories: GetCategories,
@@ -611,6 +623,16 @@ class LibraryViewModel(
             // The library reports no category as 0
             ?.filterTo(mutableSetOf()) { it != 0L }
             ?: getCategories.await(manga.id).mapTo(mutableSetOf()) { it.id }
+    }
+
+    suspend fun startLibraryUpdate(category: Category?): LibraryUpdateOutcome {
+        // Smart categories have negative IDs and aren't stored, so refresh the whole library.
+        val stored = category?.takeIf { it.id >= 0 }
+        return when {
+            !LibraryUpdateWorker.startNow(context.workManager, stored) -> LibraryUpdateOutcome.ALREADY_RUNNING
+            stored != null -> LibraryUpdateOutcome.STARTED_CATEGORY
+            else -> LibraryUpdateOutcome.STARTED_ALL
+        }
     }
 
     suspend fun getNextUnreadChapter(manga: Manga): Chapter? {

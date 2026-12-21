@@ -182,10 +182,8 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.AlertDialog
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.util.GamepadMaps
-import tachiyomi.presentation.core.util.GamepadTriggerMapper
 import tachiyomi.presentation.core.util.collectAsState
-import tachiyomi.presentation.core.util.remapGamepad
-import eu.kanade.tachiyomi.ui.main.AppIntents as MainActivity
+import tachiyomi.presentation.core.util.isFromGamepad
 import mihon.app.di.FeatureRuntimeGraph as AppGraph
 
 class ReaderActivity : BaseActivity() {
@@ -242,10 +240,11 @@ class ReaderActivity : BaseActivity() {
     private val navigationOverlayState = ReaderNavigationOverlayState()
     private val caps get() = graph.deviceCapabilities
     private val tvInputTick = MutableStateFlow(0L)
-    private val gamepadTriggers = GamepadTriggerMapper()
+    override val gamepadMap = GamepadMaps.READER
 
     /** Whether the remote's OK is held past a long press, so its release doesn't open the menu. */
     private var okLongPressed = false
+    private var readingLocked = false
 
     private val windowInsetsController by lazy { WindowInsetsControllerCompat(window, window.decorView) }
 
@@ -416,7 +415,11 @@ class ReaderActivity : BaseActivity() {
                 },
             )
 
-            ReadingLockGate(chapterKey = state.currentChapter?.chapter?.id, onClose = ::finish)
+            ReadingLockGate(
+                chapterKey = state.currentChapter?.chapter?.id,
+                onClose = ::finish,
+                onLockedChanged = { readingLocked = it },
+            )
 
             if (state.isLoadingAdjacentChapter) {
                 AlertDialog(
@@ -586,7 +589,6 @@ class ReaderActivity : BaseActivity() {
     }
 
     override fun onPause() {
-        gamepadTriggers.reset()
         autoScroll.pause()
         viewModel.saveHistory()
         readingTimeTracker.onPause()
@@ -613,21 +615,8 @@ class ReaderActivity : BaseActivity() {
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         readingTimeTracker.onActive()
-        if (caps.isDpad) {
-            tvInputTick.value++
-            if (gamepadTriggers.consumeDuplicateKey(event)) return true
-            val mapped = event.remapGamepad(GamepadMaps.READER)
-            if (mapped != null) {
-                super.dispatchKeyEvent(mapped)
-                return true
-            }
-        }
+        if (caps.isDpad) tvInputTick.value++
         return super.dispatchKeyEvent(event)
-    }
-
-    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
-        if (caps.isDpad && gamepadTriggers.onMotion(ev, GamepadMaps.READER, ::dispatchKeyEvent)) return true
-        return super.dispatchGenericMotionEvent(ev)
     }
 
     /** "Chapter 7 today · 3 left to goal", with a success haptic when it reaches the goal. */
@@ -722,16 +711,16 @@ class ReaderActivity : BaseActivity() {
      * Handles a key [event] before anything else in the reader. Movement happens on key up.
      */
     private fun onKeyEvent(event: KeyEvent): Boolean {
+        if (readingLocked) return false
         val viewer = viewer ?: return false
         val navigation = settingsViewModel.navigation.value ?: return false
         val isUp = event.type == KeyEventType.KeyUp
-        if (caps.isDpad) {
-            if (viewModel.state.value.menuVisible) {
-                // Leave Back to TvLocals and the D-pad and OK to the menu's controls.
-                if (event.key != Key.Menu) return false
-            } else {
-                onTvKeyEvent(event, viewer)?.let { return it }
-            }
+        if (isUp && event.nativeKeyEvent.isCanceled) return true
+        val remote = caps.isDpad || event.nativeKeyEvent.isFromGamepad()
+        if (viewModel.state.value.menuVisible) {
+            if (remote && event.key != Key.Menu) return false
+        } else if (remote || event.key == Key.ChannelUp || event.key == Key.ChannelDown) {
+            onTvKeyEvent(event, viewer)?.let { return it }
         }
         val action = when (event.key) {
             Key.VolumeDown, Key.VolumeUp -> {
@@ -795,7 +784,7 @@ class ReaderActivity : BaseActivity() {
     private fun onTvKeyEvent(event: KeyEvent, viewer: Viewer): Boolean? {
         val isUp = event.type == KeyEventType.KeyUp
         when (event.key) {
-            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+            Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.ButtonA -> {
                 when {
                     !isUp && event.nativeKeyEvent.repeatCount == 0 -> okLongPressed = false
                     !isUp && event.nativeKeyEvent.isLongPress -> {
@@ -1361,8 +1350,7 @@ class ReaderActivity : BaseActivity() {
      */
     private fun loadNextChapter() {
         lifecycleScope.launch {
-            val changed = viewModel.loadNextChapter()
-            if (changed || !caps.isDpad) moveToPageIndex(0)
+            if (viewModel.loadNextChapter()) moveToPageIndex(0)
         }
     }
 
@@ -1372,8 +1360,7 @@ class ReaderActivity : BaseActivity() {
      */
     private fun loadPreviousChapter() {
         lifecycleScope.launch {
-            val changed = viewModel.loadPreviousChapter()
-            if (changed || !caps.isDpad) moveToPageIndex(0)
+            if (viewModel.loadPreviousChapter()) moveToPageIndex(0)
         }
     }
 

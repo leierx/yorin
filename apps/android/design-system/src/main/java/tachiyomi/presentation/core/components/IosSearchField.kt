@@ -10,10 +10,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,7 +39,8 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.card
 import tachiyomi.presentation.core.theme.separator
-import tachiyomi.presentation.core.util.LocalIsTv
+import tachiyomi.presentation.core.util.adaptiveKeyboardOptions
+import yorin.designsystem.theme.isDpadInput
 
 /** The iOS search field: a grey rounded pill with a magnifier, placeholder and clear button. */
 @Composable
@@ -56,7 +55,7 @@ fun IosSearchField(
 ) {
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val isTv = LocalIsTv.current
+    val isTv = isDpadInput
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         modifier = modifier
@@ -101,10 +100,7 @@ fun IosSearchField(
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(
-                        imeAction = ImeAction.Search,
-                        showKeyboardOnFocus = !isTv,
-                    ),
+                    keyboardOptions = adaptiveKeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(
                         onSearch = {
                             if (query.isNotBlank()) onSearch(query)

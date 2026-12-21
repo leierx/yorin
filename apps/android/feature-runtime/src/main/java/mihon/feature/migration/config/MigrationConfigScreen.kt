@@ -37,7 +37,6 @@ import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.browse.components.SourceIcon
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
-import eu.kanade.presentation.components.TvMoveButtons
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.ui.browse.migration.search.MigrateSearchScreen
 import eu.kanade.tachiyomi.util.system.LocaleHelper
@@ -54,6 +53,7 @@ import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.ReorderableLazyListState
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.AdaptiveReorderHandle
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
 import tachiyomi.presentation.core.components.Pill
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -61,7 +61,6 @@ import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.util.shouldExpandFAB
-import yorin.designsystem.theme.LocalDeviceCapabilities
 
 class MigrationConfigScreen(private val mangaIds: Collection<Long>) : Screen() {
 
@@ -246,13 +245,14 @@ class MigrationConfigScreen(private val mangaIds: Collection<Long>) : Screen() {
                     .padding(horizontal = MaterialTheme.padding.medium)
                     .animateItem(),
             ) {
-                SourceItem(
+                this@ReorderableItem.SourceItem(
                     source = source,
                     showLanguage = showLanguage,
                     dragEnabled = dragEnabled,
-                    scope = this@ReorderableItem,
+                    index = index,
+                    count = count,
                     onClick = onClick,
-                    moveButtons = { TvMoveButtons(index, count, onMove) },
+                    onMove = onMove,
                 )
             }
         }
@@ -263,32 +263,19 @@ class MigrationConfigScreen(private val mangaIds: Collection<Long>) : Screen() {
     }
 
     @Composable
-    private fun SourceItem(
+    private fun ReorderableCollectionItemScope.SourceItem(
         source: MigrationSource,
         showLanguage: Boolean,
         dragEnabled: Boolean,
-        scope: ReorderableCollectionItemScope,
+        index: Int,
+        count: Int,
         onClick: () -> Unit,
-        moveButtons: @Composable () -> Unit,
+        onMove: (from: Int, to: Int) -> Unit,
     ) {
         // On TV the move buttons sit beside the clickable item: the remote can't reach buttons nested in it.
-        val caps = LocalDeviceCapabilities.current
         Row(verticalAlignment = Alignment.CenterVertically) {
             ListItem(
                 modifier = Modifier.weight(1f).clickable(onClick = onClick),
-                trailingContent = if (dragEnabled && caps.supportsTouchGestures) {
-                    {
-                        Icon(
-                            imageVector = MaterialSymbols.Rounded.DragHandle,
-                            contentDescription = null,
-                            modifier = with(scope) {
-                                Modifier.draggableHandle()
-                            },
-                        )
-                    }
-                } else {
-                    null
-                },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             ) {
                 Row(
@@ -311,7 +298,15 @@ class MigrationConfigScreen(private val mangaIds: Collection<Long>) : Screen() {
                     }
                 }
             }
-            if (dragEnabled && !caps.supportsTouchGestures) moveButtons()
+            if (dragEnabled) {
+                AdaptiveReorderHandle(index, count, onMove) {
+                    Icon(
+                        imageVector = MaterialSymbols.Rounded.DragHandle,
+                        contentDescription = null,
+                        modifier = Modifier.draggableHandle().padding(end = 16.dp),
+                    )
+                }
+            }
         }
     }
 }

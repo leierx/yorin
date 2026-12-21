@@ -58,10 +58,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import tachiyomi.presentation.core.components.material.padding
-import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.clearFocusOnSoftKeyboardHide
 import tachiyomi.presentation.core.util.showSoftKeyboard
 import tachiyomi.presentation.core.util.tvInitialFocus
+import yorin.designsystem.theme.isDpadInput
 import kotlin.math.absoluteValue
 
 @Composable
@@ -195,7 +195,7 @@ private fun <T> WheelPicker(
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             )
         } else {
-            val isTv = LocalIsTv.current
+            val isTv = isDpadInput
             val scope = rememberCoroutineScope()
             val interactionSource = remember { MutableInteractionSource() }
             LazyColumn(

@@ -2,10 +2,6 @@ package yorin.designsystem
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -16,6 +12,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -43,14 +40,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import tachiyomi.presentation.core.components.SegmentedPicker
+import tachiyomi.presentation.core.components.TwoPanelBox
 import yorin.core.capabilities.DeviceCapabilities
 import yorin.designsystem.components.YorinButton
 import yorin.designsystem.components.YorinRow
 import yorin.designsystem.components.YorinSheetSurface
 import yorin.designsystem.components.YorinSlider
-import yorin.designsystem.components.YorinTabs
-import yorin.designsystem.components.YorinTwoPane
-import yorin.designsystem.components.qrBitmap
+import yorin.designsystem.components.qrImageBitmap
 import yorin.designsystem.theme.YorinFocusTokens
 import yorin.designsystem.theme.YorinTheme
 import androidx.tv.material3.MaterialTheme as TvTheme
@@ -100,7 +97,7 @@ class YorinFocusBehaviorTest {
     @Test
     fun tabsSelectOnFocus() {
         var index by mutableIntStateOf(0)
-        screen { YorinTabs(listOf("Read", "Watch"), index, { index = it }) }
+        screen { SegmentedPicker(listOf("Read", "Watch"), index, { index = it }, selectOnFocus = true) }
         compose.onNodeWithText("Read").requestFocus()
         press(Key.DirectionRight)
         compose.onNodeWithText("Watch").assertIsFocused()
@@ -116,12 +113,15 @@ class YorinFocusBehaviorTest {
             YorinRow("Start", {})
             YorinButton({ clicks++ }, enabled = false) { Text("Button") }
             YorinRow("Row", { clicks++ }, enabled = false)
+            SegmentedPicker(listOf("Read", "Watch"), 0, { clicks++ }, selectOnFocus = true, enabled = false)
             YorinRow("End", { clicks += 10 })
         }
         compose.onNodeWithText("Start").requestFocus()
         press(Key.DirectionDown)
         compose.onNodeWithText("Button").assertIsNotEnabled().assert(!isFocused())
         compose.onNodeWithText("Row").assertIsNotEnabled().assert(!isFocused())
+        compose.onNodeWithText("Read").assertIsNotEnabled().assert(!isFocused())
+        compose.onNodeWithText("Watch").assertIsNotEnabled().assert(!isFocused())
         compose.onNodeWithText("End").assertIsFocused()
         press(Key.DirectionCenter)
         compose.runOnIdle { assertEquals(10, clicks) }
@@ -143,12 +143,10 @@ class YorinFocusBehaviorTest {
     @Test
     fun directionalNavigationCrossesPanes() {
         screen {
-            YorinTwoPane(
-                showDetail = true,
-                list = { YorinRow("List", {}) },
-            ) {
-                YorinRow("Detail", {})
-            }
+            TwoPanelBox(
+                startContent = { YorinRow("List", {}) },
+                endContent = { YorinRow("Detail", {}) },
+            )
         }
         compose.onNodeWithText("List").requestFocus()
         press(Key.DirectionRight)
@@ -175,7 +173,7 @@ class YorinFocusBehaviorTest {
     @Test
     fun qrRoundTripsUrl() {
         val url = "https://example.org/read?id=123&lang=日本語"
-        val image = qrBitmap(url, 512)
+        val image = qrImageBitmap(url).asAndroidBitmap()
         val pixels = IntArray(image.width * image.height)
         image.getPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
         val source = RGBLuminanceSource(image.width, image.height, pixels)

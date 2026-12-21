@@ -33,7 +33,6 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
-import eu.kanade.presentation.components.TvMoveButtons
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
@@ -51,12 +50,12 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.AdaptiveReorderHandle
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.theme.GroupedSectionFooter
 import tachiyomi.presentation.core.theme.groupedRow
-import yorin.designsystem.theme.LocalDeviceCapabilities
 import yorin.navigation.Route
 
 /** Library → Up next → Edit: the queue, reordered by dragging. With the plan as the goal it is today's list. */
@@ -159,7 +158,6 @@ fun ReorderableSeriesList(
     detail: (@Composable (Manga) -> Unit)? = null,
     footer: LazyListScope.() -> Unit = {},
 ) {
-    val caps = LocalDeviceCapabilities.current
     val listState = rememberLazyListState()
     val items = remember { entries.toMutableStateList() }
     fun move(from: Int, to: Int) {
@@ -223,9 +221,7 @@ fun ReorderableSeriesList(
                             contentDescription = stringResource(MR.strings.action_remove),
                         )
                     }
-                    if (!caps.supportsTouchGestures) {
-                        TvMoveButtons(index, items.size, onMove = ::move)
-                    } else {
+                    AdaptiveReorderHandle(index, items.size, onMove = ::move) {
                         Icon(
                             imageVector = MaterialSymbols.Rounded.DragHandle,
                             contentDescription = null,

@@ -55,11 +55,12 @@ import tachiyomi.presentation.core.i18n.stringResource
  * checks again whenever the open chapter changes, never in the middle of one.
  */
 @Composable
-fun ReadingLockGate(chapterKey: Any?, onClose: () -> Unit) {
+fun ReadingLockGate(chapterKey: Any?, onClose: () -> Unit, onLockedChanged: (Boolean) -> Unit = {}) {
     val graph = LocalContext.current.appGraph
     val lock = graph.readingLock
     var locked by remember { mutableStateOf(false) }
     val day by produceState<DaySnapshot?>(null, locked) { if (locked) value = graph.readingPlanCenter.snapshot() }
+    LaunchedEffect(locked) { onLockedChanged(locked) }
     LaunchedEffect(chapterKey) {
         if (!locked && lock.stateNow() == ReadingPlan.Lock.Locked) locked = true
     }

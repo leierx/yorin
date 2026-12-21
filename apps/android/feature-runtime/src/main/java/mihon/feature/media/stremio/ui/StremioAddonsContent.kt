@@ -45,7 +45,6 @@ import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
-import eu.kanade.presentation.components.TvMoveButtons
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -61,6 +60,7 @@ import mihon.icons.materialsymbols.rounded.Hub
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.AdaptiveReorderHandle
 import tachiyomi.presentation.core.components.IosSwitch
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.LoadingScreen
@@ -68,7 +68,6 @@ import tachiyomi.presentation.core.theme.GroupedSectionFooter
 import tachiyomi.presentation.core.theme.GroupedSectionHeader
 import tachiyomi.presentation.core.theme.IosColors
 import tachiyomi.presentation.core.theme.groupedRow
-import yorin.designsystem.theme.LocalDeviceCapabilities
 
 /**
  * Extensions & Add-ons › Add-ons: "Add add-on" on top, then the installed add-ons in stream priority order (drag
@@ -83,7 +82,6 @@ fun StremioAddonsContent(startAdding: Boolean = false) {
     val haptic = LocalHapticFeedback.current
     val addons by manager.addons.collectAsState()
     val records by graph.sourceHealthMonitor.records.collectAsState()
-    val touch = LocalDeviceCapabilities.current.supportsTouchGestures
     var adding by rememberSaveable { mutableStateOf(startAdding) }
     LaunchedEffect(Unit) { manager.start() }
 
@@ -91,7 +89,9 @@ fun StremioAddonsContent(startAdding: Boolean = false) {
         LoadingScreen()
         return
     }
-    val rows = remember(loaded) { loaded.toMutableStateList() }
+    // One save at a time: each compares against the order the previous one saved, and presses come fast.
+    val reordering = remember { Mutex() }
+    val rows = remember { loaded.toMutableStateList() }
     val listState = rememberLazyListState()
     // The add button is item 0 and the header item 1, so list rows start at index 2.
     val reorderable = rememberReorderableLazyListState(listState) { from, to ->
@@ -101,11 +101,17 @@ fun StremioAddonsContent(startAdding: Boolean = false) {
         rows.add(toIndex, rows.removeAt(fromIndex))
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     }
-    // One save at a time: each compares against the order the previous one saved, and presses come fast.
-    val reordering = remember { Mutex() }
+    LaunchedEffect(loaded, reorderable.isAnyItemDragging) {
+        if (!reorderable.isAnyItemDragging && !reordering.isLocked) {
+            rows.clear()
+            rows.addAll(loaded)
+        }
+    }
     LaunchedEffect(reorderable.isAnyItemDragging) {
-        if (!reorderable.isAnyItemDragging && rows.map { it.key } != loaded.map { it.key }) {
-            manager.reorder(rows.map { it.key })
+        if (reorderable.isAnyItemDragging) return@LaunchedEffect
+        val keys = rows.map { it.key }
+        if (keys != loaded.map { it.key }) {
+            scope.launch { reordering.withLock { manager.reorder(keys) } }
         }
     }
 
@@ -130,13 +136,15 @@ fun StremioAddonsContent(startAdding: Boolean = false) {
                     ),
                     modifier = Modifier.groupedRow(index, rows.size),
                     handle = {
-                        if (!touch) {
-                            TvMoveButtons(index, rows.size, onMove = { from, to ->
+                        AdaptiveReorderHandle(
+                            index,
+                            rows.size,
+                            onMove = { from, to ->
                                 rows.add(to, rows.removeAt(from))
                                 val keys = rows.map { it.key }
                                 scope.launch { reordering.withLock { manager.reorder(keys) } }
-                            })
-                        } else {
+                            },
+                        ) {
                             Icon(
                                 MaterialSymbols.Rounded.DragHandle,
                                 contentDescription = stringResource(MR.strings.discover_reorder),
@@ -198,12 +206,9 @@ private fun AddonRow(
     onToggle: (Boolean) -> Unit,
     onClick: () -> Unit,
 ) {
-    // On TV only the logo and name are clickable: the remote can't reach controls nested in a clickable row.
-    val touch = LocalDeviceCapabilities.current.supportsTouchGestures
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (touch) Modifier.clickable(onClick = onClick) else Modifier)
             .heightIn(min = 60.dp)
             .padding(end = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -212,7 +217,8 @@ private fun AddonRow(
         Row(
             modifier = Modifier
                 .weight(1f)
-                .then(if (!touch) Modifier.heightIn(min = 60.dp).clickable(onClick = onClick) else Modifier),
+                .heightIn(min = 60.dp)
+                .clickable(onClick = onClick),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AddonLogo(addon.manifest.logo, Modifier.size(36.dp))

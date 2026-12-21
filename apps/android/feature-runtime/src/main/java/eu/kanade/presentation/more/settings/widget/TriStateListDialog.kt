@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -32,10 +31,10 @@ import tachiyomi.presentation.core.components.material.AlertDialog
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.TvFocusedRowColors
 import tachiyomi.presentation.core.util.TvRowFocus
+import tachiyomi.presentation.core.util.rememberAdaptiveListState
 import tachiyomi.presentation.core.util.rememberOpening
 import tachiyomi.presentation.core.util.tvFocusOnEnter
 import tachiyomi.presentation.core.util.tvInitialFocus
-import yorin.designsystem.theme.LocalDeviceCapabilities
 
 private enum class State {
     CHECKED,
@@ -66,7 +65,6 @@ fun <T> TriStateListDialog(
             .toMutableStateList()
     }
     val firstSelected = remember { selected.indexOfFirst { it != State.UNCHECKED } }
-    val dpad = LocalDeviceCapabilities.current.isDpad
     val focusSelected = rememberOpening()
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -83,14 +81,14 @@ fun <T> TriStateListDialog(
 
                 Box {
                     // On TV the first selected entry takes focus, so it has to be composed.
-                    val listState = rememberLazyListState(if (dpad) firstSelected.coerceAtLeast(0) else 0)
+                    val listState = rememberAdaptiveListState(firstSelected)
                     LazyColumn(state = listState) {
                         itemsIndexed(items = items) { index, item ->
                             val state = selected[index]
                             val rowFocus = remember { TvRowFocus() }
                             TvFocusedRowColors(rowFocus.focused) {
                                 Row(
-                                    modifier = rowFocus.observe(dpad)
+                                    modifier = rowFocus.observe()
                                         .clip(MaterialTheme.shapes.small)
                                         .then(rowFocus.fill())
                                         .then(tvInitialFocus(index == firstSelected && focusSelected))

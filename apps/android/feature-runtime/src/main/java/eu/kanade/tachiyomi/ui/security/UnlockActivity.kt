@@ -17,6 +17,8 @@ import tachiyomi.i18n.MR
  */
 class UnlockActivity : BaseActivity() {
 
+    override val gamepadMap: Map<Int, Int>? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         startAuthentication(

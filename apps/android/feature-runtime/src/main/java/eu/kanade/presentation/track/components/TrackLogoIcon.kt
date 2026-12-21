@@ -1,7 +1,6 @@
 package eu.kanade.presentation.track.components
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -13,8 +12,7 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import eu.kanade.tachiyomi.data.track.Tracker
-import tachiyomi.presentation.core.util.clickableNoIndication
-import yorin.designsystem.theme.LocalDeviceCapabilities
+import tachiyomi.presentation.core.util.clickableWithFocusIndication
 
 @Composable
 fun TrackLogoIcon(
@@ -22,11 +20,8 @@ fun TrackLogoIcon(
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
 ) {
-    val modifier = if (onClick != null && LocalDeviceCapabilities.current.isDpad) {
-        // The remote has to see the logo is focused.
-        Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
-    } else if (onClick != null) {
-        Modifier.clickableNoIndication(onClick = onClick, onLongClick = onLongClick)
+    val modifier = if (onClick != null) {
+        Modifier.clickableWithFocusIndication(onClick = onClick, onLongClick = onLongClick)
     } else {
         Modifier
     }

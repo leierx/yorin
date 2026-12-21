@@ -1,7 +1,6 @@
 package eu.kanade.tachiyomi.ui.browse.source.browse
 
 import android.content.res.Configuration
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -57,7 +56,6 @@ import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.domain.manga.model.MangaWithChapterCount
 import tachiyomi.domain.source.interactor.GetRemoteManga
 import tachiyomi.domain.source.service.SourceManager
-import yorin.feature.sharedui.sourceGridColumns
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import eu.kanade.tachiyomi.source.model.Filter as SourceModelFilter
@@ -146,14 +144,13 @@ class BrowseSourceViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyFlow())
 
-    fun getColumnsPreference(orientation: Int): GridCells {
+    fun getColumnsPreference(orientation: Int): Int {
         val isLandscape = orientation == Configuration.ORIENTATION_LANDSCAPE
-        val columns = if (isLandscape) {
+        return if (isLandscape) {
             libraryPreferences.landscapeColumns
         } else {
             libraryPreferences.portraitColumns
         }.get()
-        return sourceGridColumns(columns)
     }
 
     fun resetFilters() {

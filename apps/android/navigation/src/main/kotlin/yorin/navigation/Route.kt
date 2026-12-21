@@ -19,6 +19,7 @@ enum class SettingsSection {
     LIBRARY,
     READER,
     WATCHING,
+    MEDIA,
     DOWNLOADS,
     TRACKING,
     BROWSE,
@@ -48,7 +49,7 @@ sealed interface Route : Serializable {
 
     data class GlobalSearch(val query: String = "", val extensionFilter: String? = null) : Route
 
-    data class Sources(val kind: String? = null, val query: String? = null) : Route
+    data class Sources(val kind: String? = null, val query: String? = null, val link: String? = null) : Route
 
     data class Settings(val section: SettingsSection = SettingsSection.MAIN) : Route
 
@@ -94,6 +95,7 @@ sealed interface Route : Serializable {
             MigrationConfig,
             ManageSources,
             Contributors,
+            is NovelDetail,
             is WebView,
             -> true
 
@@ -105,7 +107,6 @@ sealed interface Route : Serializable {
             DownloadQueue,
             History,
             Updates,
-            is NovelDetail,
             is Reader,
             is Player,
             -> false

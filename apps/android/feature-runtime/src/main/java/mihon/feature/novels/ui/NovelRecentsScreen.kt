@@ -25,8 +25,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.relativeDateText
@@ -53,12 +51,14 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.theme.GroupedSectionHeader
+import yorin.designsystem.navigation.LocalAppNavigator
+import yorin.navigation.Route
 import kotlin.time.Instant
 
 /** Recents in Novels mode: reading history by day and the library's new chapters (pull to refresh). */
 @Composable
 fun NovelRecentsScreen(updates: Boolean, onSelectSegment: (Int) -> Unit) {
-    val navigator = LocalNavigator.currentOrThrow
+    val appNavigator = requireNotNull(LocalAppNavigator.current)
     val context = LocalContext.current
     val viewModel = metroViewModel<NovelRecentsViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -122,7 +122,7 @@ fun NovelRecentsScreen(updates: Boolean, onSelectSegment: (Int) -> Unit) {
                                 ),
                                 cover = context.appGraph.novelFiles.cover(item.novel),
                                 catalog = rememberCatalogCover(item.novel.sourceId, item.novel.url, item.novel.title),
-                                onClick = { navigator.push(NovelDetailScreen(item.id)) },
+                                onClick = { appNavigator.push(Route.NovelDetail(item.id)) },
                             )
                         }
                     } else {

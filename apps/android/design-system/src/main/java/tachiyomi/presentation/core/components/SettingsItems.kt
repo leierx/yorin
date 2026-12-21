@@ -70,13 +70,14 @@ import tachiyomi.presentation.core.components.material.Slider
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.header
-import tachiyomi.presentation.core.util.LocalIsTv
 import tachiyomi.presentation.core.util.TvFocusedRowColors
 import tachiyomi.presentation.core.util.TvRowFocus
 import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.secondaryItemAlpha
 import tachiyomi.presentation.core.util.tvInitialFocus
+import yorin.designsystem.components.YorinTextField
 import yorin.designsystem.theme.YorinFocusTokens
+import yorin.designsystem.theme.isDpadInput
 
 object SettingsItemsPaddings {
     val Horizontal = 24.dp
@@ -287,7 +288,7 @@ fun SelectItem(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
 ) {
-    if (LocalIsTv.current) {
+    if (isDpadInput) {
         TvSelectItem(label, options, selectedIndex, onSelect)
         return
     }
@@ -426,11 +427,11 @@ fun TriStateItem(
 
 @Composable
 fun TextItem(label: String, value: String, onChange: (String) -> Unit) {
-    OutlinedTextField(
+    YorinTextField(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = SettingsItemsPaddings.Horizontal, vertical = 4.dp),
-        label = { Text(text = label) },
+        label = label,
         value = value,
         onValueChange = onChange,
         singleLine = true,
@@ -462,7 +463,7 @@ fun SettingsChipRow(labelRes: StringResource, content: @Composable FlowRowScope.
  */
 @Composable
 fun TvFocusRing(content: @Composable () -> Unit) {
-    if (!LocalIsTv.current) {
+    if (!isDpadInput) {
         content()
         return
     }
@@ -508,7 +509,7 @@ private fun BaseSettingsItem(
     val rowFocus = remember { TvRowFocus() }
     TvFocusedRowColors(rowFocus.focused) {
         Row(
-            modifier = rowFocus.observe(LocalIsTv.current)
+            modifier = rowFocus.observe()
                 .then(modifier)
                 .then(rowFocus.fill())
                 .clickable(onClick = onClick)

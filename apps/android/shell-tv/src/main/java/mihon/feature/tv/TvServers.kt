@@ -34,6 +34,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.IosColors
 import tachiyomi.presentation.core.theme.SettingsIcon
 import tachiyomi.presentation.core.util.tvRow
+import yorin.designsystem.theme.YorinFocusTokens
 
 /** TV Library › "Your servers": a focusable card per server and share, then "Add server". */
 @Composable
@@ -47,7 +48,12 @@ fun TvServersRow(servers: List<LibraryServer>, onOpen: (LibraryServer) -> Unit, 
         )
         LazyRow(
             modifier = Modifier.tvRow().focusRestorer(),
-            contentPadding = PaddingValues(start = start, end = TvDimens.SafeHorizontal, top = 16.dp, bottom = 16.dp),
+            contentPadding = PaddingValues(
+                start = start,
+                end = YorinFocusTokens.SafeHorizontal,
+                top = 16.dp,
+                bottom = 16.dp,
+            ),
             horizontalArrangement = Arrangement.spacedBy(TvDimens.CardGap),
         ) {
             items(servers, key = { it.sourceId }) { server ->
@@ -92,7 +98,7 @@ private fun TvServerCard(
         modifier = Modifier.width(TvDimens.StillWidth).height(84.dp),
         shape = CardDefaults.shape(RoundedCornerShape(12.dp)),
         colors = CardDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        scale = CardDefaults.scale(focusedScale = TvDimens.RowFocusScale),
+        scale = CardDefaults.scale(focusedScale = YorinFocusTokens.RowFocusScale),
         border = tvFocusBorder(),
         glow = tvFocusGlow(color),
     ) {

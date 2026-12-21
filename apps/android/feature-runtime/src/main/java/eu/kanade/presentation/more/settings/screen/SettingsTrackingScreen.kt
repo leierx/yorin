@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Button
@@ -77,6 +76,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.AlertDialog
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.adaptiveKeyboardOptions
 import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.tvFocusOnEnter
 import tachiyomi.presentation.core.util.tvInitialFocus
@@ -305,7 +305,6 @@ object SettingsTrackingScreen : SearchableSettings {
         val password = rememberTextFieldState(tracker.getPassword())
         var processing by remember { mutableStateOf(false) }
         var inputError by remember { mutableStateOf(false) }
-        val caps = LocalDeviceCapabilities.current
 
         AlertDialog(
             onDismissRequest = onDismissRequest,
@@ -362,10 +361,9 @@ object SettingsTrackingScreen : SearchableSettings {
                         } else {
                             TextObfuscationMode.Visible
                         },
-                        keyboardOptions = KeyboardOptions(
+                        keyboardOptions = adaptiveKeyboardOptions(
                             keyboardType = KeyboardType.Password,
                             imeAction = ImeAction.Done,
-                            showKeyboardOnFocus = caps.supportsTouchGestures,
                         ),
                         isError = inputError && !processing,
                     )

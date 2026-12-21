@@ -113,7 +113,6 @@ dependencies {
     api(projects.dataNovel)
     api(projects.domain)
     api(projects.featureAccount)
-    api(projects.featureSharedUi)
     api(projects.featureSync)
     api(projects.designSystem)
     api(projects.navigation)

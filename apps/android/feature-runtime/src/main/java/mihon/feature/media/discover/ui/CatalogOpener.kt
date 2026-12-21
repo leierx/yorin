@@ -1,13 +1,9 @@
 package mihon.feature.media.discover.ui
 
-import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.Navigator
-import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
@@ -17,8 +13,8 @@ import mihon.feature.media.discover.PlanResult
 import shiori.domain.media.model.MediaSources
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.i18n.stringResource
-import yorin.feature.sharedui.LocalAppNavigator
+import yorin.designsystem.navigation.LocalAppNavigator
+import yorin.navigation.AppNavigator
 import yorin.navigation.Route
 import eu.kanade.tachiyomi.util.system.toast as showToast
 
@@ -39,36 +35,22 @@ data class CatalogOpenTarget(val sourceId: Long, val url: String, val title: Str
 }
 
 /** Opens [media] exactly as Search does. */
-fun Navigator.openCatalogTitle(context: Context, media: CatalogMedia, englishTitles: Boolean) {
+fun AppNavigator.openCatalogTitle(media: CatalogMedia, englishTitles: Boolean) {
     val target = CatalogOpenTarget.of(media, englishTitles)
-    push(
-        context.appGraph.routeRegistry.resolve(
-            Route.MediaDetail(target.sourceId, target.url, target.title, target.cover),
-        ),
-    )
+    push(Route.MediaDetail(target.sourceId, target.url, target.title, target.cover))
 }
 
 /** Tapping an AniList title opens the same AniList-backed detail page Search opens. */
 @Composable
 fun rememberCatalogActions(): CatalogActions {
-    val navigator = LocalNavigator.currentOrThrow
-    val appNavigator = LocalAppNavigator.current
+    val appNavigator = requireNotNull(LocalAppNavigator.current)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    return remember(navigator, appNavigator) {
+    return remember(appNavigator, context) {
         CatalogActions(
             open = { media ->
-                val target = CatalogOpenTarget.of(media, context.appGraph.libraryPreferences.englishTitles.get())
-                if (appNavigator != null) {
-                    appNavigator.push(Route.MediaDetail(target.sourceId, target.url, target.title, target.cover))
-                } else {
-                    navigator.push(
-                        context.appGraph.routeRegistry.resolve(
-                            Route.MediaDetail(target.sourceId, target.url, target.title, target.cover),
-                        ),
-                    )
-                }
+                appNavigator.openCatalogTitle(media, context.appGraph.libraryPreferences.englishTitles.get())
             },
             addToPlan = { media ->
                 scope.launch {

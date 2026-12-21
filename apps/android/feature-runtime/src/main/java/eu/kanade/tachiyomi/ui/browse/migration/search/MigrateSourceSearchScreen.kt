@@ -27,7 +27,6 @@ import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel
 import eu.kanade.tachiyomi.ui.browse.source.browse.SourceFilterDialog
 import eu.kanade.tachiyomi.ui.home.HomeTabBus
 import eu.kanade.tachiyomi.ui.home.HomeTabRequest
-import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import mihon.feature.migration.dialog.MigrateMangaDialog
@@ -39,9 +38,11 @@ import tachiyomi.core.common.Constants
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.components.sourceGridColumns
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.source.local.LocalSource
+import yorin.designsystem.navigation.LocalAppNavigator
 import yorin.navigation.Route
 
 data class MigrateSourceSearchScreen(
@@ -55,6 +56,7 @@ data class MigrateSourceSearchScreen(
         val context = LocalContext.current
         val uriHandler = LocalUriHandler.current
         val navigator = LocalNavigator.currentOrThrow
+        val appNavigator = requireNotNull(LocalAppNavigator.current)
         val scope = rememberCoroutineScope()
 
         val viewModel =
@@ -109,14 +111,14 @@ data class MigrateSourceSearchScreen(
             BrowseSourceContent(
                 source = source,
                 mangaList = viewModel.mangaPagerFlowFlow.collectAsLazyPagingItems(),
-                columns = viewModel.getColumnsPreference(LocalConfiguration.current.orientation),
+                columns = sourceGridColumns(viewModel.getColumnsPreference(LocalConfiguration.current.orientation)),
                 displayMode = viewModel.displayMode,
                 snackbarHostState = snackbarHostState,
                 contentPadding = paddingValues,
                 onWebViewClick = {
                     val httpSource = source as? HttpSource ?: return@BrowseSourceContent
-                    navigator.push(
-                        WebViewScreen(
+                    appNavigator.push(
+                        Route.WebView(
                             url = httpSource.getHomeUrl(),
                             initialTitle = httpSource.name,
                             sourceId = httpSource.id,

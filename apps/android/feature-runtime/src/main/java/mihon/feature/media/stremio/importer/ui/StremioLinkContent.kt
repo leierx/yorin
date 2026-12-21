@@ -45,18 +45,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import mihon.feature.media.stremio.importer.StremioLinkCode
-import mihon.feature.transfer.qrBitmap
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Hub
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.card
+import yorin.designsystem.components.qrImageBitmap
 import yorin.designsystem.theme.LocalDeviceCapabilities
 
 /** The code, its QR and "Open stremio.com" on a phone; code and QR side by side with Cancel focused on a TV. */
 @Composable
 internal fun StremioLinkContent(link: StremioLinkCode, onCancel: () -> Unit) {
-    val qr = remember(link.link) { qrBitmap(link.link) }
+    val qr = remember(link.link) { qrImageBitmap(link.link) }
     val caps = LocalDeviceCapabilities.current
     val context = LocalContext.current
     if (caps.hasBrowser && remember { !StremioImportDemo.forcesTv(context) }) {

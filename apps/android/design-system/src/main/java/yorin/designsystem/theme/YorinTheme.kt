@@ -11,7 +11,6 @@ import androidx.compose.runtime.remember
 import tachiyomi.presentation.core.components.TvFocusRing
 import tachiyomi.presentation.core.theme.IosShapes
 import tachiyomi.presentation.core.theme.iosTypography
-import tachiyomi.presentation.core.util.LocalIsTv
 import yorin.core.capabilities.DeviceCapabilities
 import androidx.tv.material3.MaterialTheme as TvTheme
 
@@ -31,8 +30,6 @@ fun YorinTheme(
     val type = remember(typography, dpad) { if (dpad) typography.forDpad() else typography }
     CompositionLocalProvider(
         LocalDeviceCapabilities provides capabilities,
-        LocalInputProfile provides capabilities.inputProfile,
-        LocalIsTv provides dpad,
     ) {
         TvTheme(
             colorScheme = remember(colors) { colors.toTvColors() },

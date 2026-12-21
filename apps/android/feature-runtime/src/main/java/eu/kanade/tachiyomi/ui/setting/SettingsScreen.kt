@@ -42,10 +42,10 @@ import eu.kanade.presentation.more.settings.screen.about.AboutScreen
 import eu.kanade.presentation.util.DefaultNavigatorScreenTransition
 import eu.kanade.presentation.util.LocalBackPress
 import eu.kanade.presentation.util.Screen
-import eu.kanade.presentation.util.isTabletUi
 import kotlinx.coroutines.delay
 import tachiyomi.presentation.core.components.TwoPanelBox
 import tachiyomi.presentation.core.components.material.TvSafeInsets
+import tachiyomi.presentation.core.util.isTabletUi
 import yorin.designsystem.theme.LocalDeviceCapabilities
 
 class SettingsScreen(

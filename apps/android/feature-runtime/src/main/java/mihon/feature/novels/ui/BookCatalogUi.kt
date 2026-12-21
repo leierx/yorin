@@ -1,6 +1,5 @@
 package mihon.feature.novels.ui
 
-import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -44,7 +43,6 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import dev.zacsweers.metrox.viewmodel.metroViewModel
-import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
 import kotlinx.coroutines.Dispatchers
@@ -63,6 +61,7 @@ import mihon.icons.materialsymbols.rounded.Error
 import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.AdaptiveSheet
 import tachiyomi.presentation.core.components.GroupedDivider
 import tachiyomi.presentation.core.components.GroupedRow
 import tachiyomi.presentation.core.components.IosSearchField
@@ -73,6 +72,8 @@ import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.theme.GroupedSection
 import tachiyomi.presentation.core.theme.GroupedSectionHeader
+import yorin.designsystem.navigation.LocalAppNavigator
+import yorin.navigation.Route
 
 /** A message for a failed catalog call, in the words the screens show. */
 @Composable
@@ -235,6 +236,7 @@ class OpdsCatalogScreen(
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val appNavigator = requireNotNull(LocalAppNavigator.current)
         val viewModel = assistedMetroViewModel<OpdsCatalogViewModel, OpdsCatalogViewModel.Factory> {
             create(serverId, url)
         }
@@ -401,7 +403,7 @@ class OpdsCatalogScreen(
                 onAdd = viewModel::add,
                 onOpen = { id ->
                     viewModel.select(null)
-                    navigator.push(NovelDetailScreen(id))
+                    appNavigator.push(Route.NovelDetail(id))
                 },
                 onDismiss = { viewModel.select(null) },
             )
@@ -449,6 +451,7 @@ class GutenbergScreen(private val open: Gutenberg.Entry? = null) : Screen() {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val appNavigator = requireNotNull(LocalAppNavigator.current)
         val viewModel = metroViewModel<GutenbergViewModel>()
         val state by viewModel.state.collectAsStateWithLifecycle()
         val snackbar = remember { SnackbarHostState() }
@@ -546,7 +549,7 @@ class GutenbergScreen(private val open: Gutenberg.Entry? = null) : Screen() {
                 onAdd = viewModel::add,
                 onOpen = { id ->
                     viewModel.select(null)
-                    navigator.push(NovelDetailScreen(id))
+                    appNavigator.push(Route.NovelDetail(id))
                 },
                 onDismiss = { viewModel.select(null) },
             )

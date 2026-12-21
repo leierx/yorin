@@ -11,10 +11,11 @@ import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.browse.ExtensionFilterScreen
 import eu.kanade.presentation.util.Screen
 import kotlinx.coroutines.flow.collectLatest
-import mihon.feature.sources.SourcesScreen
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.screens.LoadingScreen
+import yorin.designsystem.navigation.LocalAppNavigator
+import yorin.navigation.Route
 
 class ExtensionFilterScreen : Screen() {
 
@@ -22,6 +23,7 @@ class ExtensionFilterScreen : Screen() {
     override fun Content() {
         val context = LocalContext.current
         val navigator = LocalNavigator.currentOrThrow
+        val appNavigator = requireNotNull(LocalAppNavigator.current)
         val viewModel = metroViewModel<ExtensionFilterViewModel>()
         val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -36,7 +38,10 @@ class ExtensionFilterScreen : Screen() {
             navigateUp = navigator::pop,
             state = successState,
             onClickToggle = viewModel::toggle,
-            onAddRepository = { navigator.replace(SourcesScreen(link = "")) },
+            onAddRepository = {
+                navigator.pop()
+                appNavigator.push(Route.Sources(link = ""))
+            },
         )
 
         LaunchedEffect(Unit) {

@@ -10,11 +10,13 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.more.settings.screen.SearchableSettings
 import eu.kanade.presentation.more.settings.screen.SettingsDataScreen
 import eu.kanade.presentation.util.Screen
-import eu.kanade.tachiyomi.ui.setting.SettingsScreen
 import mihon.app.di.appGraph
 import mihon.feature.onboarding.OnboardingFlow
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
+import yorin.designsystem.navigation.LocalAppNavigator
+import yorin.navigation.Route
+import yorin.navigation.SettingsSection
 
 class OnboardingScreen : Screen() {
 
@@ -22,6 +24,7 @@ class OnboardingScreen : Screen() {
     override fun Content() {
         val context = LocalContext.current
         val navigator = LocalNavigator.currentOrThrow
+        val appNavigator = requireNotNull(LocalAppNavigator.current)
 
         val basePreferences = remember { context.appGraph.basePreferences }
         val shownOnboardingFlow by basePreferences.shownOnboardingFlow.collectAsState()
@@ -42,7 +45,7 @@ class OnboardingScreen : Screen() {
             onRestoreBackup = {
                 finishOnboarding()
                 SearchableSettings.highlightKey = restoreSettingKey
-                navigator.push(SettingsScreen(SettingsScreen.Destination.DataAndStorage))
+                appNavigator.push(Route.Settings(SettingsSection.DATA))
             },
         )
     }

@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zacsweers.metrox.viewmodel.metroViewModel
-import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.util.relativeTimeSpanString
 import eu.kanade.tachiyomi.util.system.toast
 import mihon.feature.friends.data.FeedRow
@@ -50,6 +49,7 @@ import mihon.feature.friends.domain.ReadSocial
 import mihon.feature.friends.domain.chapterNumber
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.AdaptiveSheet
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import yorin.designsystem.components.YorinTextField

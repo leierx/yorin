@@ -15,7 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import tachiyomi.presentation.core.util.LocalIsTv
+import yorin.designsystem.theme.isDpadInput
 
 @Composable
 fun IconToggleButton(
@@ -30,7 +30,7 @@ fun IconToggleButton(
         onCheckedChange = onCheckedChange,
         // Room on TV for a second line: its larger type cuts a mode's name to a word or two on one.
         modifier = modifier
-            .height(if (LocalIsTv.current) 64.dp else 48.dp),
+            .height(if (isDpadInput) 64.dp else 48.dp),
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),

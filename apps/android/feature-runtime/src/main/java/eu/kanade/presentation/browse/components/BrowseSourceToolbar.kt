@@ -1,6 +1,5 @@
 package eu.kanade.presentation.browse.components
 
-import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -11,7 +10,6 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.AppBarTitle
 import eu.kanade.presentation.components.DropdownMenu
-import eu.kanade.presentation.components.RadioMenuItem
 import eu.kanade.presentation.components.SearchToolbar
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.Source
@@ -26,6 +24,7 @@ import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.source.local.LocalSource
+import yorin.designsystem.components.YorinDropdownMenuItem
 
 @Composable
 fun BrowseSourceToolbar(
@@ -104,27 +103,30 @@ fun BrowseSourceToolbar(
                 expanded = selectingDisplayMode,
                 onDismissRequest = { selectingDisplayMode = false },
             ) {
-                RadioMenuItem(
-                    text = { Text(text = stringResource(MR.strings.action_display_comfortable_grid)) },
-                    isChecked = displayMode == LibraryDisplayMode.ComfortableGrid,
-                ) {
-                    selectingDisplayMode = false
-                    onDisplayModeChange(LibraryDisplayMode.ComfortableGrid)
-                }
-                RadioMenuItem(
-                    text = { Text(text = stringResource(MR.strings.action_display_grid)) },
-                    isChecked = displayMode == LibraryDisplayMode.CompactGrid,
-                ) {
-                    selectingDisplayMode = false
-                    onDisplayModeChange(LibraryDisplayMode.CompactGrid)
-                }
-                RadioMenuItem(
-                    text = { Text(text = stringResource(MR.strings.action_display_list)) },
-                    isChecked = displayMode == LibraryDisplayMode.List,
-                ) {
-                    selectingDisplayMode = false
-                    onDisplayModeChange(LibraryDisplayMode.List)
-                }
+                YorinDropdownMenuItem(
+                    label = stringResource(MR.strings.action_display_comfortable_grid),
+                    selected = displayMode == LibraryDisplayMode.ComfortableGrid,
+                    onClick = {
+                        selectingDisplayMode = false
+                        onDisplayModeChange(LibraryDisplayMode.ComfortableGrid)
+                    },
+                )
+                YorinDropdownMenuItem(
+                    label = stringResource(MR.strings.action_display_grid),
+                    selected = displayMode == LibraryDisplayMode.CompactGrid,
+                    onClick = {
+                        selectingDisplayMode = false
+                        onDisplayModeChange(LibraryDisplayMode.CompactGrid)
+                    },
+                )
+                YorinDropdownMenuItem(
+                    label = stringResource(MR.strings.action_display_list),
+                    selected = displayMode == LibraryDisplayMode.List,
+                    onClick = {
+                        selectingDisplayMode = false
+                        onDisplayModeChange(LibraryDisplayMode.List)
+                    },
+                )
             }
         },
         scrollBehavior = scrollBehavior,

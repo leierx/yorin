@@ -4,7 +4,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallExtendedFloatingActionButton
@@ -53,6 +52,7 @@ import tachiyomi.presentation.core.components.Pill
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
+import yorin.designsystem.components.YorinDropdownMenuItem
 
 object DownloadQueueScreen : Screen() {
 
@@ -122,11 +122,11 @@ object DownloadQueueScreen : Screen() {
                                 onDismissRequest = onDismissRequest,
                             ) {
                                 NestedMenuItem(
-                                    text = { Text(text = stringResource(MR.strings.action_order_by_upload_date)) },
+                                    label = stringResource(MR.strings.action_order_by_upload_date),
                                     icon = MaterialSymbols.Rounded.CalendarMonth,
                                     children = { closeMenu ->
-                                        DropdownMenuItem(
-                                            text = { Text(text = stringResource(MR.strings.action_newest)) },
+                                        YorinDropdownMenuItem(
+                                            label = stringResource(MR.strings.action_newest),
                                             leadingIcon = { MenuIcon(MaterialSymbols.Rounded.ArrowDownward) },
                                             onClick = {
                                                 viewModel.reorderQueue(
@@ -136,8 +136,8 @@ object DownloadQueueScreen : Screen() {
                                                 closeMenu()
                                             },
                                         )
-                                        DropdownMenuItem(
-                                            text = { Text(text = stringResource(MR.strings.action_oldest)) },
+                                        YorinDropdownMenuItem(
+                                            label = stringResource(MR.strings.action_oldest),
                                             leadingIcon = { MenuIcon(MaterialSymbols.Rounded.ArrowUpward) },
                                             onClick = {
                                                 viewModel.reorderQueue(
@@ -150,11 +150,11 @@ object DownloadQueueScreen : Screen() {
                                     },
                                 )
                                 NestedMenuItem(
-                                    text = { Text(text = stringResource(MR.strings.action_order_by_chapter_number)) },
+                                    label = stringResource(MR.strings.action_order_by_chapter_number),
                                     icon = MaterialSymbols.Rounded.Numbers,
                                     children = { closeMenu ->
-                                        DropdownMenuItem(
-                                            text = { Text(text = stringResource(MR.strings.action_asc)) },
+                                        YorinDropdownMenuItem(
+                                            label = stringResource(MR.strings.action_asc),
                                             leadingIcon = { MenuIcon(MaterialSymbols.Rounded.ArrowUpward) },
                                             onClick = {
                                                 viewModel.reorderQueue(
@@ -164,8 +164,8 @@ object DownloadQueueScreen : Screen() {
                                                 closeMenu()
                                             },
                                         )
-                                        DropdownMenuItem(
-                                            text = { Text(text = stringResource(MR.strings.action_desc)) },
+                                        YorinDropdownMenuItem(
+                                            label = stringResource(MR.strings.action_desc),
                                             leadingIcon = { MenuIcon(MaterialSymbols.Rounded.ArrowDownward) },
                                             onClick = {
                                                 viewModel.reorderQueue(

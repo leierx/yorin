@@ -34,11 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.browse.components.iosChipColors
-import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.tabRootScrollBehavior
@@ -46,14 +43,11 @@ import eu.kanade.tachiyomi.ui.main.LaunchReadyHost
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
-import mihon.feature.managesources.ManageSourcesScreen
-import mihon.feature.media.ui.MediaMode
 import mihon.feature.novels.NovelLibraryFilter
 import mihon.feature.novels.NovelLibraryLogic
 import mihon.feature.novels.NovelLibrarySort
 import mihon.feature.novels.NovelPageState
 import mihon.feature.sources.SourceKind
-import mihon.feature.sources.SourcesScreen
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
 import mihon.icons.materialsymbols.rounded.Autorenew
@@ -68,6 +62,7 @@ import mihon.icons.materialsymbols.rounded.Tune
 import shiori.domain.novel.model.LibraryNovel
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.AdaptiveSheet
 import tachiyomi.presentation.core.components.GroupedDivider
 import tachiyomi.presentation.core.components.GroupedRow
 import tachiyomi.presentation.core.components.GroupedSwitchRow
@@ -79,7 +74,9 @@ import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.theme.GroupedSection
 import tachiyomi.presentation.core.theme.IosColors
 import tachiyomi.presentation.core.util.collectAsState
+import yorin.designsystem.navigation.LocalAppNavigator
 import yorin.designsystem.theme.LocalDeviceCapabilities
+import yorin.navigation.Route
 
 private const val EPUB_MIME = "application/epub+zip"
 private const val PDF_MIME = "application/pdf"
@@ -87,7 +84,7 @@ private const val PDF_MIME = "application/pdf"
 /** The Library tab in Novels mode: a cover grid with progress, filter chips and categories. */
 @Composable
 fun NovelLibraryScreen() {
-    val navigator = LocalNavigator.currentOrThrow
+    val appNavigator = requireNotNull(LocalAppNavigator.current)
     val context = LocalContext.current
     val caps = LocalDeviceCapabilities.current
     val viewModel = metroViewModel<NovelLibraryViewModel>()
@@ -180,7 +177,7 @@ fun NovelLibraryScreen() {
                                 onClick = {
                                     val id = viewModel.randomEntry()
                                     if (id != null) {
-                                        navigator.push(NovelDetailScreen(id))
+                                        appNavigator.push(Route.NovelDetail(id))
                                     } else {
                                         scope.launch { snackbar.showSnackbar(noEntries) }
                                     }
@@ -188,7 +185,7 @@ fun NovelLibraryScreen() {
                             ),
                             AppBar.OverflowAction(
                                 title = stringResource(MR.strings.manage_sources),
-                                onClick = { navigator.push(SourcesScreen(SourceKind.NOVELS)) },
+                                onClick = { appNavigator.push(Route.Sources(kind = SourceKind.NOVELS.name)) },
                             ),
                         ),
                     )
@@ -205,14 +202,13 @@ fun NovelLibraryScreen() {
                 modifier = Modifier.padding(padding),
                 actions = listOf(
                     EmptyScreenAction(MR.strings.novels_add_repo, MaterialSymbols.Rounded.Public) {
-                        navigator.push(SourcesScreen(SourceKind.NOVELS))
+                        appNavigator.push(Route.Sources(kind = SourceKind.NOVELS.name))
                     },
                     EmptyScreenAction(MR.strings.novels_import_epub, MaterialSymbols.Rounded.Folder, importEpub),
                 ),
             )
             else -> PullRefresh(
                 refreshing = state.refreshing,
-                enabled = caps.supportsTouchGestures,
                 onRefresh = viewModel::refresh,
                 indicatorPadding = PaddingValues(top = padding.calculateTopPadding()),
             ) {
@@ -252,7 +248,7 @@ fun NovelLibraryScreen() {
                             title = item.novel.title,
                             cover = remember(item.novel) { context.appGraph.novelFiles.cover(item.novel) },
                             catalog = rememberCatalogCover(item.novel.sourceId, item.novel.url, item.novel.title),
-                            onClick = { navigator.push(NovelDetailScreen(item.id)) },
+                            onClick = { appNavigator.push(Route.NovelDetail(item.id)) },
                             progress = item.progress.toFloat(),
                             badge = badgeText,
                             badgeDescription = badgeText,

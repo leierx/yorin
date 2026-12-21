@@ -55,8 +55,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.manga.components.MangaCover
@@ -76,8 +74,8 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.TvSafeInsets
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.tvInitialFocus
+import yorin.designsystem.navigation.LocalAppNavigator
 import yorin.designsystem.theme.LocalDeviceCapabilities
-import yorin.feature.sharedui.LocalAppNavigator
 import yorin.navigation.Route
 
 /**
@@ -88,8 +86,7 @@ class CatalogInfoScreen(private val media: CatalogMedia) : Screen() {
 
     @Composable
     override fun Content() {
-        val navigator = LocalNavigator.currentOrThrow
-        val appNavigator = LocalAppNavigator.current
+        val appNavigator = requireNotNull(LocalAppNavigator.current)
         val context = LocalContext.current
         val graph = context.appGraph
         val scope = rememberCoroutineScope()
@@ -105,13 +102,7 @@ class CatalogInfoScreen(private val media: CatalogMedia) : Screen() {
         }
         val open: (CatalogMatch) -> Unit = {
             val cover = it.cover ?: media.cover
-            if (appNavigator != null) {
-                appNavigator.push(Route.MediaDetail(it.sourceId, it.url, it.title, cover))
-            } else {
-                navigator.push(
-                    context.appGraph.routeRegistry.resolve(Route.MediaDetail(it.sourceId, it.url, it.title, cover)),
-                )
-            }
+            appNavigator.push(Route.MediaDetail(it.sourceId, it.url, it.title, cover))
         }
         val caps = LocalDeviceCapabilities.current
         val plan = remember { FocusRequester() }
@@ -197,7 +188,7 @@ class CatalogInfoScreen(private val media: CatalogMedia) : Screen() {
                         runCatching { plan.requestFocus() }.getOrDefault(false)
                 },
             ) {
-                AppBar(title = null, backgroundColor = Color.Transparent, navigateUp = navigator::pop)
+                AppBar(title = null, backgroundColor = Color.Transparent, navigateUp = appNavigator::pop)
             }
         }
 
@@ -210,15 +201,7 @@ class CatalogInfoScreen(private val media: CatalogMedia) : Screen() {
                     scope.launch {
                         graph.catalogMatcher.choose(media, source.id, item.url)
                         revision++
-                        if (appNavigator != null) {
-                            appNavigator.push(Route.MediaDetail(source.id, item.url, item.title, item.cover))
-                        } else {
-                            navigator.push(
-                                context.appGraph.routeRegistry.resolve(
-                                    Route.MediaDetail(source.id, item.url, item.title, item.cover),
-                                ),
-                            )
-                        }
+                        appNavigator.push(Route.MediaDetail(source.id, item.url, item.title, item.cover))
                     }
                 },
             )

@@ -9,8 +9,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -50,7 +47,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -58,11 +54,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -82,18 +76,11 @@ import mihon.feature.library.CategoryLayout
 import mihon.feature.library.CategoryPaging
 import mihon.feature.media.download.DownloadPhase
 import mihon.feature.media.jellyfin.ui.AddServerSheet
-import mihon.feature.media.seasons.SeasonBadge
-import mihon.feature.media.tracking.ui.TrackBadgeDot
 import mihon.feature.media.ui.MediaDisplayMode
 import mihon.feature.media.ui.MediaMode
-import mihon.feature.media.ui.MediaStill
 import mihon.feature.media.ui.TvFilter
-import mihon.feature.media.ui.extensions.MediaExtensionsScreen
 import mihon.feature.media.ui.mediaErrorMessage
 import mihon.feature.media.update.MediaUpdateJob
-import mihon.feature.sources.SourceKind
-import mihon.feature.sources.SourcesScreen
-import mihon.feature.titles.displayTitle
 import mihon.feature.titles.rememberTitleAliasState
 import mihon.feature.titles.titleKind
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -107,7 +94,6 @@ import mihon.icons.materialsymbols.rounded.SelectAll
 import mihon.icons.materialsymbols.rounded.SmartDisplay
 import mihon.icons.materialsymbols.rounded.Storage
 import mihon.icons.materialsymbols.rounded.Tune
-import mihon.icons.materialsymbols.roundedfilled.CheckCircle
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.SegmentedPicker
 import tachiyomi.presentation.core.components.material.PullRefresh
@@ -116,14 +102,15 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.screens.LoadingScreen
-import tachiyomi.presentation.core.theme.GroupedSectionHeader
 import tachiyomi.presentation.core.util.collectAsState
+import yorin.designsystem.navigation.LocalAppNavigator
 import yorin.navigation.Route
 
 /** The Library tab in Anime or Movies & TV mode. */
 @Composable
 fun MediaLibraryScreen(mode: MediaMode) {
     val navigator = LocalNavigator.currentOrThrow
+    val appNavigator = requireNotNull(LocalAppNavigator.current)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val graph = context.appGraph
@@ -289,7 +276,7 @@ fun MediaLibraryScreen(mode: MediaMode) {
             state.loading -> LoadingScreen(Modifier.padding(padding))
             state.entries.none { it.media.kind in mode.kinds } && servers.isEmpty() ->
                 MediaLibraryEmpty(mode, Modifier.padding(padding)) {
-                    navigator.push(SourcesScreen())
+                    appNavigator.push(Route.Sources())
                 }
             else -> PullRefresh(
                 refreshing = refreshing,

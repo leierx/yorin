@@ -37,12 +37,9 @@ import eu.kanade.tachiyomi.ui.browse.extension.ExtensionsViewModel
 import eu.kanade.tachiyomi.ui.browse.extension.extensionsTab
 import eu.kanade.tachiyomi.ui.browse.migration.sources.migrateSourceTab
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
-import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import kotlinx.coroutines.flow.MutableStateFlow
 import mihon.app.di.appGraph
-import mihon.feature.managesources.ExtensionsScreen
-import mihon.feature.managesources.ExtensionsTab
 import mihon.feature.media.discover.Loadable
 import mihon.feature.media.servers.ConnectedServersSection
 import mihon.feature.media.servers.ServerScope
@@ -54,7 +51,6 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
 import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.Info
-import mihon.icons.materialsymbols.roundedfilled.Extension
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.domain.source.interactor.GetRemoteManga
 import tachiyomi.domain.source.model.Source
@@ -64,6 +60,7 @@ import tachiyomi.presentation.core.components.material.PullRefresh
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
+import yorin.designsystem.navigation.LocalAppNavigator
 import yorin.navigation.Route
 
 /**
@@ -117,6 +114,7 @@ fun ModernMangaBrowse() {
 @Composable
 private fun ModernMangaContent(padding: PaddingValues, onCustomize: () -> Unit) {
     val navigator = LocalNavigator.currentOrThrow
+    val appNavigator = requireNotNull(LocalAppNavigator.current)
     val viewModel = metroViewModel<ModernMangaViewModel>()
     val page by viewModel.page.collectAsStateWithLifecycle()
     val language by viewModel.selectedLanguage.collectAsStateWithLifecycle()
@@ -164,7 +162,7 @@ private fun ModernMangaContent(padding: PaddingValues, onCustomize: () -> Unit) 
                         mode = MediaMode.MANGA,
                         placeholder = stringResource(MR.strings.search_all_sources_hint),
                         accent = accent,
-                        onSearch = { navigator.push(GlobalSearchScreen(it)) },
+                        onSearch = { appNavigator.push(Route.GlobalSearch(it)) },
                     )
                 }
                 if (page.layout.hero) {

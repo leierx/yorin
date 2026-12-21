@@ -37,6 +37,7 @@ dependencies {
     api(projects.coreCapabilities)
     api(projects.core.common)
     api(projects.i18n)
+    api(projects.navigation)
     implementation(projects.icons.materialSymbols)
 
     // Compose

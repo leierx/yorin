@@ -32,7 +32,6 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
-import eu.kanade.presentation.components.TvMoveButtons
 import eu.kanade.presentation.util.Screen
 import kotlinx.coroutines.flow.map
 import mihon.feature.shelves.BingeQueueShelf
@@ -47,6 +46,7 @@ import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.AdaptiveReorderHandle
 import tachiyomi.presentation.core.components.CheckboxItem
 import tachiyomi.presentation.core.components.IosSwitch
 import tachiyomi.presentation.core.components.SegmentedPicker
@@ -59,7 +59,6 @@ import tachiyomi.presentation.core.theme.GroupedSectionFooter
 import tachiyomi.presentation.core.theme.GroupedSectionHeader
 import tachiyomi.presentation.core.theme.groupedRow
 import tachiyomi.presentation.core.util.collectAsState
-import yorin.designsystem.theme.LocalDeviceCapabilities
 
 /** The Library's top rows, in the order picked on [LibrarySectionsScreen]. */
 @Composable
@@ -120,7 +119,6 @@ class LibrarySectionsScreen : Screen() {
         val enabled by viewModel.preferences.sectionsEnabled.collectAsState()
         val upNextDays by viewModel.preferences.upNextDays.collectAsState()
         val order = remember(storedOrder) { LibrarySection.parseOrder(storedOrder) }
-        val caps = LocalDeviceCapabilities.current
 
         Scaffold(
             topBar = { scrollBehavior ->
@@ -163,9 +161,7 @@ class LibrarySectionsScreen : Screen() {
                                 .groupedRow(index, items.size)
                                 .padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
                         ) {
-                            if (!caps.supportsTouchGestures) {
-                                TvMoveButtons(index, items.size, onMove = ::move)
-                            } else {
+                            AdaptiveReorderHandle(index, items.size, onMove = ::move) {
                                 Icon(
                                     imageVector = MaterialSymbols.Rounded.DragHandle,
                                     contentDescription = null,

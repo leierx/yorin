@@ -25,14 +25,12 @@ import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.history.HistoryUiModel
 import eu.kanade.presentation.manga.DownloadAction
 import eu.kanade.presentation.util.formatChapterNumber
-import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
 import eu.kanade.tachiyomi.ui.history.HistoryViewModel
 import eu.kanade.tachiyomi.ui.library.LibraryItem
 import eu.kanade.tachiyomi.ui.library.LibrarySettingsViewModel
 import eu.kanade.tachiyomi.ui.library.LibraryViewModel
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.updates.UpdatesViewModel
-import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -46,7 +44,6 @@ import mihon.icons.materialsymbols.rounded.History
 import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.TriState
-import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.history.model.HistoryWithRelations
 import tachiyomi.domain.library.model.LibrarySort
@@ -59,6 +56,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.tvRow
 import tachiyomi.source.local.isLocal
+import yorin.designsystem.theme.YorinFocusTokens
 
 /**
  * The manga library as the phone's Library tab builds it (categories, sort, filters, unread counts), shared with the
@@ -121,17 +119,8 @@ class TvMangaLibrary internal constructor(
     }
 
     fun update(category: Category?) {
-        // A smart category (negative ID) isn't stored, so updating it updates the library, as on the phone.
-        val stored = category?.takeIf { it.id >= 0 }
         scope.launch {
-            val started = LibraryUpdateWorker.startNow(context.workManager, stored)
-            updateStatus = context.stringResource(
-                when {
-                    !started -> MR.strings.update_already_running
-                    stored != null -> MR.strings.updating_category
-                    else -> MR.strings.updating_library
-                },
-            )
+            updateStatus = context.stringResource(viewModel.startLibraryUpdate(category).messageRes)
         }
     }
 
@@ -184,7 +173,7 @@ fun TvMangaButtons(
         modifier = Modifier.tvRow().focusRestorer(),
         contentPadding = PaddingValues(
             start = LocalTvContentStart.current,
-            end = TvDimens.SafeHorizontal,
+            end = YorinFocusTokens.SafeHorizontal,
             top = 12.dp,
             bottom = 4.dp,
         ),
@@ -491,7 +480,7 @@ private fun FilterPanel(close: () -> Unit) {
                 settings.toggleFilter(LibraryPreferences::filterCompleted)
             },
             TvToggle("stalled", stringResource(MR.strings.library_filter_stalled), stalled.toToggleState()) {
-                settings.extrasPreferences.filterStalled.getAndSet { it.next() }
+                settings.toggleFilterStalled()
             },
             TvToggle(
                 "interval",

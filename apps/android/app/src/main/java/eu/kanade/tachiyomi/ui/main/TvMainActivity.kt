@@ -3,7 +3,6 @@ package eu.kanade.tachiyomi.ui.main
 import android.app.SearchManager
 import android.content.Intent
 import android.os.Bundle
-import android.view.KeyEvent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.LaunchedEffect
@@ -40,8 +39,6 @@ import mihon.feature.tv.TvMediaDetailScreen
 import mihon.feature.tv.TvRootScreen
 import mihon.feature.tv.TvSection
 import tachiyomi.core.common.Constants
-import tachiyomi.presentation.core.util.GamepadMaps
-import tachiyomi.presentation.core.util.remapGamepad
 import yorin.account.Keys
 import yorin.account.NowPlayingRecord
 import yorin.shell.tv.TvNavigationRoot
@@ -70,7 +67,6 @@ class TvMainActivity : BaseActivity() {
             TvNavigationRoot(
                 rootScreen = TvRootScreen,
                 registry = tvRouteRegistry,
-                onOpenSection = { openTvSection(TvSection.valueOf(it.name)) },
                 onNavigatorReady = { navigator, _ ->
                     LaunchedEffect(navigator) {
                         this@TvMainActivity.navigator = navigator
@@ -104,12 +100,6 @@ class TvMainActivity : BaseActivity() {
                 }
             }
         }
-    }
-
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val mapped = event.remapGamepad(GamepadMaps.BROWSE) ?: return super.dispatchKeyEvent(event)
-        super.dispatchKeyEvent(mapped)
-        return true
     }
 
     private fun openTvSection(section: TvSection, screen: Screen? = null) {

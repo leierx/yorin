@@ -29,6 +29,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import logcat.LogPriority
 import mihon.feature.media.core.CinemetaClient
 import mihon.feature.media.core.EpisodeExtra
 import mihon.feature.media.core.EpisodeExtras
@@ -64,6 +65,7 @@ import mihon.feature.media.switcher.MatchNote
 import mihon.feature.media.switcher.MediaSourceSwitcher
 import mihon.feature.media.switcher.Switched
 import mihon.feature.media.switcher.WatchChoice
+import mihon.feature.media.torrent.TorrentPreferences
 import mihon.feature.media.tracking.CatchUp
 import mihon.feature.media.tracking.MediaTrackingManager
 import mihon.feature.media.tracking.TrackRow
@@ -83,6 +85,7 @@ import shiori.domain.media.model.MediaSources
 import shiori.domain.media.repository.MediaCategoryRepository
 import shiori.domain.media.repository.MediaEpisodeRepository
 import shiori.domain.media.repository.MediaRepository
+import tachiyomi.core.common.util.system.logcat
 import mihon.feature.media.runtime.MediaEpisode as RemoteEpisode
 
 /** An episode row: the source's episode with the user's progress once the entry is stored. */
@@ -164,6 +167,7 @@ class MediaDetailViewModel(
     private val sync: MediaSync,
     private val launcher: MediaPlaybackLauncher,
     private val preferences: MediaPreferences,
+    private val torrentPreferences: TorrentPreferences,
     private val tracking: MediaTrackingManager,
     private val showInfo: MediaShowInfo,
     private val relationFinder: RelationFinder,
@@ -406,6 +410,11 @@ class MediaDetailViewModel(
             mediaRepository.getByUrlAndSourceId(url, sourceId)?.let { observe(it) }
             load()
         }
+    }
+
+    fun onChallengePassed(host: String, userAgent: String?) {
+        this.host?.challengePassed(host, userAgent)
+        load()
     }
 
     fun load() {
@@ -823,6 +832,15 @@ class MediaDetailViewModel(
         return episodeRepository.getByMediaId(media.id).firstOrNull { SubDubChoice.sameEpisode(it.url, row.url) }
     }
 
+    suspend fun applyContinueOnProgress(episodeId: Long, positionMs: Long, durationMs: Long) {
+        runCatching {
+            episodeRepository.updateProgress(episodeId, false, positionMs, durationMs)
+        }.onFailure { error ->
+            if (error is CancellationException || error !is Exception) throw error
+            logcat(LogPriority.WARN, error) { "Continue On: failed to save progress for episode $episodeId" }
+        }
+    }
+
     /** Stores the entry and starts the player at [row] (or where the user left off). */
     suspend fun play(context: Context, row: EpisodeRow?, chosen: MediaStream? = null, onlySource: String? = null) {
         val media = store(null)
@@ -859,6 +877,13 @@ class MediaDetailViewModel(
     /** The add-on, source or server playback last started from: "Continue with …" and Play. Empty until one did. */
     val playSource: StateFlow<String> = preferences.playSource(key).changes()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), preferences.playSource(key).get())
+
+    fun needsTorrentWarning(stream: MediaStream): Boolean =
+        stream.torrent != null && !torrentPreferences.warningSeen.get()
+
+    fun markTorrentWarningSeen() {
+        torrentPreferences.warningSeen.set(true)
+    }
 
     fun rememberPlaySource(stream: MediaStream) {
         StreamGroups.provider(stream)?.let { preferences.playSource(key).set(it) }

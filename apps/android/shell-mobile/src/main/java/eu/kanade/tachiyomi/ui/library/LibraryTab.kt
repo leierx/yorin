@@ -2,9 +2,6 @@ package eu.kanade.tachiyomi.ui.library
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawnWhen
-import androidx.compose.animation.graphics.res.animatedVectorResource
-import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
-import androidx.compose.animation.graphics.vector.AnimatedImageVector
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -28,7 +25,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
@@ -39,16 +35,12 @@ import eu.kanade.presentation.library.components.LibraryContent
 import eu.kanade.presentation.library.components.LibraryToolbar
 import eu.kanade.presentation.manga.components.LibraryBottomActionMenu
 import eu.kanade.presentation.util.Tab
-import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
-import eu.kanade.tachiyomi.runtime.R
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.ui.category.CategoryScreen
-import eu.kanade.tachiyomi.ui.home.HomeScreen
 import eu.kanade.tachiyomi.ui.home.HomeTabBus
 import eu.kanade.tachiyomi.ui.main.LaunchReadyHost
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
-import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -139,19 +131,12 @@ data object LibraryTab : Tab {
         val collapsedIds by collapsedPreference.collectAsState()
         val collapsedSections = remember(collapsedIds) { collapsedIds.mapNotNullTo(HashSet()) { it.toLongOrNull() } }
 
-        val onClickRefresh: suspend (Category?) -> Boolean = { tab ->
-            // A smart category (negative ID) isn't stored, so updating it updates the library
-            val category = tab?.takeIf { it.id >= 0 }
-            val started = LibraryUpdateWorker.startNow(context.workManager, category)
+        val onClickRefresh: suspend (Category?) -> Boolean = { category ->
+            val outcome = viewModel.startLibraryUpdate(category)
             scope.launch {
-                val msgRes = when {
-                    !started -> MR.strings.update_already_running
-                    category != null -> MR.strings.updating_category
-                    else -> MR.strings.updating_library
-                }
-                snackbarHostState.showSnackbar(context.stringResource(msgRes))
+                snackbarHostState.showSnackbar(context.stringResource(outcome.messageRes))
             }
-            started
+            outcome != LibraryUpdateOutcome.ALREADY_RUNNING
         }
 
         val continueReading: (LibraryManga) -> Unit = {

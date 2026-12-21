@@ -14,34 +14,21 @@ import androidx.tv.material3.MaterialTheme
 import mihon.feature.media.ui.MediaMode
 import mihon.feature.media.ui.detail.ShowKind
 import mihon.feature.media.ui.tint
-import tachiyomi.presentation.core.util.TvSafeHorizontal
-import tachiyomi.presentation.core.util.TvSafeVertical
-import tachiyomi.presentation.core.util.TvSidePanelWidth
+import yorin.designsystem.theme.YorinFocusTokens
 
 /** Sizes in dp on the 1120 × 630 dp reference screen set by prepareTvContext. */
 object TvDimens {
-    val SafeHorizontal = TvSafeHorizontal
-    val SafeVertical = TvSafeVertical
     val PosterWidth = 150.dp
     val StillWidth = 232.dp
     val EpisodeWidth = 216.dp
     val CardGap = 20.dp
     val HeroHeight = 318.dp
 
-    /** How much a focused poster or picture card grows. */
-    val CardFocusScale = 1.1f
-
-    /** How much a focused wide card or list row grows: less, or it would run into its neighbours (ListItem's own). */
-    val RowFocusScale = 1.05f
-
     /** The widest a hero's or title page's text column gets, so it never runs under the artwork's subject. */
     val HeroTextWidth = 540.dp
     val TitleTextWidth = 600.dp
     val TitleLogoWidth = 460.dp
     val TitleLogoHeight = 130.dp
-
-    /** A side panel of choices (sources, servers). */
-    val SidePanelWidth = TvSidePanelWidth
 
     /** Space above an empty page's hint. */
     val EmptyTop = 160.dp
@@ -52,7 +39,7 @@ object TvDimens {
 val LocalTvToMenu = compositionLocalOf<(() -> Unit)?> { null }
 
 /** Where content starts: the overscan margin, or just right of the side menu inside the TV shell. */
-val LocalTvContentStart = compositionLocalOf<Dp> { TvDimens.SafeHorizontal }
+val LocalTvContentStart = compositionLocalOf<Dp> { YorinFocusTokens.SafeHorizontal }
 
 @Composable
 fun TvTheme(content: @Composable () -> Unit) {

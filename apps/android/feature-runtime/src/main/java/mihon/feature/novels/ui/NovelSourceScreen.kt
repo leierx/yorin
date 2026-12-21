@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -30,7 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
@@ -39,11 +37,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
-import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.util.Screen
-import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -60,16 +56,20 @@ import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.icons.materialsymbols.rounded.Public
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.AdaptiveSheet
 import tachiyomi.presentation.core.components.GroupedDivider
 import tachiyomi.presentation.core.components.GroupedRow
 import tachiyomi.presentation.core.components.GroupedSwitchRow
 import tachiyomi.presentation.core.components.IosSearchField
 import tachiyomi.presentation.core.components.SegmentedPicker
 import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.components.sourceGridColumns
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.theme.GroupedSection
 import yorin.designsystem.components.YorinTextField
+import yorin.designsystem.navigation.LocalAppNavigator
+import yorin.navigation.Route
 
 /** One plugin's listing: Popular, Latest and Search, with the plugin's filters in a sheet. */
 class NovelSourceScreen(private val sourceId: Long) : Screen() {
@@ -77,6 +77,7 @@ class NovelSourceScreen(private val sourceId: Long) : Screen() {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val appNavigator = requireNotNull(LocalAppNavigator.current)
         val viewModel = assistedMetroViewModel<NovelSourceViewModel, NovelSourceViewModel.Factory> { create(sourceId) }
         val state by viewModel.state.collectAsStateWithLifecycle()
         val snackbar = remember { SnackbarHostState() }
@@ -87,7 +88,7 @@ class NovelSourceScreen(private val sourceId: Long) : Screen() {
         LaunchedEffect(Unit) {
             viewModel.events.collect { event ->
                 when (event) {
-                    is NovelSourceViewModel.Event.Open -> navigator.push(NovelDetailScreen(event.novelId))
+                    is NovelSourceViewModel.Event.Open -> appNavigator.push(Route.NovelDetail(event.novelId))
                     is NovelSourceViewModel.Event.Failed -> snackbar.showSnackbar(event.message)
                 }
             }
@@ -129,7 +130,7 @@ class NovelSourceScreen(private val sourceId: Long) : Screen() {
                                     AppBar.OverflowAction(
                                         title = stringResource(MR.strings.action_open_in_web_view),
                                         icon = MaterialSymbols.Rounded.Public,
-                                        onClick = { navigator.push(WebViewScreen(state.site, state.name)) },
+                                        onClick = { appNavigator.push(Route.WebView(state.site, state.name)) },
                                     ),
                                 )
                             }
@@ -191,8 +192,10 @@ class NovelSourceScreen(private val sourceId: Long) : Screen() {
                     )
                     else -> LazyVerticalGrid(
                         state = grid,
-                        columns = viewModel.columns(
-                            LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE,
+                        columns = sourceGridColumns(
+                            viewModel.columns(
+                                LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE,
+                            ),
                         ),
                         // The manga source grid: 8 dp margin, 4 dp gaps.
                         contentPadding = PaddingValues(

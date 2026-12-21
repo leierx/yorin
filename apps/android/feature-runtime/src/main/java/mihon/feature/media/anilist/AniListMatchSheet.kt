@@ -27,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.manga.components.MangaCover
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -37,6 +36,7 @@ import mihon.feature.media.discover.CatalogMedia
 import mihon.feature.media.discover.ui.formatLabel
 import mihon.feature.tracklibrary.TitleMatcher
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.AdaptiveSheet
 import tachiyomi.presentation.core.components.IosSearchField
 import tachiyomi.presentation.core.i18n.stringResource
 

@@ -36,10 +36,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import eu.kanade.presentation.components.canOpenLink
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.tachiyomi.data.track.simkl.SimklDeviceCode
 import eu.kanade.tachiyomi.data.track.simkl.SimklRequests
+import eu.kanade.tachiyomi.util.system.canOpenLink
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException

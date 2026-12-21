@@ -29,12 +29,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.tabRootScrollBehavior
-import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import mihon.feature.media.ui.search.SearchScopeChips
@@ -50,11 +47,13 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.theme.GroupedSectionHeader
+import yorin.designsystem.navigation.LocalAppNavigator
+import yorin.navigation.Route
 
 /** The Search tab with the Novels scope: library matches, then each installed plugin's results. */
 @Composable
 fun NovelSearchScreen(scope: SearchScopeState) {
-    val navigator = LocalNavigator.currentOrThrow
+    val appNavigator = requireNotNull(LocalAppNavigator.current)
     val context = LocalContext.current
     val viewModel = metroViewModel<NovelSearchViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -115,7 +114,7 @@ fun NovelSearchScreen(scope: SearchScopeState) {
                                         title = novel.title,
                                         cover = context.appGraph.novelFiles.cover(novel),
                                         catalog = rememberCatalogCover(novel.sourceId, novel.url, novel.title),
-                                        onClick = { navigator.push(NovelDetailScreen(novel.id)) },
+                                        onClick = { appNavigator.push(Route.NovelDetail(novel.id)) },
                                         modifier = Modifier.width(112.dp),
                                     )
                                 }
@@ -198,7 +197,7 @@ fun NovelSearchScreen(scope: SearchScopeState) {
                                                         java.net.URI(url).host
                                                     }.getOrNull().orEmpty()
                                                     pendingCheck = result.plugin to host
-                                                    navigator.push(WebViewScreen(url, host))
+                                                    appNavigator.push(Route.WebView(url, host))
                                                 },
                                                 modifier = Modifier.padding(horizontal = 12.dp).heightIn(min = 48.dp),
                                             ) {
@@ -247,7 +246,7 @@ fun NovelSearchScreen(scope: SearchScopeState) {
                                                 onClick = {
                                                     coroutines.launch {
                                                         runCatching { viewModel.open(result.plugin.sourceId, item) }
-                                                            .onSuccess { navigator.push(NovelDetailScreen(it)) }
+                                                            .onSuccess { appNavigator.push(Route.NovelDetail(it)) }
                                                     }
                                                 },
                                                 modifier = Modifier.width(112.dp),
@@ -268,7 +267,7 @@ fun NovelSearchScreen(scope: SearchScopeState) {
         onAdd = copies::add,
         onOpen = { id ->
             copies.dismiss()
-            navigator.push(NovelDetailScreen(id))
+            appNavigator.push(Route.NovelDetail(id))
         },
         onDismiss = copies::dismiss,
         onRetry = copies::retry,

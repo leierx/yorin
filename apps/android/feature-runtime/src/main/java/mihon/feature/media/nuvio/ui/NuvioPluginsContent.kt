@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -51,7 +50,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.components.AdaptiveSheet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
@@ -71,6 +69,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.AdaptiveSheet
 import tachiyomi.presentation.core.components.IosSwitch
 import tachiyomi.presentation.core.components.material.AlertDialog
 import tachiyomi.presentation.core.i18n.pluralStringResource
@@ -80,7 +79,7 @@ import tachiyomi.presentation.core.theme.GroupedSectionFooter
 import tachiyomi.presentation.core.theme.GroupedSectionHeader
 import tachiyomi.presentation.core.theme.IosColors
 import tachiyomi.presentation.core.theme.groupedRow
-import yorin.designsystem.theme.LocalDeviceCapabilities
+import tachiyomi.presentation.core.util.adaptiveKeyboardOptions
 
 /**
  * Extensions & Add-ons › Plugins: Nuvio-format plugin repositories (docs/NUVIO_PLUGINS.md), each with its plugins and
@@ -249,10 +248,9 @@ private fun TmdbKeySection(plugins: NuvioPlugins) {
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(
+                keyboardOptions = adaptiveKeyboardOptions(
                     keyboardType = KeyboardType.Password,
                     imeAction = ImeAction.Done,
-                    showKeyboardOnFocus = LocalDeviceCapabilities.current.supportsTouchGestures,
                 ),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -396,10 +394,9 @@ private fun AddPluginRepoSheet(onDismissRequest: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurface,
                         ),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        keyboardOptions = KeyboardOptions(
+                        keyboardOptions = adaptiveKeyboardOptions(
                             keyboardType = KeyboardType.Uri,
                             imeAction = ImeAction.Go,
-                            showKeyboardOnFocus = LocalDeviceCapabilities.current.supportsTouchGestures,
                         ),
                         keyboardActions = KeyboardActions(onGo = { load() }),
                         modifier = Modifier.fillMaxWidth(),

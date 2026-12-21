@@ -54,6 +54,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.rememberTvFocusMemory
 import tachiyomi.presentation.core.util.tvRow
+import yorin.designsystem.theme.YorinFocusTokens
 import yorin.shell.tv.TvUtilityHostScreen
 
 /**
@@ -176,7 +177,7 @@ fun TvLibraryPage() {
         TvBackdrop(backdrop)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = TvDimens.SafeVertical, bottom = TvDimens.SafeVertical),
+            contentPadding = PaddingValues(top = YorinFocusTokens.SafeVertical, bottom = YorinFocusTokens.SafeVertical),
         ) {
             item(key = "title") {
                 Text(
@@ -270,7 +271,7 @@ fun TvLibraryPage() {
                         modifier = Modifier.padding(
                             start = start,
                             top = TvDimens.EmptyTopInline,
-                            end = TvDimens.SafeHorizontal,
+                            end = YorinFocusTokens.SafeHorizontal,
                         ),
                     )
                 }
@@ -307,7 +308,10 @@ private val MediaMode.label
 
 /** How many posters fit across a grid that starts at [start]. */
 internal fun tvPosterColumns(maxWidth: Dp, start: Dp): Int =
-    ((maxWidth - start - TvDimens.SafeHorizontal + TvDimens.CardGap) / (TvDimens.PosterWidth + TvDimens.CardGap))
+    (
+        (maxWidth - start - YorinFocusTokens.SafeHorizontal + TvDimens.CardGap) /
+            (TvDimens.PosterWidth + TvDimens.CardGap)
+        )
         .toInt().coerceAtLeast(1)
 
 /** One row of a poster grid built from rows. */
@@ -336,7 +340,7 @@ internal fun <T> TvChips(
         modifier = Modifier.tvRow().focusRestorer(),
         contentPadding = PaddingValues(
             start = LocalTvContentStart.current,
-            end = TvDimens.SafeHorizontal,
+            end = YorinFocusTokens.SafeHorizontal,
             top = 10.dp,
             bottom = 4.dp,
         ),

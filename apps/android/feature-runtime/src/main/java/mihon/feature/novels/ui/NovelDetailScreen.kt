@@ -5,7 +5,6 @@ import android.content.Intent
 import android.text.format.DateFormat
 import android.text.format.Formatter
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
@@ -13,13 +12,11 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,11 +29,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -69,11 +63,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -81,7 +73,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
-import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.DropdownMenu
@@ -89,8 +80,6 @@ import eu.kanade.presentation.manga.components.ExpandableMangaDescription
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.data.track.novel.asMediaTrack
 import eu.kanade.tachiyomi.data.track.novel.asNovelTrack
-import eu.kanade.tachiyomi.ui.setting.SettingsScreen
-import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import eu.kanade.tachiyomi.util.system.isOnline
@@ -102,7 +91,6 @@ import mihon.feature.media.tracking.TrackRow
 import mihon.feature.media.tracking.ui.TrackSearchDialog
 import mihon.feature.media.tracking.ui.TrackerSlot
 import mihon.feature.media.tracking.ui.TrackingSheet
-import mihon.feature.media.ui.MediaProgressBar
 import mihon.feature.novels.NovelChapterGrouping
 import mihon.feature.novels.NovelChapterNaming
 import mihon.feature.novels.NovelContents
@@ -110,10 +98,7 @@ import mihon.feature.novels.NovelDetailLogic
 import mihon.feature.novels.NovelDownloadFlow
 import mihon.feature.novels.NovelPageState
 import mihon.feature.novels.NovelReadingMath
-import mihon.feature.novels.details.CatalogCover
 import mihon.feature.novels.details.DetailsView
-import mihon.feature.novels.details.EntryFields
-import mihon.feature.novels.details.NovelDetailsFill
 import mihon.feature.novels.reader.NovelReaderActivity
 import mihon.feature.novels.runtime.NovelBookDetector
 import mihon.feature.novels.runtime.NovelBookFile
@@ -132,7 +117,6 @@ import mihon.icons.materialsymbols.rounded.Bookmark
 import mihon.icons.materialsymbols.rounded.BookmarkAdd
 import mihon.icons.materialsymbols.rounded.BookmarkRemove
 import mihon.icons.materialsymbols.rounded.Check
-import mihon.icons.materialsymbols.rounded.CloudOff
 import mihon.icons.materialsymbols.rounded.Delete
 import mihon.icons.materialsymbols.rounded.DoneAll
 import mihon.icons.materialsymbols.rounded.Download
@@ -141,13 +125,13 @@ import mihon.icons.materialsymbols.rounded.KeyboardArrowUp
 import mihon.icons.materialsymbols.rounded.MoreVert
 import mihon.icons.materialsymbols.rounded.Person
 import mihon.icons.materialsymbols.rounded.RemoveDone
-import mihon.icons.materialsymbols.rounded.Search
 import mihon.icons.materialsymbols.roundedfilled.CheckCircle
 import shiori.domain.media.model.MediaKind
 import shiori.domain.novel.model.NovelChapter
 import shiori.domain.novel.model.NovelKind
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.AdaptiveSheet
 import tachiyomi.presentation.core.components.GroupedDivider
 import tachiyomi.presentation.core.components.GroupedRow
 import tachiyomi.presentation.core.components.IosSearchField
@@ -164,7 +148,10 @@ import tachiyomi.presentation.core.theme.separator
 import tachiyomi.presentation.core.util.tvMenuKey
 import yorin.designsystem.components.YorinDropdownMenuItem
 import yorin.designsystem.components.YorinTextField
+import yorin.designsystem.navigation.LocalAppNavigator
 import yorin.designsystem.theme.LocalDeviceCapabilities
+import yorin.navigation.Route
+import yorin.navigation.SettingsSection
 import java.util.Date
 import mihon.icons.materialsymbols.roundedfilled.Bookmark as BookmarkFilled
 
@@ -175,6 +162,7 @@ class NovelDetailScreen(private val novelId: Long) : Screen() {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val appNavigator = requireNotNull(LocalAppNavigator.current)
         val context = LocalContext.current
         val caps = LocalDeviceCapabilities.current
         val viewModel = assistedMetroViewModel<NovelDetailViewModel, NovelDetailViewModel.Factory> { create(novelId) }
@@ -219,7 +207,7 @@ class NovelDetailScreen(private val novelId: Long) : Screen() {
                         if (result == SnackbarResult.ActionPerformed) {
                             val host = runCatching { java.net.URI(event.url).host }.getOrNull().orEmpty()
                             pendingCheckHost = host
-                            navigator.push(WebViewScreen(event.url, host))
+                            appNavigator.push(Route.WebView(event.url, host))
                         }
                     }
                     is NovelDetailViewModel.Event.NewChapters ->
@@ -304,7 +292,7 @@ class NovelDetailScreen(private val novelId: Long) : Screen() {
             scope.launch {
                 val url = viewModel.novelPageUrl()
                 if (url != null) {
-                    navigator.push(WebViewScreen(url, state.novel?.title.orEmpty()))
+                    appNavigator.push(Route.WebView(url, state.novel?.title.orEmpty()))
                 } else {
                     snackbar.showSnackbar(context.stringResource(MR.strings.unknown_error))
                 }
@@ -391,7 +379,7 @@ class NovelDetailScreen(private val novelId: Long) : Screen() {
                 AppBar(
                     title = null,
                     backgroundColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp).copy(alpha = barAlpha),
-                    navigateUp = navigator::pop,
+                    navigateUp = { if (navigator.canPop) navigator.pop() else appNavigator.pop() },
                     actions = {
                         if (downloadShown) {
                             Box {
@@ -778,7 +766,7 @@ class NovelDetailScreen(private val novelId: Long) : Screen() {
                 onRetry = { row -> viewModel.retryTrack(row.track.asNovelTrack()) },
                 onLogIn = {
                     trackingSheet = false
-                    navigator.push(SettingsScreen(SettingsScreen.Destination.Tracking))
+                    appNavigator.push(Route.Settings(SettingsSection.TRACKING))
                 },
                 onOpen = { row -> row.track.remoteUrl.takeIf { it.isNotBlank() }?.let(openUrl::openUri) },
                 onRemove = { row, remote -> viewModel.removeTrack(row.track.asNovelTrack(), remote) },
@@ -808,12 +796,12 @@ class NovelDetailScreen(private val novelId: Long) : Screen() {
                 onRetry = viewModel::downloadBookFile,
                 onOpen = { id ->
                     viewModel.closeBookFiles()
-                    navigator.push(NovelDetailScreen(id))
+                    appNavigator.push(Route.NovelDetail(id))
                 },
                 onReplaced = { id ->
                     // The book took this page's place (`docs/NOVELS_PLAN.md`, "Import"): Back goes where this came from.
                     viewModel.closeBookFiles()
-                    navigator.replace(NovelDetailScreen(id))
+                    appNavigator.replace(Route.NovelDetail(id))
                 },
             )
         }
@@ -1118,7 +1106,7 @@ private fun ChapterRow(
                 titleColor = MaterialTheme.colorScheme.onSurface.copy(alpha = dim),
                 modifier = Modifier
                     .weight(1f)
-                    .tvMenuKey(if (!caps.supportsTouchGestures) onLongClick else null)
+                    .tvMenuKey(onLongClick)
                     .combinedClickable(onClick = onClick, onLongClick = onLongClick),
                 trailing = {
                     Row(
@@ -1254,7 +1242,7 @@ private fun BookFileSheet(
     onReplaced: (Long) -> Unit,
 ) {
     val context = LocalContext.current
-    val navigator = LocalNavigator.currentOrThrow
+    val appNavigator = requireNotNull(LocalAppNavigator.current)
     var pendingHost by rememberSaveable { mutableStateOf<String?>(null) }
     // An event effect, not a resume effect: setting the host must not fire it before the WebView opens.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -1269,7 +1257,7 @@ private fun BookFileSheet(
             val host = runCatching { java.net.URI(url).host }.getOrNull().orEmpty()
             pendingHost = host
             onCheckOpened()
-            navigator.push(WebViewScreen(url, host))
+            appNavigator.push(Route.WebView(url, host))
         }
     }
     LaunchedEffect(sheet.replacedBy) {
@@ -1370,7 +1358,7 @@ private fun BookFileSheet(
                             onClick = {
                                 val host = runCatching { java.net.URI(url).host }.getOrNull().orEmpty()
                                 pendingHost = host
-                                navigator.push(WebViewScreen(url, host))
+                                appNavigator.push(Route.WebView(url, host))
                             },
                             modifier = Modifier.padding(horizontal = 12.dp).heightIn(min = 48.dp),
                         ) {

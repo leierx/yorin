@@ -28,8 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
@@ -38,7 +36,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import eu.kanade.presentation.components.AdaptiveSheet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
@@ -47,10 +44,12 @@ import mihon.feature.media.cloudstream.CompanionInstall
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.Extension
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.AdaptiveSheet
 import tachiyomi.presentation.core.components.material.AlertDialog
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.IosColors
+import tachiyomi.presentation.core.util.tvInitialFocus
 import yorin.designsystem.theme.LocalDeviceCapabilities
 
 /** The CLOUDSTREAM tag, orange as on the approved boards (a darker orange on light themes, for contrast). */
@@ -101,8 +100,6 @@ fun CloudStreamInstallSheet(
     val count = pluralStringResource(MR.plurals.cs_extensions, info.extensions, info.extensions)
     val failed = install == CompanionInstall.FAILED
     if (!LocalDeviceCapabilities.current.supportsTouchGestures) {
-        val focus = remember { FocusRequester() }
-        LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
         AlertDialog(
             onDismissRequest = onDismiss,
             icon = { CloudStreamIcon(60.dp) },
@@ -120,7 +117,7 @@ fun CloudStreamInstallSheet(
                 }
             },
             confirmButton = {
-                Button(onClick = onInstall, enabled = !busy, modifier = Modifier.focusRequester(focus)) {
+                Button(onClick = onInstall, enabled = !busy, modifier = tvInitialFocus()) {
                     if (busy) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     } else {

@@ -23,13 +23,30 @@ import cafe.adriel.voyager.core.screen.ScreenKey
 import cafe.adriel.voyager.core.screen.uniqueScreenKey
 import cafe.adriel.voyager.core.stack.StackEvent
 import cafe.adriel.voyager.navigator.Navigator
-import cafe.adriel.voyager.transitions.ScreenTransitionContent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import soup.compose.material.motion.animation.materialSharedAxisX
 import soup.compose.material.motion.animation.rememberSlideDistance
-import yorin.designsystem.components.yorinFreshPress
+import tachiyomi.presentation.core.util.tvFreshPress
 import yorin.designsystem.theme.LocalDeviceCapabilities
+import yorin.navigation.AppNavigator
+import yorin.navigation.Route
+import yorin.navigation.RouteRegistry
+
+class VoyagerAppNavigator(
+    private val navigator: Navigator,
+    private val registry: RouteRegistry<Screen>,
+) : AppNavigator {
+    override fun push(route: Route) {
+        navigator.push(registry.resolve(route))
+    }
+
+    override fun replace(route: Route) {
+        navigator.replace(registry.resolve(route))
+    }
+
+    override fun pop(): Boolean = navigator.pop()
+}
 
 /**
  * For invoking back press to the parent activity
@@ -82,9 +99,7 @@ fun ScreenTransition(
     navigator: Navigator,
     transition: AnimatedContentTransitionScope<Screen>.() -> ContentTransform,
     modifier: Modifier = Modifier,
-    content: ScreenTransitionContent = { it.Content() },
 ) {
-    val requireFreshPress = !LocalDeviceCapabilities.current.supportsTouchGestures
     val transitionState = remember { SeekableTransitionState(navigator.lastItem) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(navigator.lastItem) {
@@ -100,11 +115,7 @@ fun ScreenTransition(
         modifier = modifier,
     ) { screen ->
         navigator.saveableState("transition", screen) {
-            if (requireFreshPress) {
-                Box(Modifier.yorinFreshPress(), propagateMinConstraints = true) { content(screen) }
-            } else {
-                content(screen)
-            }
+            Box(Modifier.tvFreshPress(), propagateMinConstraints = true) { screen.Content() }
         }
     }
 

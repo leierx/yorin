@@ -48,7 +48,6 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.browse.SourceOptionsDialog
 import eu.kanade.presentation.browse.components.SourceIcon
-import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel.Listing
 import eu.kanade.tachiyomi.util.system.LocaleHelper
@@ -67,7 +66,6 @@ import mihon.feature.media.ui.extensions.MediaSourceGroups
 import mihon.feature.media.ui.label
 import mihon.feature.novels.ui.NovelSourceScreen
 import mihon.feature.sourcehealth.SourceHealthDot
-import mihon.feature.sources.AddState
 import mihon.feature.sources.AvailableSource
 import mihon.feature.sources.AvailableSourceRow
 import mihon.feature.sources.BigRepoScreen
@@ -79,7 +77,6 @@ import mihon.feature.sources.SourcesPageBuilder
 import mihon.feature.sources.SourcesViewModel
 import mihon.feature.sources.UninstallDialog
 import mihon.feature.sources.UninstallMenu
-import mihon.feature.sources.focusRing
 import mihon.feature.sources.kinds
 import mihon.feature.sources.uninstallableFor
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -88,8 +85,8 @@ import mihon.icons.materialsymbols.rounded.ChevronRight
 import mihon.icons.materialsymbols.rounded.Keep
 import mihon.icons.materialsymbols.rounded.Tune
 import mihon.icons.materialsymbols.roundedfilled.Keep
-import tachiyomi.domain.source.model.Pin
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.AdaptiveSheet
 import tachiyomi.presentation.core.components.GroupedRow
 import tachiyomi.presentation.core.components.GroupedSwitchRow
 import tachiyomi.presentation.core.components.IosSearchField
@@ -101,6 +98,7 @@ import tachiyomi.presentation.core.theme.GroupedSectionHeader
 import tachiyomi.presentation.core.theme.card
 import tachiyomi.presentation.core.theme.readableAccent
 import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.presentation.core.util.focusRing
 import tachiyomi.presentation.core.util.secondaryItemAlpha
 import eu.kanade.tachiyomi.ui.browse.source.SourcesViewModel as MangaSourcesViewModel
 

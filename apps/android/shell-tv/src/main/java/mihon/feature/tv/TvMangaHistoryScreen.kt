@@ -56,6 +56,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.tvMenuKey
+import yorin.designsystem.theme.YorinFocusTokens
 
 /**
  * The manga reading history on TV, by day: OK reads on, a long press or MENU offers the title's page and removing
@@ -96,10 +97,10 @@ class TvMangaHistoryScreen : Screen() {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().focusGroup(),
                     contentPadding = PaddingValues(
-                        start = TvDimens.SafeHorizontal,
-                        end = TvDimens.SafeHorizontal,
-                        top = TvDimens.SafeVertical,
-                        bottom = TvDimens.SafeVertical,
+                        start = YorinFocusTokens.SafeHorizontal,
+                        end = YorinFocusTokens.SafeHorizontal,
+                        top = YorinFocusTokens.SafeVertical,
+                        bottom = YorinFocusTokens.SafeVertical,
                     ),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {

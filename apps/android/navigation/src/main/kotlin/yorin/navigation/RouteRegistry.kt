@@ -7,8 +7,5 @@ interface RouteRegistry<S : Any> {
 interface AppNavigator {
     fun push(route: Route)
     fun replace(route: Route)
-    fun replaceAll(route: Route)
     fun pop(): Boolean
-    fun popUntilRoot()
-    fun openSection(section: AppSection)
 }

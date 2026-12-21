@@ -44,7 +44,6 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.browse.extension.details.SourcePreferencesScreen
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel.Listing
 import eu.kanade.tachiyomi.ui.category.CategoryScreen
-import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collectLatest
@@ -62,9 +61,11 @@ import tachiyomi.domain.source.model.StubSource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
+import tachiyomi.presentation.core.components.sourceGridColumns
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.source.local.LocalSource
+import yorin.designsystem.navigation.LocalAppNavigator
 import yorin.navigation.Route
 
 data class BrowseSourceScreen(
@@ -85,6 +86,7 @@ data class BrowseSourceScreen(
         val state by viewModel.state.collectAsState()
 
         val navigator = LocalNavigator.currentOrThrow
+        val appNavigator = requireNotNull(LocalAppNavigator.current)
         val context = LocalContext.current
         val navigateUp: () -> Unit = {
             when {
@@ -115,8 +117,8 @@ data class BrowseSourceScreen(
         val onHelpClick = { uriHandler.openUri(LocalSource.HELP_URL) }
         val onWebViewClick = f@{
             val httpSource = source as? HttpSource ?: return@f
-            navigator.push(
-                WebViewScreen(
+            appNavigator.push(
+                Route.WebView(
                     url = httpSource.getHomeUrl(),
                     initialTitle = httpSource.name,
                     sourceId = httpSource.id,
@@ -219,7 +221,7 @@ data class BrowseSourceScreen(
             BrowseSourceContent(
                 source = source,
                 mangaList = viewModel.mangaPagerFlowFlow.collectAsLazyPagingItems(),
-                columns = viewModel.getColumnsPreference(LocalConfiguration.current.orientation),
+                columns = sourceGridColumns(viewModel.getColumnsPreference(LocalConfiguration.current.orientation)),
                 displayMode = viewModel.displayMode,
                 snackbarHostState = snackbarHostState,
                 contentPadding = paddingValues,

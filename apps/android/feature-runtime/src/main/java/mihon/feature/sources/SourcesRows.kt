@@ -2,8 +2,6 @@ package mihon.feature.sources
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -41,36 +38,13 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import dev.icerock.moko.resources.StringResource
 import mihon.feature.managesources.ItemIcon
-import mihon.feature.managesources.ManagedItem
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.MoreVert
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.IosColors
 import tachiyomi.presentation.core.theme.groupedRow
-import yorin.designsystem.theme.LocalDeviceCapabilities
-
-/** A visible ring on the focused row, for a D-pad. Applied before the click, which is what takes focus. */
-@Composable
-fun Modifier.focusRing(): Modifier {
-    var focused by remember { mutableStateOf(false) }
-    // White on TV, as every focused element there; the accent marks what is selected.
-    val caps = LocalDeviceCapabilities.current
-    val color = if (caps.supportsTouchGestures) MaterialTheme.colorScheme.primary else Color.White
-    return this
-        .onFocusChanged { focused = it.isFocused }
-        .then(
-            if (focused) {
-                Modifier.border(
-                    2.dp,
-                    color,
-                    RoundedCornerShape(10.dp),
-                )
-            } else {
-                Modifier
-            },
-        )
-}
+import tachiyomi.presentation.core.util.focusRing
 
 /** A row of an inset-grouped list inside a LazyColumn item: the card's corners by position, a hairline above. */
 @Composable

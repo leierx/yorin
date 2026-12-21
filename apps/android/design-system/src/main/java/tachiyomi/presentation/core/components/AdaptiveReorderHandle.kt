@@ -1,4 +1,4 @@
-package eu.kanade.presentation.components
+package tachiyomi.presentation.core.components
 
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -21,17 +21,27 @@ import mihon.icons.materialsymbols.rounded.ArrowDownward
 import mihon.icons.materialsymbols.rounded.ArrowUpward
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import yorin.designsystem.theme.isDpadInput
 
-/**
- * The remote's way to reorder a list whose rows a drag handle moves on touch: up and down buttons that move the row
- * at [index] of [count] by one through the same [onMove] the drag calls. Key the rows so focus follows the moved one.
- */
 @Composable
-fun TvMoveButtons(
+fun AdaptiveReorderHandle(
     index: Int,
     count: Int,
     onMove: (from: Int, to: Int) -> Unit,
-    modifier: Modifier = Modifier,
+    dragHandle: @Composable () -> Unit,
+) {
+    if (isDpadInput) {
+        TvMoveButtons(index, count, onMove)
+    } else {
+        dragHandle()
+    }
+}
+
+@Composable
+private fun TvMoveButtons(
+    index: Int,
+    count: Int,
+    onMove: (from: Int, to: Int) -> Unit,
 ) {
     val requester = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
@@ -42,7 +52,7 @@ fun TvMoveButtons(
             requester.bringIntoView()
         }
     }
-    Row(modifier.bringIntoViewRequester(requester)) {
+    Row(Modifier.bringIntoViewRequester(requester)) {
         MoveButton(MaterialSymbols.Rounded.ArrowUpward, MR.strings.src_move_up, index > 0) { move(index - 1) }
         MoveButton(MaterialSymbols.Rounded.ArrowDownward, MR.strings.src_move_down, index < count - 1) {
             move(index + 1)

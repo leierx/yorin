@@ -11,18 +11,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import yorin.designsystem.theme.isDpadInput
 
-/**
- * @param refreshing Whether the layout is currently refreshing
- * @param onRefresh Lambda which is invoked when a swipe to refresh gesture is completed.
- * @param enabled Whether the the layout should react to swipe gestures or not.
- * @param indicatorPadding Content padding for the indicator, to inset the indicator in if required.
- * @param content The content containing a vertically scrollable composable.
- */
 @Composable
 fun PullRefresh(
     refreshing: Boolean,
-    enabled: Boolean,
+    enabled: Boolean = true,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
     indicatorPadding: PaddingValues = PaddingValues(0.dp),
@@ -34,7 +28,7 @@ fun PullRefresh(
             .pullToRefresh(
                 isRefreshing = refreshing,
                 state = state,
-                enabled = enabled,
+                enabled = enabled && !isDpadInput,
                 onRefresh = onRefresh,
             ),
     ) {

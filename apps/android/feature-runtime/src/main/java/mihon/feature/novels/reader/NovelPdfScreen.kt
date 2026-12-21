@@ -89,7 +89,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import mihon.feature.novels.NovelReaderTheme
 import mihon.feature.novels.PdfBook
-import mihon.feature.novels.PdfFit
 import mihon.feature.novels.PdfLayoutMode
 import mihon.feature.novels.PdfRect
 import mihon.feature.novels.PdfView
@@ -108,7 +107,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 @Composable
-fun NovelPdfReaderScreen(model: NovelPdfModel, onBack: () -> Unit) {
+fun NovelPdfReaderScreen(model: NovelPdfModel, locked: Boolean, onBack: () -> Unit) {
     val book = model.book
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         when {
@@ -119,13 +118,13 @@ fun NovelPdfReaderScreen(model: NovelPdfModel, onBack: () -> Unit) {
                     Icon(MaterialSymbols.Rounded.ArrowBack, stringResource(MR.strings.action_close))
                 }
             }
-            else -> PdfReader(model, book, onBack)
+            else -> PdfReader(model, book, locked, onBack)
         }
     }
 }
 
 @Composable
-private fun PdfReader(model: NovelPdfModel, book: PdfBook, onBack: () -> Unit) {
+private fun PdfReader(model: NovelPdfModel, book: PdfBook, locked: Boolean, onBack: () -> Unit) {
     val view = model.view
     val colours = NovelReaderTheme.of(view.theme.id)
     val desk = Color(colours.background)
@@ -140,25 +139,21 @@ private fun PdfReader(model: NovelPdfModel, book: PdfBook, onBack: () -> Unit) {
         Modifier
             .fillMaxSize()
             .background(desk)
-            .then(
-                if (tv) {
-                    Modifier.onKeyEvent { event ->
-                        if (event.key != Key.Menu) return@onKeyEvent false
-                        if (event.type == KeyEventType.KeyUp) model.chromeVisible = !model.chromeVisible
-                        true
-                    }
-                } else {
-                    Modifier
-                },
-            ),
+            .onKeyEvent { event ->
+                if (event.key != Key.Menu) return@onKeyEvent false
+                if (event.type == KeyEventType.KeyUp && !event.nativeKeyEvent.isCanceled) {
+                    model.chromeVisible = !model.chromeVisible
+                }
+                true
+            },
     ) {
         val spread = view.layout == PdfLayoutMode.PAGED &&
             PdfView.useSpread(view.spread, maxWidth.value, maxHeight.value, book.pageCount)
         SideEffect { model.spreadActive = spread }
         if (view.layout == PdfLayoutMode.PAGED) {
-            PdfPaged(model, book, spread, look)
+            PdfPaged(model, book, spread, look, locked)
         } else {
-            PdfScroll(model, book, look)
+            PdfScroll(model, book, look, locked)
         }
         val shown = if (view.layout == PdfLayoutMode.PAGED) {
             PdfView.spreadPages(model.page, book.pageCount, spread, view.coverAlone)
@@ -296,7 +291,7 @@ private fun PdfBottomBar(model: NovelPdfModel, book: PdfBook, background: Color,
 // -- Paged ------------------------------------------------------------------------------------------------------
 
 @Composable
-private fun PdfPaged(model: NovelPdfModel, book: PdfBook, spread: Boolean, look: ColorFilter?) {
+private fun PdfPaged(model: NovelPdfModel, book: PdfBook, spread: Boolean, look: ColorFilter?, locked: Boolean) {
     val cover = model.view.coverAlone
     val starts = remember(book.pageCount, spread, cover) { PdfView.spreadStarts(book.pageCount, spread, cover) }
     fun spreadIndex(page: Int) = starts.indexOf(PdfView.spreadPages(page, book.pageCount, spread, cover).first())
@@ -325,7 +320,7 @@ private fun PdfPaged(model: NovelPdfModel, book: PdfBook, spread: Boolean, look:
             userScrollEnabled = model.bookPrefs.zoom <= ZOOMED,
             beyondViewportPageCount = 1,
             key = { starts[it] },
-            modifier = Modifier.fillMaxSize().pdfRemote(model) { forward ->
+            modifier = Modifier.fillMaxSize().pdfRemote(model, locked) { forward ->
                 if (!pan.value(forward)) model.turn(forward)
             },
         ) { index ->
@@ -566,7 +561,7 @@ private fun PdfPageImage(
 
 /** Every page at the full width, one under the other. */
 @Composable
-private fun PdfScroll(model: NovelPdfModel, book: PdfBook, look: ColorFilter?) {
+private fun PdfScroll(model: NovelPdfModel, book: PdfBook, look: ColorFilter?, locked: Boolean) {
     val sizes = model.pageSizes
     if (sizes == null) {
         Box(Modifier.fillMaxSize()) { CircularProgressIndicator(Modifier.align(Alignment.Center)) }
@@ -583,7 +578,7 @@ private fun PdfScroll(model: NovelPdfModel, book: PdfBook, look: ColorFilter?) {
         val width = with(LocalDensity.current) { maxWidth.toPx() }
         LazyColumn(
             state = list,
-            modifier = Modifier.fillMaxSize().pdfRemote(model) { forward ->
+            modifier = Modifier.fillMaxSize().pdfRemote(model, locked) { forward ->
                 val step = list.layoutInfo.viewportSize.height * REMOTE_SCROLL
                 scope.launch { list.animateScrollBy(if (forward) step else -step) }
             }.pointerInput(Unit) {
@@ -616,19 +611,21 @@ private fun PdfScroll(model: NovelPdfModel, book: PdfBook, look: ColorFilter?) {
  * Down do [vertical].
  */
 @Composable
-private fun Modifier.pdfRemote(model: NovelPdfModel, vertical: (forward: Boolean) -> Unit): Modifier {
+private fun Modifier.pdfRemote(model: NovelPdfModel, locked: Boolean, vertical: (forward: Boolean) -> Unit): Modifier {
     if (LocalDeviceCapabilities.current.supportsTouchGestures) return this
     val requester = remember { FocusRequester() }
-    LaunchedEffect(model.chromeVisible, model.sheet) {
-        if (!model.chromeVisible && model.sheet == NovelPdfModel.Sheet.NONE) requester.requestFocus()
+    LaunchedEffect(model.chromeVisible, model.sheet, locked) {
+        if (!locked && !model.chromeVisible && model.sheet == NovelPdfModel.Sheet.NONE) requester.requestFocus()
     }
     return this
         .focusRequester(requester)
         .onKeyEvent { event ->
+            if (locked) return@onKeyEvent false
             val down = event.type == KeyEventType.KeyDown
+            if (!down && event.nativeKeyEvent.isCanceled) return@onKeyEvent true
             when (event.key) {
                 // On release: the bars' first button takes focus at once and must not get this key's release.
-                Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> if (!down) model.chromeVisible = true
+                Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.ButtonA -> if (!down) model.chromeVisible = true
                 Key.DirectionLeft, Key.PageUp, Key.ChannelDown -> if (down) model.turn(forward = false)
                 Key.DirectionRight, Key.PageDown, Key.ChannelUp -> if (down) model.turn(forward = true)
                 Key.DirectionUp -> if (down) vertical(false)
@@ -638,7 +635,7 @@ private fun Modifier.pdfRemote(model: NovelPdfModel, vertical: (forward: Boolean
             true
         }
         // Off the D-pad's path while the bars show, or Down from the top bar would land on the page.
-        .focusProperties { canFocus = !model.chromeVisible }
+        .focusProperties { canFocus = !locked && !model.chromeVisible }
         .focusable()
 }
 

@@ -8,9 +8,8 @@ import android.util.DisplayMetrics
 import android.view.View
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.TabletUiMode
+import tachiyomi.presentation.core.util.TABLET_UI_REQUIRED_SCREEN_WIDTH_DP
 import kotlin.math.roundToInt
-
-private const val TABLET_UI_REQUIRED_SCREEN_WIDTH_DP = 720
 
 // some tablets have screen width like 711dp = 1600px / 2.25
 private const val TABLET_UI_MIN_SCREEN_WIDTH_PORTRAIT_DP = 700

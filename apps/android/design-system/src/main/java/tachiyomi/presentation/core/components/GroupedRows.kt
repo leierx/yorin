@@ -30,11 +30,10 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.ChevronRight
 import tachiyomi.presentation.core.theme.IosDefaults
 import tachiyomi.presentation.core.theme.SettingsIcon
-import tachiyomi.presentation.core.util.LocalIsTv
-import tachiyomi.presentation.core.util.TvFocusedRow
 import tachiyomi.presentation.core.util.TvFocusedRowColors
 import tachiyomi.presentation.core.util.TvRowFocus
 import tachiyomi.presentation.core.util.tvFocusKey
+import yorin.designsystem.theme.YorinFocusTokens
 
 /**
  * A row of an inset-grouped list, as in the iOS Settings app: an optional coloured icon, title and
@@ -59,15 +58,15 @@ fun GroupedRow(
     val focused = rowFocus.focused
     val colors = MaterialTheme.colorScheme
     // Custom colours (a red Remove) stay; the theme's own turn dark on the focused row's light fill.
-    val titleTint = if (focused && titleColor == colors.onSurface) TvFocusedRow.Content else titleColor
+    val titleTint = if (focused && titleColor == colors.onSurface) YorinFocusTokens.FocusContent else titleColor
     val subtitleTint = if (focused && subtitleColor == colors.onSurfaceVariant) {
-        TvFocusedRow.ContentVariant
+        YorinFocusTokens.FocusContentVariant
     } else {
         subtitleColor
     }
     TvFocusedRowColors(focused) {
         Row(
-            modifier = rowFocus.observe(LocalIsTv.current)
+            modifier = rowFocus.observe()
                 .then(modifier)
                 .fillMaxWidth()
                 .then(rowFocus.fill())
@@ -179,7 +178,7 @@ fun IosSwitch(
  * the thumb takes the palette's `onPrimary`, which contrasts with that accent.
  */
 @Composable
-fun iosSwitchColors(): SwitchColors {
+private fun iosSwitchColors(): SwitchColors {
     val scheme = MaterialTheme.colorScheme
     val lightTrack = scheme.primary.luminance() > LIGHT_TRACK_LUMINANCE
     return SwitchDefaults.colors(
@@ -194,12 +193,9 @@ fun iosSwitchColors(): SwitchColors {
 
 private const val LIGHT_TRACK_LUMINANCE = 0.4f
 
-/** Leading inset of the separator under a [GroupedRow] with an icon. */
-val GroupedRowIconInset = IosDefaults.IconRowSeparatorInset
-
 /** Hairline between rows inside a [tachiyomi.presentation.core.theme.GroupedSection]. */
 @Composable
-fun GroupedDivider(startInset: androidx.compose.ui.unit.Dp = GroupedRowIconInset) {
+fun GroupedDivider(startInset: androidx.compose.ui.unit.Dp = IosDefaults.IconRowSeparatorInset) {
     androidx.compose.material3.HorizontalDivider(
         modifier = Modifier.padding(start = startInset),
         thickness = 0.5.dp,

@@ -12,8 +12,8 @@ object YorinFocusTokens {
     val FocusRingHairline = Color.Black.copy(alpha = 0.5f)
     val FocusRingWidth = 3.dp
     val FocusCornerRadius = 12.dp
-    val CardFocusScale = 1.08f
-    val RowFocusScale = 1.03f
+    val CardFocusScale = 1.1f
+    val RowFocusScale = 1.05f
     val SidePanelWidth = 640.dp
     val SidePanelColor = Color(0xFF17171D)
     val SidePanelScrim = Brush.horizontalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)))

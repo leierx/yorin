@@ -5,13 +5,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -62,7 +59,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
-import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.track.TrackChapterSelector
 import eu.kanade.presentation.track.TrackScoreSelector
 import eu.kanade.presentation.track.TrackStatusSelector
@@ -82,19 +78,14 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.MoreVert
 import shiori.domain.media.model.MediaKind
 import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.components.GroupedDivider
-import tachiyomi.presentation.core.components.GroupedRow
+import tachiyomi.presentation.core.components.AdaptiveSheet
 import tachiyomi.presentation.core.components.material.AlertDialog
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.theme.GroupedSection
-import tachiyomi.presentation.core.theme.card
 import tachiyomi.presentation.core.theme.readableAccent
 import tachiyomi.presentation.core.util.tvFocusOnEnter
 import yorin.designsystem.components.YorinDropdownMenu
 import yorin.designsystem.components.YorinDropdownMenuItem
 import yorin.designsystem.components.YorinTextField
-import java.text.DateFormat
-import java.util.Date
 
 private val FailedRed = Color(0xFFFF3B30)
 
@@ -557,8 +548,6 @@ private fun StepButton(text: String, enabled: Boolean, onClick: () -> Unit) {
         )
     }
 }
-
-private fun date(millis: Long): String = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(millis))
 
 /** Picks the tracker entry by hand when the source gave no MAL / AniList id. */
 @Composable

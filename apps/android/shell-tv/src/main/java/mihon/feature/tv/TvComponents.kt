@@ -94,6 +94,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.tvMenuKey
 import tachiyomi.presentation.core.util.tvRow
+import yorin.designsystem.theme.YorinFocusTokens
 
 /** A title on a TV row: what its card, the hero and the backdrop show, and what selecting it does. */
 @Immutable
@@ -207,7 +208,10 @@ fun TvBrowse(
                 .focusRequester(requester)
                 .focusRestorer()
                 .focusGroup(),
-            contentPadding = PaddingValues(top = if (hero.isEmpty()) TvDimens.SafeVertical else 0.dp, bottom = 40.dp),
+            contentPadding = PaddingValues(
+                top = if (hero.isEmpty()) YorinFocusTokens.SafeVertical else 0.dp,
+                bottom = 40.dp,
+            ),
         ) {
             if (header != null) item(key = "header") { header() }
             if (hero.isNotEmpty()) {
@@ -238,7 +242,7 @@ fun TvBrowse(
                     Column(
                         Modifier.fillMaxWidth().padding(
                             start = LocalTvContentStart.current,
-                            end = TvDimens.SafeHorizontal,
+                            end = YorinFocusTokens.SafeHorizontal,
                         ),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -323,7 +327,12 @@ fun TvRow(
         LazyRow(
             modifier = Modifier.tvRow().focusRestorer(),
             // Room for the focused card's growth and glow, which the row would clip.
-            contentPadding = PaddingValues(start = start, end = TvDimens.SafeHorizontal, top = 20.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(
+                start = start,
+                end = YorinFocusTokens.SafeHorizontal,
+                top = 20.dp,
+                bottom = 24.dp,
+            ),
             horizontalArrangement = Arrangement.spacedBy(TvDimens.CardGap),
         ) {
             if (error != null) {
@@ -412,7 +421,7 @@ private fun TvRowFailed(message: String, onRetry: (() -> Unit)?, modifier: Modif
             modifier = modifier.then(size),
             shape = CardDefaults.shape(RoundedCornerShape(10.dp)),
             colors = CardDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-            scale = CardDefaults.scale(focusedScale = TvDimens.RowFocusScale),
+            scale = CardDefaults.scale(focusedScale = YorinFocusTokens.RowFocusScale),
             border = tvFocusBorder(),
             glow = tvFocusGlow(MaterialTheme.colorScheme.primary),
         ) { content() }
@@ -441,7 +450,7 @@ fun TvCard(item: TvItem, width: Dp, wide: Boolean, onFocus: () -> Unit, modifier
                 .tvMenuKey(item.onLongClick),
             shape = CardDefaults.shape(RoundedCornerShape(10.dp)),
             colors = CardDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-            scale = CardDefaults.scale(focusedScale = TvDimens.CardFocusScale),
+            scale = CardDefaults.scale(focusedScale = YorinFocusTokens.CardFocusScale),
             border = tvFocusBorder(),
             glow = tvFocusGlow(accent),
         ) {
@@ -644,7 +653,9 @@ fun TvHero(items: List<TvItem>, onActive: (TvItem) -> Unit, modifier: Modifier =
             CarouselDefaults.IndicatorRow(
                 itemCount = items.size,
                 activeItemIndex = state.activeItemIndex,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = TvDimens.SafeHorizontal, bottom = 10.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = YorinFocusTokens.SafeHorizontal, bottom = 10.dp),
             )
         },
     ) { index ->

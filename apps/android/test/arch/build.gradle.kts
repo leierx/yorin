@@ -22,7 +22,13 @@ tasks.withType<Test> {
     systemProperty("yorin.androidRoot", rootProject.projectDir.absolutePath)
     inputs.files(
         fileTree(rootProject.projectDir) {
-            include("**/src/main/**/*.kt", "shell-mobile/build.gradle.kts", "shell-tv/build.gradle.kts")
+            include(
+                "**/src/main/**/*.kt",
+                "app/build.gradle.kts",
+                "feature-runtime/build.gradle.kts",
+                "shell-mobile/build.gradle.kts",
+                "shell-tv/build.gradle.kts",
+            )
             exclude("**/build/**", "**/.*/**")
         },
     ).withPathSensitivity(PathSensitivity.RELATIVE)

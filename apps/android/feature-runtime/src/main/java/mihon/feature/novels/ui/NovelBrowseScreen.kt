@@ -24,24 +24,19 @@ import mihon.feature.media.ui.MediaMode
 import mihon.feature.media.ui.browse.DiscoverSourcesPicker
 import mihon.feature.sources.browse.BrowseSourcesBody
 import mihon.feature.sources.browse.browseSourcesOverflow
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.Book
-import mihon.icons.materialsymbols.rounded.Public
-import mihon.icons.materialsymbols.roundedfilled.Extension
 import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.components.GroupedDivider
-import tachiyomi.presentation.core.components.GroupedRow
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.LoadingScreen
-import tachiyomi.presentation.core.theme.GroupedSection
-import tachiyomi.presentation.core.theme.IosColors
 import tachiyomi.presentation.core.util.collectAsState
+import yorin.designsystem.navigation.LocalAppNavigator
+import yorin.navigation.Route
 
 /** The Browse tab in Novels mode: the installed plugins, each opening its Popular, Latest and Search. */
 @Composable
 fun NovelBrowseScreen() {
     val navigator = LocalNavigator.currentOrThrow
+    val appNavigator = requireNotNull(LocalAppNavigator.current)
     val context = LocalContext.current
     val viewModel = metroViewModel<NovelSourcesViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -113,7 +108,7 @@ fun NovelBrowseScreen() {
         onAdd = copies::add,
         onOpen = { id ->
             copies.dismiss()
-            navigator.push(NovelDetailScreen(id))
+            appNavigator.push(Route.NovelDetail(id))
         },
         onDismiss = copies::dismiss,
         onRetry = copies::retry,

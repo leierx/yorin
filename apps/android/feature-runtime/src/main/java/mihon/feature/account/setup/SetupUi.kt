@@ -58,8 +58,8 @@ import yorin.account.SetupKeys
 import yorin.designsystem.components.YorinDropdownMenu
 import yorin.designsystem.components.YorinDropdownMenuItem
 import yorin.designsystem.components.YorinSheet
+import yorin.designsystem.navigation.LocalAppNavigator
 import yorin.designsystem.theme.LocalDeviceCapabilities
-import yorin.feature.sharedui.LocalAppNavigator
 import yorin.navigation.Route
 
 @Composable
@@ -125,7 +125,7 @@ fun SetupSheetHost(onOpen: (SetupEntry) -> Unit) {
     val status by account.setup.collectAsState()
     var signIn by remember { mutableStateOf<SetupEntry?>(null) }
     val dpad = LocalDeviceCapabilities.current.isDpad
-    val appNavigator = LocalAppNavigator.current
+    val appNavigator = requireNotNull(LocalAppNavigator.current)
     if (!status.sheetOpen) return
     YorinSheet(
         onDismissRequest = account::closeSetupSheet,
@@ -141,7 +141,7 @@ fun SetupSheetHost(onOpen: (SetupEntry) -> Unit) {
                     entry.key.startsWith("server:") -> signIn = entry
                     dpad -> {
                         account.closeSetupSheet()
-                        appNavigator?.push(Route.Sources())
+                        appNavigator.push(Route.Sources())
                     }
                     else -> onOpen(entry)
                 }

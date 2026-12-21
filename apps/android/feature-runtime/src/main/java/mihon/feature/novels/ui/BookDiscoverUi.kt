@@ -29,10 +29,6 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
-import eu.kanade.presentation.components.AdaptiveSheet
-import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import mihon.feature.media.jellyfin.ui.SheetButton
 import mihon.feature.novels.books.BookCopy
 import mihon.feature.novels.books.CatalogBook
@@ -41,8 +37,11 @@ import mihon.feature.novels.opds.Gutenberg
 import mihon.feature.novels.opds.OpdsException
 import mihon.feature.novels.runtime.NovelRuntimeException
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.AdaptiveSheet
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.GroupedSectionHeader
+import yorin.designsystem.navigation.LocalAppNavigator
+import yorin.navigation.Route
 
 /** "Ada Example", "Ada Example and B. Other", "Ada Example, B. Other and 2 more". */
 internal fun authorLine(authors: List<String>): String = when (authors.size) {
@@ -130,7 +129,7 @@ fun BookMetadataSheet(
 ) {
     val book = state.book ?: return
     val context = LocalContext.current
-    val navigator = LocalNavigator.currentOrThrow
+    val appNavigator = requireNotNull(LocalAppNavigator.current)
     // The place whose check is open in the web view (its source id, as the sheet is rebuilt when the web view closes)
     // and the host the check was on. An event effect, not a resume effect: setting them must not fire it early.
     var checking by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -143,7 +142,7 @@ fun BookMetadataSheet(
     val passCheck = { place: CopyPlace, url: String ->
         checking = place.sourceId
         checkHost = runCatching { java.net.URI(url).host }.getOrNull().orEmpty()
-        navigator.push(WebViewScreen(url, checkHost))
+        appNavigator.push(Route.WebView(url, checkHost))
     }
     AdaptiveSheet(onDismissRequest = onDismiss, tabletMaxWidth = 600.dp) {
         Column(

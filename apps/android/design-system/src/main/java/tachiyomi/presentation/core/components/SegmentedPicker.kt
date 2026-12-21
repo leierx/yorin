@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
@@ -41,7 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import tachiyomi.presentation.core.theme.card
-import tachiyomi.presentation.core.util.LocalIsTv
+import yorin.designsystem.theme.isDpadInput
 
 /**
  * The iOS segmented control: equal segments on a grey track, the selected one on a raised thumb. [selectOnFocus]
@@ -54,13 +55,14 @@ fun SegmentedPicker(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     selectOnFocus: Boolean = false,
+    enabled: Boolean = true,
 ) {
-    val isTv = LocalIsTv.current
+    val isTv = isDpadInput
     val selectedFocus = remember { FocusRequester() }
     var focusedIndex by remember { mutableIntStateOf(-1) }
     // On TV the selected segment under the remote turns into a solid pill, as TV tabs do: a veil over the grey thumb
     // barely showed.
-    val thumbFocused = isTv && focusedIndex == selectedIndex
+    val thumbFocused = isTv && enabled && focusedIndex == selectedIndex
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val track = MaterialTheme.colorScheme.surfaceContainerHighest
     val thumb = if (dark) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f) else MaterialTheme.colorScheme.card
@@ -69,6 +71,7 @@ fun SegmentedPicker(
         modifier = modifier
             .fillMaxWidth()
             .height(34.dp)
+            .alpha(if (enabled) 1f else 0.38f)
             .clip(shape)
             .background(track)
             .padding(2.dp),
@@ -92,7 +95,7 @@ fun SegmentedPicker(
                 .selectableGroup()
                 // On TV, Up from the page below lands on the selected segment rather than the nearest one
                 .then(
-                    if (isTv) {
+                    if (isTv && enabled) {
                         Modifier.focusProperties {
                             onEnter = { selectedFocus.requestFocus() }
                         }.focusGroup()
@@ -110,7 +113,7 @@ fun SegmentedPicker(
                         .then(
                             if (isTv) {
                                 Modifier.onFocusChanged {
-                                    if (it.isFocused) {
+                                    if (enabled && it.isFocused) {
                                         focusedIndex = index
                                         if (selectOnFocus && index != selectedIndex) onSelect(index)
                                     } else if (focusedIndex == index) {
@@ -126,6 +129,7 @@ fun SegmentedPicker(
                             interactionSource = remember { MutableInteractionSource() },
                             // The sliding thumb shows the selection; on TV the remote also needs to see focus.
                             indication = if (isTv && index != selectedIndex) LocalIndication.current else null,
+                            enabled = enabled,
                             role = Role.Tab,
                             onClick = { onSelect(index) },
                         )

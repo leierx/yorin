@@ -48,7 +48,6 @@ import eu.kanade.presentation.components.FloatingTabBarHeight
 import eu.kanade.presentation.components.FloatingTabBarMargin
 import eu.kanade.presentation.components.FloatingTabItem
 import eu.kanade.presentation.util.Screen
-import eu.kanade.presentation.util.isTabletUi
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
 import eu.kanade.tachiyomi.ui.download.DownloadQueueScreen
 import eu.kanade.tachiyomi.ui.library.LibraryTab
@@ -56,11 +55,9 @@ import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.more.MoreTab
 import eu.kanade.tachiyomi.ui.recents.RecentsTab
 import eu.kanade.tachiyomi.ui.search.SearchTab
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import mihon.feature.media.ui.MediaModeRailSegment
@@ -71,6 +68,7 @@ import tachiyomi.presentation.core.components.material.LocalFloatingBarInset
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.presentation.core.util.isTabletUi
 import androidx.compose.runtime.collectAsState as collectFlowAsState
 
 object HomeScreen : Screen() {

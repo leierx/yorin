@@ -59,6 +59,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.tvInitialFocus
+import yorin.designsystem.theme.YorinFocusTokens
 import yorin.shell.tv.TvUtilityHostScreen
 import kotlin.math.absoluteValue
 import kotlin.time.Clock
@@ -396,7 +397,7 @@ private fun TvCoverView(manga: Manga, onDismissRequest: () -> Unit) {
                 model = cover,
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().padding(TvDimens.SafeVertical),
+                modifier = Modifier.fillMaxSize().padding(YorinFocusTokens.SafeVertical),
             )
         }
     }

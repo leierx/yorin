@@ -44,7 +44,6 @@ import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
 import eu.kanade.presentation.util.relativeTimeSpanString
-import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.ui.category.CategoryScreen
 import mihon.app.di.appGraph
 import mihon.feature.friends.data.BoardRow
@@ -58,6 +57,7 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.TabText
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import yorin.designsystem.navigation.LocalAppNavigator
 import yorin.navigation.Route
 
 /** Everything suggested to me and by me, in two tabs. */
@@ -66,6 +66,7 @@ class SuggestionsScreen : Screen() {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val appNavigator = requireNotNull(LocalAppNavigator.current)
         val context = LocalContext.current
         val viewModel = metroViewModel<SuggestionsViewModel>()
         val state by viewModel.state.collectAsStateWithLifecycle()
@@ -77,7 +78,7 @@ class SuggestionsScreen : Screen() {
                     is SuggestionsViewModel.Event.OpenManga -> navigator.push(
                         context.appGraph.routeRegistry.resolve(Route.MangaDetail(event.mangaId, true)),
                     )
-                    is SuggestionsViewModel.Event.Search -> navigator.push(GlobalSearchScreen(event.query))
+                    is SuggestionsViewModel.Event.Search -> appNavigator.push(Route.GlobalSearch(event.query))
                     is SuggestionsViewModel.Event.Error -> snackbarHostState.showSnackbar(
                         context.stringResource(MR.strings.friends_error, event.message),
                     )

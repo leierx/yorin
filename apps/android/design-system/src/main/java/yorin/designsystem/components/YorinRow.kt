@@ -6,7 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import tachiyomi.presentation.core.components.GroupedRow
-import yorin.designsystem.theme.LocalDeviceCapabilities
+import tachiyomi.presentation.core.util.tvFocusKey
 
 @Composable
 fun YorinRow(
@@ -14,17 +14,14 @@ fun YorinRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
-    value: String? = null,
     enabled: Boolean = true,
-    focusKey: String = title,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    val focus = if (enabled && LocalDeviceCapabilities.current.isDpad) Modifier.yorinFocusKey(focusKey) else Modifier
+    val focus = if (enabled) Modifier.tvFocusKey(title) else Modifier
     GroupedRow(
         title = title,
         subtitle = subtitle,
-        value = value,
         leading = leading,
         trailing = trailing,
         modifier = modifier.then(focus)

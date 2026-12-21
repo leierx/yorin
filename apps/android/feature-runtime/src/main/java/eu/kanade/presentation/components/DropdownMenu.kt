@@ -2,8 +2,6 @@ package eu.kanade.presentation.components
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -18,12 +16,8 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowRight
-import mihon.icons.materialsymbols.rounded.RadioButtonChecked
-import mihon.icons.materialsymbols.rounded.RadioButtonUnchecked
-import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.i18n.stringResource
 import yorin.designsystem.components.YorinDropdownMenu
-import yorin.designsystem.theme.LocalDeviceCapabilities
+import yorin.designsystem.components.YorinDropdownMenuItem
 
 /**
  * DropdownMenu but overlaps anchor and has width constraints to better
@@ -40,12 +34,9 @@ fun DropdownMenu(
     YorinDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
-        modifier = if (LocalDeviceCapabilities.current.isTouch) {
-            modifier.sizeIn(minWidth = 196.dp, maxWidth = 196.dp)
-        } else {
-            modifier
-        },
+        modifier = modifier,
         offset = offset,
+        touchWidth = 196.dp,
         content = content,
     )
 }
@@ -57,36 +48,8 @@ fun MenuIcon(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.onSurfac
 }
 
 @Composable
-fun RadioMenuItem(
-    text: @Composable () -> Unit,
-    isChecked: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    DropdownMenuItem(
-        text = text,
-        onClick = onClick,
-        trailingIcon = {
-            if (isChecked) {
-                Icon(
-                    imageVector = MaterialSymbols.Rounded.RadioButtonChecked,
-                    contentDescription = stringResource(MR.strings.selected),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-            } else {
-                Icon(
-                    imageVector = MaterialSymbols.Rounded.RadioButtonUnchecked,
-                    contentDescription = stringResource(MR.strings.not_selected),
-                )
-            }
-        },
-        modifier = modifier,
-    )
-}
-
-@Composable
 fun NestedMenuItem(
-    text: @Composable () -> Unit,
+    label: String,
     children: @Composable ColumnScope.(() -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
@@ -95,8 +58,8 @@ fun NestedMenuItem(
     val closeMenu = { nestedExpanded = false }
 
     Box {
-        DropdownMenuItem(
-            text = text,
+        YorinDropdownMenuItem(
+            label = label,
             onClick = { nestedExpanded = true },
             leadingIcon = icon?.let { { MenuIcon(it) } },
             trailingIcon = {

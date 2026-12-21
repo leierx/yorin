@@ -1,6 +1,5 @@
 package mihon.feature.novels.ui
 
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.zacsweers.metro.AppScope
@@ -30,7 +29,6 @@ import mihon.feature.novels.runtime.NovelItem
 import mihon.feature.novels.runtime.NovelPlugin
 import mihon.feature.novels.runtime.NovelSourceManager
 import tachiyomi.domain.library.service.LibraryPreferences
-import yorin.feature.sharedui.sourceGridColumns
 
 enum class NovelListing { POPULAR, LATEST, SEARCH }
 
@@ -42,11 +40,8 @@ class NovelSourceViewModel(
     private val libraryPreferences: LibraryPreferences,
 ) : ViewModel() {
 
-    /** The manga source grid's columns: the library's portrait or landscape setting, adaptive at 0. */
-    fun columns(landscape: Boolean): GridCells {
-        val count = (if (landscape) libraryPreferences.landscapeColumns else libraryPreferences.portraitColumns).get()
-        return sourceGridColumns(count)
-    }
+    fun columns(landscape: Boolean): Int =
+        (if (landscape) libraryPreferences.landscapeColumns else libraryPreferences.portraitColumns).get()
 
     @AssistedFactory
     @ManualViewModelAssistedFactoryKey

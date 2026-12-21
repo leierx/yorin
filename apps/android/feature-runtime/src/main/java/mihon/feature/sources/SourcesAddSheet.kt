@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.metroViewModel
-import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import mihon.app.di.appGraph
 import mihon.feature.media.cloudstream.ui.CloudStreamInstallSheet
@@ -38,6 +37,7 @@ import mihon.feature.novels.ui.AddOpdsServerSheet
 import mihon.feature.novels.ui.OpdsServersViewModel
 import mihon.feature.transfer.ReceiveFromPhoneScreen
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.AdaptiveSheet
 import tachiyomi.presentation.core.components.GroupedRow
 import tachiyomi.presentation.core.components.IosSearchField
 import tachiyomi.presentation.core.components.IosSwitch

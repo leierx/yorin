@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -47,7 +46,6 @@ import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.components.UpIcon
-import eu.kanade.presentation.components.appBarWindowInsets
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.util.Screen
 import kotlinx.coroutines.flow.collectLatest
@@ -55,8 +53,10 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.components.material.adaptiveAppBarWindowInsets
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
+import tachiyomi.presentation.core.util.adaptiveKeyboardOptions
 import tachiyomi.presentation.core.util.runOnEnterKeyPressed
 import yorin.designsystem.theme.LocalDeviceCapabilities
 import cafe.adriel.voyager.core.screen.Screen as VoyagerScreen
@@ -98,7 +98,7 @@ class SettingsSearchScreen : Screen() {
             topBar = {
                 Column {
                     TopAppBar(
-                        windowInsets = appBarWindowInsets(),
+                        windowInsets = adaptiveAppBarWindowInsets,
                         navigationIcon = {
                             val canPop = remember { navigator.canPop }
                             if (canPop) {
@@ -117,10 +117,7 @@ class SettingsSearchScreen : Screen() {
                                 textStyle = MaterialTheme.typography.bodyLarge
                                     .copy(color = MaterialTheme.colorScheme.onSurface),
                                 lineLimits = TextFieldLineLimits.SingleLine,
-                                keyboardOptions = KeyboardOptions(
-                                    imeAction = ImeAction.Search,
-                                    showKeyboardOnFocus = touch,
-                                ),
+                                keyboardOptions = adaptiveKeyboardOptions(imeAction = ImeAction.Search),
                                 onKeyboardAction = { clearFocus() },
                                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                 decorator = {

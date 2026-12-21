@@ -30,9 +30,8 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import tachiyomi.presentation.core.util.TvSidePanelColor
-import tachiyomi.presentation.core.util.TvSidePanelScrim
 import yorin.designsystem.theme.LocalDeviceCapabilities
+import yorin.designsystem.theme.YorinFocusTokens
 
 /** The Sources and Episodes panel's share of a TV screen's width. */
 private const val TV_PANEL_FRACTION = 0.33f
@@ -49,13 +48,16 @@ internal fun PlayerSidePanel(sheet: PlayerSheet?, onDismiss: () -> Unit, content
                 .fillMaxSize()
                 .then(
                     if (isTv) {
-                        Modifier.background(TvSidePanelScrim)
+                        Modifier.background(YorinFocusTokens.SidePanelScrim)
                     } else {
-                        Modifier.background(Color.Black.copy(alpha = 0.25f)).clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = onDismiss,
-                        )
+                        Modifier
+                            .background(Color.Black.copy(alpha = 0.25f))
+                            .focusProperties { canFocus = false }
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = onDismiss,
+                            )
                     },
                 ),
         )
@@ -73,7 +75,7 @@ internal fun PlayerSidePanel(sheet: PlayerSheet?, onDismiss: () -> Unit, content
                     .width(if (isTv) tvWidth else 360.dp)
                     .fillMaxHeight()
                     // No backdrop blur over video here, so the panel is near-opaque where iOS frosts.
-                    .background(if (isTv) TvSidePanelColor else Color(0xFF1C1C1E).copy(alpha = 0.96f))
+                    .background(if (isTv) YorinFocusTokens.SidePanelColor else Color(0xFF1C1C1E).copy(alpha = 0.96f))
                     .windowInsetsPadding(WindowInsets.displayCutout)
                     .then(
                         if (isTv) {
@@ -85,6 +87,7 @@ internal fun PlayerSidePanel(sheet: PlayerSheet?, onDismiss: () -> Unit, content
                         } else {
                             Modifier
                                 .padding(top = 8.dp)
+                                .focusProperties { canFocus = false }
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
@@ -92,29 +95,19 @@ internal fun PlayerSidePanel(sheet: PlayerSheet?, onDismiss: () -> Unit, content
                         },
                     ),
             ) {
-                // On TV the remote has to land in the panel to reach its tracks, also when one panel replaces another.
                 val panelFocus = remember { FocusRequester() }
-                if (isTv) {
-                    LaunchedEffect(sheet) {
-                        if (sheet == null) return@LaunchedEffect
-                        withFrameNanos {}
-                        runCatching { panelFocus.requestFocus() }
-                    }
+                LaunchedEffect(sheet) {
+                    if (sheet == null) return@LaunchedEffect
+                    withFrameNanos {}
+                    panelFocus.requestFocus()
                 }
                 Box(
                     Modifier
                         .focusRequester(panelFocus)
                         // The controls stay up beside the panel; the D-pad reaching them would leave the panel open
-                        .then(
-                            if (isTv) {
-                                Modifier.focusProperties {
-                                    onExit =
-                                        { if (requestedFocusDirection != FocusDirection.Enter) cancelFocusChange() }
-                                }
-                            } else {
-                                Modifier
-                            },
-                        )
+                        .focusProperties {
+                            onExit = { if (requestedFocusDirection != FocusDirection.Enter) cancelFocusChange() }
+                        }
                         .focusGroup(),
                 ) { content() }
             }

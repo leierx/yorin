@@ -75,6 +75,7 @@ import mihon.icons.materialsymbols.rounded.VideoLibrary
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
+import yorin.designsystem.theme.YorinFocusTokens
 import yorin.shell.tv.TvEmbeddedUtilityHost
 import yorin.shell.tv.TvRailContentStart
 
@@ -202,7 +203,12 @@ private fun TvShell(links: ReceiveChannel<TvLink>) {
                             )
                         },
                     )
-                    .padding(start = 20.dp, end = 12.dp, top = TvDimens.SafeVertical, bottom = TvDimens.SafeVertical)
+                    .padding(
+                        start = 20.dp,
+                        end = 12.dp,
+                        top = YorinFocusTokens.SafeVertical,
+                        bottom = YorinFocusTokens.SafeVertical,
+                    )
                     .onFocusChanged { menuFocused = it.hasFocus }
                     // Right from the menu goes back into the page, to where the user was. The drawer's own focus
                     // search finds nothing there (the open drawer covers the page).

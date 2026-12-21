@@ -75,6 +75,9 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.TvWebCursor
+import tachiyomi.presentation.core.util.TvWebCursorOverlay
+import tachiyomi.presentation.core.util.TvWebView
 import yorin.designsystem.theme.LocalDeviceCapabilities
 
 class WebViewWindow(webContent: WebContent, val navigator: WebViewNavigator) {
@@ -118,7 +121,11 @@ fun WebViewScreenContent(
     val scope = rememberCoroutineScope()
     val dpad = LocalDeviceCapabilities.current.isDpad
     val toolbarFocus = remember { FocusRequester() }
-    val cursor = remember(dpad) { if (dpad) TvWebCursor(onLeave = { toolbarFocus.requestFocus() }) else null }
+    val cursor = remember(dpad) { TvWebCursor(onLeave = { toolbarFocus.requestFocus() }, initiallyActive = dpad) }
+
+    DisposableEffect(cursor) {
+        onDispose { cursor.stop() }
+    }
 
     var currentUrl by remember { mutableStateOf(url) }
     var showCloudflareHelp by remember { mutableStateOf(false) }
@@ -263,7 +270,7 @@ fun WebViewScreenContent(
 
     BackHandler(windowStack.size > 1, popState)
 
-    if (cursor != null) {
+    if (dpad) {
         // The pointer hears the remote through the focused WebView, and the screen opens with nothing focused.
         LaunchedEffect(currentWindow) {
             repeat(20) {
@@ -274,7 +281,6 @@ fun WebViewScreenContent(
             }
         }
     }
-    // On TV, Down from the bar or the banner under it hands the remote back to the pointer.
     val downToCursor = Modifier.onPreviewKeyEvent { event ->
         if (event.key != Key.DirectionDown) return@onPreviewKeyEvent false
         if (event.type == KeyEventType.KeyDown) currentWindow.webView?.requestFocus()
@@ -293,11 +299,10 @@ fun WebViewScreenContent(
             Box {
                 Column {
                     AppBar(
-                        modifier = when {
-                            !dpad -> Modifier
-                            showCloudflareHelp -> Modifier.focusRequester(toolbarFocus).focusGroup()
-                            else -> Modifier.focusRequester(toolbarFocus).focusGroup().then(downToCursor)
-                        },
+                        modifier = Modifier
+                            .focusRequester(toolbarFocus)
+                            .focusGroup()
+                            .then(if (cursor.active && !showCloudflareHelp) downToCursor else Modifier),
                         title = currentWindow.state.pageTitle ?: initialTitle,
                         subtitle = currentUrl,
                         navigateUp = onNavigateUp,
@@ -368,7 +373,7 @@ fun WebViewScreenContent(
                             WarningBanner(
                                 textRes = MR.strings.information_cloudflare_help,
                                 modifier = Modifier
-                                    .then(if (dpad) downToCursor else Modifier)
+                                    .then(if (cursor.active) downToCursor else Modifier)
                                     .clip(MaterialTheme.shapes.small)
                                     .clickable {
                                         uriHandler.openUri(
@@ -441,10 +446,11 @@ fun WebViewScreenContent(
                     factory = { viewContext ->
                         currentWindow.webView
                             ?: run {
-                                val webView = if (cursor != null) {
-                                    TvWebView(viewContext).apply { onKey = { cursor.onKey(this, it) } }
-                                } else {
-                                    WebView(viewContext)
+                                val webView = TvWebView(viewContext).apply {
+                                    onKey = { cursor.onKey(this, it) }
+                                    onMotion = { cursor.onMotion(this, it) }
+                                    onTouch = { cursor.onTouch(it) }
+                                    onStopInput = { cursor.stop() }
                                 }
                                 currentWindow.webView = webView
                                 currentWindow.popupMessage?.let {
@@ -454,7 +460,7 @@ fun WebViewScreenContent(
                             }
                     },
                 )
-                if (cursor != null) TvWebCursorOverlay(cursor, Modifier.matchParentSize())
+                TvWebCursorOverlay(cursor, Modifier.matchParentSize())
             }
         }
     }

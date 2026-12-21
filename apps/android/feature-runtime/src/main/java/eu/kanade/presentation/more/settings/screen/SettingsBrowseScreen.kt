@@ -10,19 +10,19 @@ import androidx.fragment.app.FragmentActivity
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.more.settings.Preference
-import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresScreen
 import eu.kanade.tachiyomi.util.system.AuthenticatorUtil.authenticate
 import mihon.app.di.appGraph
 import mihon.domain.extension.model.ContentWarning
 import mihon.feature.browse.modern.BrowseStylePicker
 import mihon.feature.browse.modern.CustomizeBrowseScreen
-import mihon.feature.managesources.ManageSourcesScreen
-import mihon.feature.sources.SourceKind
 import mihon.feature.sources.SourcesScreen
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.isTabletUi
+import yorin.designsystem.navigation.LocalAppNavigator
+import yorin.navigation.Route
 
 object SettingsBrowseScreen : SearchableSettings {
 
@@ -34,6 +34,11 @@ object SettingsBrowseScreen : SearchableSettings {
     override fun getPreferences(): List<Preference> {
         val context = LocalContext.current
         val navigator = LocalNavigator.currentOrThrow
+        val appNavigator = requireNotNull(LocalAppNavigator.current)
+        val twoPane = isTabletUi()
+        val openSources = {
+            if (twoPane) navigator.push(SourcesScreen()) else appNavigator.push(Route.Sources())
+        }
 
         val sourcePreferences = remember { context.appGraph.sourcePreferences }
         val getExtensionStoreCountAsFlow = remember { context.appGraph.getExtensionStoreCountAsFlow }
@@ -70,7 +75,7 @@ object SettingsBrowseScreen : SearchableSettings {
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.manage_sources),
                         subtitle = stringResource(MR.strings.manage_sources_summary),
-                        onClick = { navigator.push(SourcesScreen()) },
+                        onClick = openSources,
                     ),
                 ),
             ),
@@ -84,9 +89,7 @@ object SettingsBrowseScreen : SearchableSettings {
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.extensionStores),
                         subtitle = pluralStringResource(MR.plurals.num_repos, reposCount.toInt(), reposCount),
-                        onClick = {
-                            navigator.push(SourcesScreen())
-                        },
+                        onClick = openSources,
                     ),
                 ),
             ),

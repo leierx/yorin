@@ -25,6 +25,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import tachiyomi.presentation.core.components.material.SECONDARY_ALPHA
+import yorin.designsystem.theme.isDpadInput
 
 @Composable
 fun Modifier.selectedBackground(isSelected: Boolean): Modifier {
@@ -99,7 +100,7 @@ fun Modifier.clearFocusOnSoftKeyboardHide(
     var isFocused by remember { mutableStateOf(false) }
     var keyboardShowedSinceFocused by remember { mutableStateOf(false) }
     // On a TV the field keeps focus: with it cleared the remote would do nothing
-    if (isFocused && !LocalIsTv.current) {
+    if (isFocused && !isDpadInput) {
         val imeVisible = WindowInsets.isImeVisible
         val focusManager = LocalFocusManager.current
         LaunchedEffect(imeVisible) {

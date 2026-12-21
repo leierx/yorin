@@ -4,17 +4,27 @@ import android.app.UiModeManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
-import androidx.compose.foundation.IndicationNodeFactory
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,29 +41,21 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
-import yorin.designsystem.theme.YorinFocusIndication
 import yorin.designsystem.theme.YorinFocusTokens
-
-/** True when the app runs on a TV (leanback, driven by a remote). */
-val LocalIsTv = staticCompositionLocalOf { false }
-
-/** The overscan-safe margins of a TV screen. */
-val TvSafeHorizontal = YorinFocusTokens.SafeHorizontal
-val TvSafeVertical = YorinFocusTokens.SafeVertical
-
-/** The TV side panel that pickers, sheets and dialogs open in, over a scrim that darkens towards it. */
-val TvSidePanelWidth = YorinFocusTokens.SidePanelWidth
-val TvSidePanelColor = YorinFocusTokens.SidePanelColor
-val TvSidePanelScrim = YorinFocusTokens.SidePanelScrim
+import yorin.designsystem.theme.isDpadInput
 
 fun Context.isTelevision(): Boolean {
     // Asked through the application: an activity's own UiModeManager reads the activity's display id, which on
@@ -71,7 +73,7 @@ fun Context.isTelevision(): Boolean {
  */
 @Composable
 fun tvInitialFocus(enabled: Boolean = true): Modifier {
-    if (!LocalIsTv.current) return Modifier
+    if (!isDpadInput) return Modifier
     val requester = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
     LaunchedEffect(enabled) {
@@ -115,7 +117,7 @@ fun rememberOpening(): Boolean {
  */
 @Composable
 fun Modifier.tvFocusOnEnter(enabled: Boolean = true): Modifier {
-    if (!LocalIsTv.current) return this
+    if (!isDpadInput) return this
     val requester = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
     LaunchedEffect(enabled) {
@@ -146,7 +148,7 @@ fun Modifier.tvFocusOnEnter(enabled: Boolean = true): Modifier {
  */
 @Composable
 fun Modifier.tvFreshPress(key: Any? = Unit): Modifier {
-    if (!LocalIsTv.current) return this
+    if (!isDpadInput) return this
     var started by remember(key) { mutableStateOf(false) }
     return onPreviewKeyEvent { event ->
         if (event.key != Key.DirectionCenter && event.key != Key.Enter && event.key != Key.NumPadEnter) {
@@ -164,7 +166,7 @@ fun Modifier.tvFreshPress(key: Any? = Unit): Modifier {
  */
 @Composable
 fun Modifier.tvRow(): Modifier {
-    if (!LocalIsTv.current) return this
+    if (!isDpadInput) return this
     return focusProperties {
         onExit = {
             if (requestedFocusDirection == FocusDirection.Left || requestedFocusDirection == FocusDirection.Right) {
@@ -175,12 +177,11 @@ fun Modifier.tvRow(): Modifier {
 }
 
 /**
- * On TV, Up/Down leave a focused slider instead of changing it: a Material slider takes all four arrows, so the
+ * Up/Down leave a focused slider instead of changing it: a Material slider takes all four arrows, so the
  * rows below it are otherwise unreachable. Left/Right still adjust it. Apply before the slider's own modifiers.
  */
 @Composable
 fun Modifier.tvSliderKeys(): Modifier {
-    if (!LocalIsTv.current) return this
     val focusManager = LocalFocusManager.current
     return onPreviewKeyEvent { event ->
         val direction = when (event.key) {
@@ -193,13 +194,102 @@ fun Modifier.tvSliderKeys(): Modifier {
     }
 }
 
-/** MENU on the remote does what a long press does: a long press is hard to find, and many remotes have the key. */
+const val TABLET_UI_REQUIRED_SCREEN_WIDTH_DP = 720
+
+@Composable
+@ReadOnlyComposable
+fun isTabletUi(): Boolean =
+    isDpadInput || LocalConfiguration.current.smallestScreenWidthDp >= TABLET_UI_REQUIRED_SCREEN_WIDTH_DP
+
+@Composable
+fun adaptiveKeyboardOptions(
+    keyboardType: KeyboardType = KeyboardType.Text,
+    imeAction: ImeAction = ImeAction.Default,
+    autoCorrectEnabled: Boolean? = null,
+): KeyboardOptions = KeyboardOptions(
+    keyboardType = keyboardType,
+    imeAction = imeAction,
+    autoCorrectEnabled = autoCorrectEnabled,
+    showKeyboardOnFocus = !isDpadInput,
+)
+
+@Composable
+fun rememberAdaptiveListState(dpadInitialIndex: Int): LazyListState = rememberLazyListState(
+    initialFirstVisibleItemIndex = if (isDpadInput) dpadInitialIndex.coerceAtLeast(0) else 0,
+)
+
+@Composable
+fun Modifier.clickableWithFocusIndication(
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+): Modifier = if (isDpadInput) {
+    combinedClickable(onClick = onClick, onLongClick = onLongClick)
+} else {
+    clickableNoIndication(onClick = onClick, onLongClick = onLongClick)
+}
+
+@Composable
+fun Modifier.focusRing(): Modifier {
+    var focused by remember { mutableStateOf(false) }
+    val target = onFocusChanged { focused = it.isFocused }
+    return if (focused) {
+        val color = if (isDpadInput) YorinFocusTokens.FocusRingColor else MaterialTheme.colorScheme.primary
+        target.border(2.dp, color, RoundedCornerShape(10.dp))
+    } else {
+        target
+    }
+}
+
+@Composable
+fun Modifier.dpadFocusBorder(interactionSource: MutableInteractionSource): Modifier {
+    if (!isDpadInput) return this
+    val focused by interactionSource.collectIsFocusedAsState()
+    return if (focused) border(2.dp, YorinFocusTokens.FocusRingColor, RoundedCornerShape(24.dp)) else this
+}
+
+@Composable
+fun Modifier.dpadFocusScale(): Modifier {
+    if (!isDpadInput) return this
+    var focused by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(if (focused) 1.12f else 1f, label = "focusScale")
+    return onFocusChanged { focused = it.isFocused }
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+}
+
+@Composable
+fun Modifier.onDpadFocusChanged(onFocused: (Boolean) -> Unit): Modifier =
+    if (isDpadInput) onFocusChanged { onFocused(it.isFocused) } else this
+
+/**
+ * Back that no element takes goes straight back. Compose would first move focus out to the nearest focusable parent
+ * (a sheet, a card around a button), which took a press per level of nesting before the screen or menu closed.
+ */
+@Composable
+fun Modifier.tvBackKey(): Modifier {
+    val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher ?: return this
+    var pressed by remember { mutableStateOf(false) }
+    return onKeyEvent { event ->
+        if (event.key != Key.Back) return@onKeyEvent false
+        when (event.type) {
+            KeyEventType.KeyDown -> pressed = true
+            KeyEventType.KeyUp -> {
+                if (pressed && !event.nativeKeyEvent.isCanceled) dispatcher.onBackPressed()
+                pressed = false
+            }
+        }
+        true
+    }
+}
+
 fun Modifier.tvMenuKey(action: (() -> Unit)?): Modifier = if (action == null) {
     this
 } else {
     onKeyEvent { event ->
-        if (event.key == Key.Menu && event.type == KeyEventType.KeyDown) {
-            action()
+        if ((event.key == Key.Menu || event.key == Key.ButtonY) && event.type == KeyEventType.KeyDown) {
+            if (event.nativeKeyEvent.repeatCount == 0) action()
             true
         } else {
             false
@@ -253,28 +343,23 @@ fun Modifier.tvFocusKey(key: String): Modifier {
     return this then memory.modifier(key, memory.last)
 }
 
-data class TvFocusIndication(val fillOnly: Boolean = false) : IndicationNodeFactory by YorinFocusIndication(fillOnly)
-
-/** The TV pages' focused list row: a near-white fill under dark text, as their side panels and menu. */
-object TvFocusedRow {
-    val Fill = YorinFocusTokens.FocusFill
-    val Content = YorinFocusTokens.FocusContent
-    val ContentVariant = YorinFocusTokens.FocusContentVariant
-}
-
 /**
- * A TV list row that turns [TvFocusedRow] when focused: [observe] goes before the row's clickable (it may come in
- * the caller's modifier), [fill] after the row's own background; the content goes in [TvFocusedRowColors].
+ * Apply [observe] before the row's clickable (which may come in the caller's modifier), [fill] after the row's
+ * own background, and wrap the content in [TvFocusedRowColors].
  */
 class TvRowFocus {
     var focused by mutableStateOf(false)
         private set
 
-    fun observe(isTv: Boolean): Modifier = if (isTv) Modifier.onFocusChanged { focused = it.hasFocus } else Modifier
+    @Composable
+    fun observe(): Modifier = if (isDpadInput) Modifier.onFocusChanged { focused = it.hasFocus } else Modifier
 
     fun fill(): Modifier = Modifier.drawBehind {
         if (focused) {
-            drawRoundRect(TvFocusedRow.Fill, cornerRadius = CornerRadius(YorinFocusTokens.FocusCornerRadius.toPx()))
+            drawRoundRect(
+                YorinFocusTokens.FocusFill,
+                cornerRadius = CornerRadius(YorinFocusTokens.FocusCornerRadius.toPx()),
+            )
         }
     }
 }
@@ -282,7 +367,7 @@ class TvRowFocus {
 /** Dark text and icons for a focused [TvRowFocus] row; the same composition either way, so row state survives. */
 @Composable
 fun TvFocusedRowColors(focused: Boolean, content: @Composable () -> Unit) {
-    if (!LocalIsTv.current) {
+    if (!isDpadInput) {
         content()
         return
     }
@@ -292,9 +377,9 @@ fun TvFocusedRowColors(focused: Boolean, content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = if (focused) {
             colors.copy(
-                onSurface = TvFocusedRow.Content,
-                onSurfaceVariant = TvFocusedRow.ContentVariant,
-                onBackground = TvFocusedRow.Content,
+                onSurface = YorinFocusTokens.FocusContent,
+                onSurfaceVariant = YorinFocusTokens.FocusContentVariant,
+                onBackground = YorinFocusTokens.FocusContent,
             )
         } else {
             colors
@@ -302,7 +387,7 @@ fun TvFocusedRowColors(focused: Boolean, content: @Composable () -> Unit) {
     ) {
         CompositionLocalProvider(
             LocalIndication provides indication,
-            LocalContentColor provides if (focused) TvFocusedRow.Content else LocalContentColor.current,
+            LocalContentColor provides if (focused) YorinFocusTokens.FocusContent else LocalContentColor.current,
             content = content,
         )
     }

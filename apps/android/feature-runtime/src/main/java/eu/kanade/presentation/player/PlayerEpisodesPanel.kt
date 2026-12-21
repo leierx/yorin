@@ -1,6 +1,5 @@
 package eu.kanade.presentation.player
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,15 +28,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.TextUnit
@@ -49,6 +45,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.onDpadFocusChanged
 import yorin.designsystem.components.YorinDropdownMenu
 import yorin.designsystem.components.YorinDropdownMenuItem
 import yorin.designsystem.theme.LocalDeviceCapabilities
@@ -148,7 +145,7 @@ internal fun ChoiceText(
     val tv = !LocalDeviceCapabilities.current.supportsTouchGestures
     var focused by remember { mutableStateOf(false) }
     val fill = when {
-        tv && focused -> strong
+        focused -> strong
         tv && selected -> strong.copy(alpha = 0.24f)
         selected -> strong
         else -> idle
@@ -161,7 +158,7 @@ internal fun ChoiceText(
         maxLines = 1,
         textAlign = TextAlign.Center,
         modifier = modifier
-            .onFocusChanged { focused = it.isFocused }
+            .onDpadFocusChanged { focused = it }
             .clip(shape)
             .background(fill)
             .clickable(
@@ -173,25 +170,11 @@ internal fun ChoiceText(
     )
 }
 
-/** On TV a white control, which the app's focus fill doesn't show on, grows a little while focused instead. */
-fun Modifier.tvFocusScale(): Modifier = composed {
-    if (LocalDeviceCapabilities.current.supportsTouchGestures) return@composed this
-    var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (focused) 1.12f else 1f, label = "focusScale")
-    this
-        .onFocusChanged { focused = it.isFocused }
-        .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        }
-}
-
 /** Chips for a few seasons, a menu for many (desktop's `EpisodesPanel`). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SeasonSelector(panel: EpisodePanelState) {
     val tv = !LocalDeviceCapabilities.current.supportsTouchGestures
-    val textSize = if (tv) 13.sp else 13.sp
     val chipPadding = if (tv) 11.dp else 14.dp
     val chipLimit = if (tv) EpisodePanel.TV_CHIP_LIMIT else EpisodePanel.CHIP_LIMIT
     if (panel.seasons.size > chipLimit) {
@@ -254,7 +237,7 @@ private fun SeasonSelector(panel: EpisodePanelState) {
                 onClick = { panel.season = season.number },
                 modifier = if (on) Modifier.focusRequester(panel.seasonFocus) else Modifier,
                 idle = ControlFill,
-                fontSize = textSize,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 padding = PaddingValues(horizontal = chipPadding, vertical = if (tv) 5.dp else 7.dp),
             )

@@ -2,7 +2,6 @@ package mihon.feature.trackerimport
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,13 +15,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -32,18 +29,16 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
-import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
-import mihon.feature.media.ui.search.LocalSearchScope
-import mihon.feature.media.ui.search.MediaSearchScreen
 import mihon.feature.media.ui.search.SearchScope
-import mihon.feature.media.ui.search.SearchScopeState
 import mihon.feature.novels.ui.NovelQueryScreen
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.LoadingScreen
+import yorin.designsystem.navigation.LocalAppNavigator
+import yorin.navigation.Route
 
 /** Settings › Tracking › Import from trackers: the lists' preview with a switch per status, progress, results. */
 class TrackerImportScreen : Screen() {
@@ -51,6 +46,7 @@ class TrackerImportScreen : Screen() {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val appNavigator = requireNotNull(LocalAppNavigator.current)
         val context = LocalContext.current
         val manager = remember { context.appGraph.trackerImportManager }
         val phase by manager.phase.collectAsStateWithLifecycle()
@@ -110,11 +106,16 @@ class TrackerImportScreen : Screen() {
                 is TrackerImportManager.Phase.Done -> LazyColumn(contentPadding = padding) {
                     results(current.results) { result ->
                         if (result.kind == ImportKind.MANGA) {
-                            navigator.push(GlobalSearchScreen(result.title))
+                            appNavigator.push(Route.GlobalSearch(result.title))
                         } else if (result.kind == ImportKind.NOVELS) {
                             navigator.push(NovelQueryScreen(result.title))
                         } else {
-                            navigator.push(MediaQueryScreen(result.title, result.kind))
+                            val searchScope = if (result.kind == ImportKind.ANIME) {
+                                SearchScope.ANIME
+                            } else {
+                                SearchScope.MOVIES_TV
+                            }
+                            appNavigator.push(Route.Search(result.title, searchScope.name))
                         }
                     }
                     item {
@@ -234,21 +235,6 @@ private fun LazyListScope.results(results: List<ImportResult>, onSearch: (Import
                     null
                 },
             )
-        }
-    }
-}
-
-/** The anime or Movies & TV search with [query] already run, for a title the import didn't find. */
-private class MediaQueryScreen(private val query: String, private val kind: ImportKind) : Screen() {
-
-    @Composable
-    override fun Content() {
-        val state = remember {
-            val scope = if (kind == ImportKind.ANIME) SearchScope.ANIME else SearchScope.MOVIES_TV
-            SearchScopeState(mutableStateOf(scope), mutableStateOf(query))
-        }
-        CompositionLocalProvider(LocalSearchScope provides state) {
-            MediaSearchScreen(state)
         }
     }
 }

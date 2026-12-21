@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -98,7 +97,8 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.tvRow
 import tachiyomi.source.local.isLocal
-import yorin.feature.sharedui.LocalAppNavigator
+import yorin.designsystem.navigation.LocalAppNavigator
+import yorin.designsystem.theme.YorinFocusTokens
 import yorin.navigation.Route
 import yorin.navigation.SettingsSection
 import yorin.shell.tv.TvUtilityHostScreen
@@ -513,15 +513,15 @@ fun TvMangaTitlePage(
                 .tvKeepFocus(readFocus, libraryFocus),
         ) {
             TvBackdrop(backdropItem)
-            val sidePadding = Modifier.padding(horizontal = TvDimens.SafeHorizontal)
+            val sidePadding = Modifier.padding(horizontal = YorinFocusTokens.SafeHorizontal)
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .focusGroup(),
                 contentPadding = PaddingValues(
-                    top = TvDimens.SafeVertical + 12.dp,
-                    bottom = TvDimens.SafeVertical + 24.dp,
+                    top = YorinFocusTokens.SafeVertical + 12.dp,
+                    bottom = YorinFocusTokens.SafeVertical + 24.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -815,7 +815,7 @@ fun TvMangaTitlePage(
             }
             TvSnackbarPrompt(
                 viewModel.snackbarHostState,
-                Modifier.align(Alignment.BottomCenter).padding(bottom = TvDimens.SafeVertical),
+                Modifier.align(Alignment.BottomCenter).padding(bottom = YorinFocusTokens.SafeVertical),
             )
         }
     }
@@ -900,7 +900,7 @@ private fun TvMoreLikeThis(
             label = title,
             icon = MaterialSymbols.Rounded.ChevronRight,
             onClick = onExpand,
-            modifier = Modifier.padding(start = TvDimens.SafeHorizontal, top = 8.dp),
+            modifier = Modifier.padding(start = YorinFocusTokens.SafeHorizontal, top = 8.dp),
         )
         return
     }
@@ -921,7 +921,7 @@ private fun TvMoreLikeThis(
             onFocus = {},
         )
         RecommendationsState.Empty, RecommendationsState.Failed -> Row(
-            Modifier.padding(horizontal = TvDimens.SafeHorizontal, vertical = 8.dp),
+            Modifier.padding(horizontal = YorinFocusTokens.SafeHorizontal, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {

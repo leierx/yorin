@@ -101,7 +101,6 @@ import tachiyomi.presentation.core.util.tvFocusOnEnter
 import tachiyomi.presentation.core.util.tvMenuKey
 import yorin.designsystem.components.YorinDropdownMenu
 import yorin.designsystem.components.YorinDropdownMenuItem
-import yorin.designsystem.theme.LocalDeviceCapabilities
 import cafe.adriel.voyager.core.screen.Screen as VoyagerScreen
 
 /** One place for the repositories, installed sources and servers of Manga, Anime and Movies & TV. */
@@ -391,7 +390,6 @@ private fun ItemRow(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     var menu by remember { mutableStateOf(false) }
-    val caps = LocalDeviceCapabilities.current
     val onLongClick: () -> Unit = {
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         if (selected != null) onToggleSelected() else menu = true
@@ -400,7 +398,7 @@ private fun ItemRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .tvMenuKey(if (caps.supportsTouchGestures) null else onLongClick)
+                .tvMenuKey(onLongClick)
                 .combinedClickable(
                     onClick = {
                         when {

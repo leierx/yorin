@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,12 +26,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,12 +75,12 @@ import mihon.feature.media.core.SkipType
 import mihon.feature.media.core.StreamKind
 import mihon.feature.media.core.SubtitleCue
 import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.roundedfilled.FastForward
 import mihon.icons.materialsymbols.roundedfilled.SkipNext
 import mihon.icons.materialsymbols.roundedfilled.Warning
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.dpadFocusScale
 
 /**
  * Our own subtitle renderer, for files and embedded tracks alike: bottom cues above the controls (lifted by the
@@ -233,7 +229,7 @@ fun NextEpisodePill(onClick: () -> Unit, modifier: Modifier = Modifier) {
 private fun WhitePill(text: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier) {
     Row(
         modifier = modifier
-            .tvFocusScale()
+            .dpadFocusScale()
             .shadow(8.dp, RoundedCornerShape(50))
             .clip(RoundedCornerShape(50))
             .background(Color.White)
@@ -399,7 +395,7 @@ private fun CardButton(
         fontWeight = FontWeight.SemiBold,
         fontSize = if (small) 13.sp else 15.sp,
         modifier = modifier
-            .then(if (primary) Modifier.tvFocusScale() else Modifier)
+            .then(if (primary) Modifier.dpadFocusScale() else Modifier)
             .clip(shape)
             .background(if (primary) Color.White else Color.White.copy(alpha = 0.18f))
             .clickable(onClick = onClick)
@@ -762,7 +758,7 @@ private fun SyncButton(text: String, primary: Boolean, modifier: Modifier = Modi
         color = if (primary) Color.Black else Color.White,
         fontWeight = FontWeight.SemiBold,
         modifier = modifier
-            .then(if (primary) Modifier.tvFocusScale() else Modifier)
+            .then(if (primary) Modifier.dpadFocusScale() else Modifier)
             .clip(RoundedCornerShape(10.dp))
             .background(if (primary) Color.White else ControlFill)
             .clickable(onClick = onClick)

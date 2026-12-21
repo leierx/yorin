@@ -11,12 +11,10 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.KeyEvent
-import android.view.MotionEvent
 import android.view.WindowManager
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,7 +24,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,10 +48,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -71,24 +65,18 @@ import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import eu.kanade.tachiyomi.util.view.setComposeContent
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
 import mihon.feature.habits.ReadingLockGate
-import mihon.feature.novels.NovelChapterNaming
 import mihon.feature.novels.runtime.NovelRuntimeException
-import mihon.feature.novels.ui.text
 import mihon.feature.novels.ui.webViewUserAgent
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.ArrowBack
 import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.Error
-import mihon.icons.materialsymbols.rounded.KeyboardArrowLeft
-import mihon.icons.materialsymbols.rounded.KeyboardArrowRight
 import mihon.icons.materialsymbols.rounded.Public
 import mihon.icons.materialsymbols.rounded.Refresh
 import mihon.icons.materialsymbols.roundedfilled.Pause
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
-import shiori.domain.novel.model.NovelIds
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.AlertDialog
@@ -96,8 +84,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.util.GamepadMaps
-import tachiyomi.presentation.core.util.GamepadTriggerMapper
-import tachiyomi.presentation.core.util.remapGamepad
+import tachiyomi.presentation.core.util.isFromGamepad
 import tachiyomi.presentation.core.util.tvFocusOnEnter
 import yorin.designsystem.theme.LocalDeviceCapabilities
 import mihon.app.di.FeatureRuntimeGraph as AppGraph
@@ -109,8 +96,9 @@ class NovelReaderActivity : BaseActivity() {
     private var model: NovelReaderModel? = null
     private var pdf: NovelPdfModel? = null
     private var webView: WebView? = null
-    private val tv get() = graph.deviceCapabilities.isDpad
-    private val gamepadTriggers = GamepadTriggerMapper()
+    private val isTv get() = graph.deviceCapabilities.isDpad
+    override val gamepadMap = GamepadMaps.READER
+    private var readingLocked by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -141,8 +129,12 @@ class NovelReaderActivity : BaseActivity() {
             protected = stringResource(MR.strings.novels_pdf_protected),
         )
         setComposeContent {
-            NovelPdfReaderScreen(reader, onBack = { finish() })
-            ReadingLockGate(chapterKey = chapterId, onClose = { finish() })
+            NovelPdfReaderScreen(reader, locked = readingLocked, onBack = { finish() })
+            ReadingLockGate(
+                chapterKey = chapterId,
+                onClose = { finish() },
+                onLockedChanged = { readingLocked = it },
+            )
         }
     }
 
@@ -156,7 +148,7 @@ class NovelReaderActivity : BaseActivity() {
             send = { webView?.sendToReader(it) },
         )
         model = reader
-        reader.initialSheetTab = intent.getIntExtra(EXTRA_TAB, -1).takeIf { it >= 0 }
+        reader.contentsTab = intent.getIntExtra(EXTRA_TAB, -1).takeIf { it >= 0 }
         val server = NovelResourceServer(
             context = this,
             client = graph.networkHelper.client,
@@ -183,8 +175,12 @@ class NovelReaderActivity : BaseActivity() {
                     view.destroy()
                 }
             }
-            NovelReaderScreen(reader, view, onBack = { finish() })
-            ReadingLockGate(chapterKey = reader.chapter?.id, onClose = { finish() })
+            NovelReaderScreen(reader, view, locked = readingLocked, onBack = { finish() })
+            ReadingLockGate(
+                chapterKey = reader.chapter?.id,
+                onClose = { finish() },
+                onLockedChanged = { readingLocked = it },
+            )
         }
     }
 
@@ -197,7 +193,6 @@ class NovelReaderActivity : BaseActivity() {
 
     override fun onStop() {
         super.onStop()
-        gamepadTriggers.reset()
         model?.stop()
         pdf?.flush()
     }
@@ -209,27 +204,47 @@ class NovelReaderActivity : BaseActivity() {
     }
 
     // Ahead of the web view, which would scroll by itself or hand the keys to the page (it turns only when paged).
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (!tv) return super.dispatchKeyEvent(event)
-        if (gamepadTriggers.consumeDuplicateKey(event)) return true
-        val mapped = event.remapGamepad(GamepadMaps.READER)
-        val key = mapped ?: event
-        val reader = model
-        if (reader != null && webView != null && currentFocus === webView && remoteKey(reader, key)) return true
-        return super.dispatchKeyEvent(key) || mapped != null
+    override fun dispatchMappedKeyEvent(event: KeyEvent): Boolean {
+        if (!readingLocked) {
+            val reader = model
+            if (reader != null && reader.isPageActive()) {
+                val reading = if (isTv) webView != null && currentFocus === webView else event.isFromGamepad()
+                if (reading && remoteKey(reader, event)) return true
+            }
+            val pdfModel = pdf
+            if (pdfModel != null && !isTv && pdfModel.book != null && pdfModel.total > 0 && !pdfModel.chromeVisible &&
+                pdfModel.sheet == NovelPdfModel.Sheet.NONE && event.isFromGamepad() &&
+                pdfGamepadKey(pdfModel, event)
+            ) {
+                return true
+            }
+        }
+        return super.dispatchMappedKeyEvent(event)
     }
 
-    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
-        if (tv && gamepadTriggers.onMotion(ev, GamepadMaps.READER, ::dispatchKeyEvent)) return true
-        return super.dispatchGenericMotionEvent(ev)
+    private fun pdfGamepadKey(pdfModel: NovelPdfModel, event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_UP && event.isCanceled) return true
+        val down = event.action == KeyEvent.ACTION_DOWN
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_MENU,
+            -> if (!down) pdfModel.chromeVisible = true
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_CHANNEL_DOWN,
+            -> if (down) pdfModel.turn(forward = false)
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_CHANNEL_UP,
+            -> if (down) pdfModel.turn(forward = true)
+            else -> return false
+        }
+        return true
     }
 
     /** The remote on the page: OK or Menu shows the bars, arrows turn, CH± change chapter, play/pause reads aloud. */
     private fun remoteKey(reader: NovelReaderModel, event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_UP && event.isCanceled) return true
         val down = event.action == KeyEvent.ACTION_DOWN
         when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
-            KeyEvent.KEYCODE_MENU,
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_MENU,
             ->
                 // On release: the bars' first button takes focus at once and must not get this key's release.
                 if (!down) reader.chromeVisible = true
@@ -267,6 +282,7 @@ class NovelReaderActivity : BaseActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (readingLocked) return super.onKeyDown(keyCode, event)
         val sheet = pdf
         if (sheet != null && sheet.handlesVolumeKeys() &&
             (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)
@@ -286,6 +302,7 @@ class NovelReaderActivity : BaseActivity() {
 
     // The volume key's key-up would otherwise change the volume.
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (readingLocked) return super.onKeyUp(keyCode, event)
         if (pdf?.handlesVolumeKeys() == true &&
             (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)
         ) {
@@ -313,8 +330,12 @@ class NovelReaderActivity : BaseActivity() {
     }
 }
 
+private fun NovelReaderModel.isPageActive(): Boolean =
+    !chromeVisible && !searchOpen && !finishedBook && !loading && failure == null &&
+        contentsTab == null && quickTab == null && !settingsOpen && !speechFailed && pendingLink == null
+
 @Composable
-private fun NovelReaderScreen(model: NovelReaderModel, webView: WebView, onBack: () -> Unit) {
+private fun NovelReaderScreen(model: NovelReaderModel, webView: WebView, locked: Boolean, onBack: () -> Unit) {
     val context = LocalContext.current
     val settings = model.settings
     // TV-BA/TV-BY: audio-only TTS shouldn't block Ambient Mode on TV, and static reading releases wake lock after idle.
@@ -341,11 +362,8 @@ private fun NovelReaderScreen(model: NovelReaderModel, webView: WebView, onBack:
     val colours = settings.colours(dark)
     val background = Color(colours.background)
     val text = Color(colours.text)
-    var sheet by remember { mutableStateOf(false) }
-    var quickTab by remember { mutableStateOf<Int?>(null) }
     var rotationLocked by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    var contentsTab by remember { mutableStateOf(model.initialSheetTab) }
     var fullScreen by remember { mutableStateOf(false) }
     DisposableEffect(fullScreen) {
         val controller = activity?.window?.let { WindowCompat.getInsetsController(it, it.decorView) }
@@ -380,8 +398,7 @@ private fun NovelReaderScreen(model: NovelReaderModel, webView: WebView, onBack:
     }
     BackHandler(enabled = model.searchOpen) { model.closeSearch() }
     BackHandler(enabled = model.chromeVisible && !model.searchOpen) { model.chromeVisible = false }
-    val tv = LocalDeviceCapabilities.current.isDpad
-    val pageFocus = tv && !model.chromeVisible && !model.searchOpen && !model.finishedBook && model.failure == null
+    val pageFocus = isTv && !locked && model.isPageActive()
     // On TV the page holds focus whenever nothing covers it, so the remote reads (NovelReaderActivity.remoteKey).
     LaunchedEffect(pageFocus) {
         if (pageFocus) webView.requestFocus()
@@ -391,17 +408,11 @@ private fun NovelReaderScreen(model: NovelReaderModel, webView: WebView, onBack:
         Modifier
             .fillMaxSize()
             .background(background)
-            .then(
-                if (tv) {
-                    Modifier.onKeyEvent { event ->
-                        if (event.key != Key.Menu || !model.chromeVisible) return@onKeyEvent false
-                        if (event.type == KeyEventType.KeyUp) model.chromeVisible = false
-                        true
-                    }
-                } else {
-                    Modifier
-                },
-            ),
+            .onKeyEvent { event ->
+                if (event.key != Key.Menu || !model.chromeVisible) return@onKeyEvent false
+                if (event.type == KeyEventType.KeyUp && !event.nativeKeyEvent.isCanceled) model.chromeVisible = false
+                true
+            },
     ) {
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
             AndroidView(
@@ -410,7 +421,7 @@ private fun NovelReaderScreen(model: NovelReaderModel, webView: WebView, onBack:
                     .weight(1f)
                     .fillMaxWidth()
                     // Off the D-pad's path while covered, or Down from the top bar would land in the page.
-                    .focusProperties { canFocus = !tv || pageFocus },
+                    .focusProperties { canFocus = !isTv || pageFocus },
             )
             if (model.speech != NovelReaderModel.Speech.OFF && !model.chromeVisible) MiniPlayer(model, text)
         }
@@ -440,10 +451,10 @@ private fun NovelReaderScreen(model: NovelReaderModel, webView: WebView, onBack:
             rotationLocked = rotationLocked,
             actions = NovelBarActions(
                 onBack = onBack,
-                onContents = { contentsTab = 0 },
+                onContents = { model.contentsTab = 0 },
                 onSearch = model::openSearch,
-                onQuick = { quickTab = it },
-                onSettings = { sheet = true },
+                onQuick = { model.quickTab = it },
+                onSettings = { model.settingsOpen = true },
                 onFullScreen = { fullScreen = !fullScreen },
                 onBookDetails = onBack,
                 onOpenInWebView = if (model.canOpenInWebView) {
@@ -473,19 +484,19 @@ private fun NovelReaderScreen(model: NovelReaderModel, webView: WebView, onBack:
         }
     }
 
-    if (sheet) NovelReaderSettingsSheet(model = model, onDismiss = { sheet = false })
-    quickTab?.let { tab ->
+    if (model.settingsOpen) NovelReaderSettingsSheet(model = model, onDismiss = { model.settingsOpen = false })
+    model.quickTab?.let { tab ->
         NovelQuickSettings(
             model = model,
             initialTab = tab,
             onAllSettings = {
-                quickTab = null
-                sheet = true
+                model.quickTab = null
+                model.settingsOpen = true
             },
-            onDismiss = { quickTab = null },
+            onDismiss = { model.quickTab = null },
         )
     }
-    contentsTab?.let { NovelContentsSheet(model, it) { contentsTab = null } }
+    model.contentsTab?.let { NovelContentsSheet(model, it) { model.contentsTab = null } }
     if (model.speechFailed) {
         AlertDialog(
             onDismissRequest = { model.dismissSpeechError() },

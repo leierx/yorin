@@ -18,7 +18,6 @@ import eu.kanade.presentation.components.TabContent
 import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresScreen
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.ui.browse.extension.details.ExtensionDetailsScreen
-import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import eu.kanade.tachiyomi.util.system.isPackageInstalled
 import mihon.feature.jssources.JsReposScreen
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -27,12 +26,15 @@ import mihon.icons.materialsymbols.rounded.Storage
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.AlertDialog
 import tachiyomi.presentation.core.i18n.stringResource
+import yorin.designsystem.navigation.LocalAppNavigator
+import yorin.navigation.Route
 
 @Composable
 fun extensionsTab(
     extensionsViewModel: ExtensionsViewModel,
 ): TabContent {
     val navigator = LocalNavigator.currentOrThrow
+    val appNavigator = requireNotNull(LocalAppNavigator.current)
     val context = LocalContext.current
 
     val updatesCount by extensionsViewModel.updatesCount.collectAsStateWithLifecycle()
@@ -87,8 +89,8 @@ fun extensionsTab(
                 onClickUpdateAll = extensionsViewModel::updateAllExtensions,
                 onOpenWebView = { extension ->
                     extension.sources.getOrNull(0)?.let {
-                        navigator.push(
-                            WebViewScreen(
+                        appNavigator.push(
+                            Route.WebView(
                                 url = it.baseUrl,
                                 initialTitle = it.name,
                                 sourceId = it.id,

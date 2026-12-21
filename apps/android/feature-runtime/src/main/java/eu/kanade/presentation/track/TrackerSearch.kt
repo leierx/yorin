@@ -68,7 +68,6 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.components.MenuIcon
-import eu.kanade.presentation.components.appBarWindowInsets
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
@@ -84,6 +83,7 @@ import mihon.icons.materialsymbols.roundedfilled.VisibilityOff
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.ScrollbarLazyColumn
 import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.components.material.adaptiveAppBarWindowInsets
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
@@ -129,7 +129,7 @@ fun TrackerSearch(
         topBar = {
             Column {
                 TopAppBar(
-                    windowInsets = appBarWindowInsets(),
+                    windowInsets = adaptiveAppBarWindowInsets,
                     navigationIcon = {
                         IconButton(onClick = onDismissRequest) {
                             Icon(

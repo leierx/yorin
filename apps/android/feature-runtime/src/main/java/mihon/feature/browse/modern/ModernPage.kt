@@ -27,8 +27,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.tachiyomi.ui.home.HomeTabBus
 import eu.kanade.tachiyomi.ui.home.HomeTabRequest
@@ -37,16 +35,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
-import mihon.feature.managesources.ManageSourcesScreen
 import mihon.feature.media.ui.MediaMode
 import mihon.feature.sources.SourceKind
-import mihon.feature.sources.SourcesScreen
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.IosSearchField
 import tachiyomi.presentation.core.components.RadioItem
 import tachiyomi.presentation.core.components.material.AlertDialog
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.IosColors
+import yorin.designsystem.navigation.LocalAppNavigator
+import yorin.navigation.Route
 
 /** Anime pink and Movies & TV purple, as their ShowKind accents; manga follows the theme. */
 @Composable
@@ -111,14 +109,12 @@ fun browseOptions(
     onStyle: () -> Unit,
     onCustomize: () -> Unit,
 ): List<AppBar.AppBarAction> {
-    val navigator = LocalNavigator.current
-    return listOfNotNull(
-        navigator?.let {
-            AppBar.OverflowAction(
-                title = stringResource(MR.strings.manage_sources),
-                onClick = { it.push(SourcesScreen(SourceKind.of(mode))) },
-            )
-        },
+    val appNavigator = requireNotNull(LocalAppNavigator.current)
+    return listOf(
+        AppBar.OverflowAction(
+            title = stringResource(MR.strings.manage_sources),
+            onClick = { appNavigator.push(Route.Sources(kind = SourceKind.of(mode).name)) },
+        ),
         AppBar.OverflowAction(title = stringResource(MR.strings.browse_style), onClick = onStyle),
         AppBar.OverflowAction(title = stringResource(MR.strings.browse_customize_ellipsis), onClick = onCustomize),
     )

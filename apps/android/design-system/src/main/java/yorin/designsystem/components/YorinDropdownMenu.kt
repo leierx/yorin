@@ -1,6 +1,7 @@
 package yorin.designsystem.components
 
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
@@ -12,8 +13,9 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import yorin.designsystem.theme.LocalDeviceCapabilities
@@ -24,18 +26,20 @@ fun YorinDropdownMenu(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     offset: DpOffset = DpOffset(0.dp, 0.dp),
-    shape: Shape = MenuDefaults.shape,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 1f),
+    touchWidth: Dp? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (LocalDeviceCapabilities.current.isTouch) {
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
-            modifier = modifier,
+            modifier = if (touchWidth != null) {
+                modifier.sizeIn(minWidth = touchWidth, maxWidth = touchWidth)
+            } else {
+                modifier
+            },
             offset = offset,
-            shape = shape,
-            containerColor = containerColor,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 1f),
             content = content,
         )
     } else if (expanded) {
@@ -59,11 +63,16 @@ fun YorinDropdownMenuItem(
     val leading: (@Composable () -> Unit)? = leadingIcon ?: selected?.let {
         { RadioButton(selected = it, onClick = null, enabled = enabled) }
     }
+    val selectionModifier = if (selected != null) {
+        modifier.semantics { this.selected = selected }
+    } else {
+        modifier
+    }
     if (LocalDeviceCapabilities.current.isDpad) {
         YorinRow(
             title = label,
             onClick = onClick,
-            modifier = modifier,
+            modifier = selectionModifier,
             subtitle = subtitle,
             enabled = enabled,
             leading = leading,
@@ -73,7 +82,7 @@ fun YorinDropdownMenuItem(
         DropdownMenuItem(
             text = labelContent ?: { Text(label) },
             onClick = onClick,
-            modifier = modifier,
+            modifier = selectionModifier,
             enabled = enabled,
             leadingIcon = if (labelContent != null) null else leading,
             trailingIcon = trailingIcon,

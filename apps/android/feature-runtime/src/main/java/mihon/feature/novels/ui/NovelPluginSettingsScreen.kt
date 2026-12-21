@@ -46,7 +46,6 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
-import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
@@ -66,6 +65,8 @@ import tachiyomi.presentation.core.theme.IosColors
 import tachiyomi.presentation.core.util.tvFocusOnEnter
 import yorin.designsystem.components.YorinDropdownMenu
 import yorin.designsystem.components.YorinDropdownMenuItem
+import yorin.designsystem.navigation.LocalAppNavigator
+import yorin.navigation.Route
 
 /** The settings a plugin declares (`pluginSettings`): text, switches, a dropdown per `Select`, checkbox groups. */
 class NovelPluginSettingsScreen(private val sourceId: Long) : Screen() {
@@ -73,6 +74,7 @@ class NovelPluginSettingsScreen(private val sourceId: Long) : Screen() {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val appNavigator = requireNotNull(LocalAppNavigator.current)
         val viewModel = assistedMetroViewModel<NovelPluginSettingsViewModel, NovelPluginSettingsViewModel.Factory> {
             create(sourceId)
         }
@@ -134,7 +136,7 @@ class NovelPluginSettingsScreen(private val sourceId: Long) : Screen() {
                             GroupedRow(
                                 title = stringResource(MR.strings.action_open_in_web_view),
                                 chevron = true,
-                                onClick = { navigator.push(WebViewScreen(state.site, state.name)) },
+                                onClick = { appNavigator.push(Route.WebView(state.site, state.name)) },
                             )
                             GroupedDivider()
                             GroupedRow(

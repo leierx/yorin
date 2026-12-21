@@ -22,9 +22,13 @@ class TvRouteRegistryTest {
             Route.MigrationConfig,
             Route.ManageSources,
             Route.Contributors,
+            Route.NovelDetail(5L),
             Route.WebView("https://example.org"),
         )
-        routes.forEach { (registry.resolve(it) is TvUtilityHostScreen) shouldBe true }
+        routes.forEach {
+            (registry.resolve(it) is TvUtilityHostScreen) shouldBe true
+            registry.resolveUnwrapped(it) shouldBe TestScreen
+        }
     }
 
     @Test

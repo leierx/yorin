@@ -7,9 +7,8 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -42,9 +41,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -92,6 +89,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.tvFreshPress
+import yorin.designsystem.theme.YorinFocusTokens
 
 /**
  * The source picker on TV: a full-height panel on the right listing every stream, add-on by add-on (logo, name,
@@ -143,172 +141,151 @@ fun TvSourcesPicker(
         focused = runCatching { first.requestFocus() }.isSuccess
     }
 
-    Dialog(
-        onDismissRequest = onDismissRequest,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        TvTheme {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .tvFreshPress()
-                    .background(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                Column(
-                    Modifier
-                        .width(TvDimens.SidePanelWidth)
-                        .fillMaxHeight()
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f))
-                        .padding(top = TvDimens.SafeVertical, start = 28.dp, end = TvDimens.SafeHorizontal),
-                ) {
-                    Text(
-                        stringResource(MR.strings.media_where_to_watch, episodeTitle),
-                        style = MaterialTheme.typography.headlineSmall,
-                        maxLines = 2,
+    TvPickerPanelFrame(onDismissRequest) {
+        Text(
+            stringResource(MR.strings.media_where_to_watch, episodeTitle),
+            style = MaterialTheme.typography.headlineSmall,
+            maxLines = 2,
+        )
+        if (note != null) {
+            Text(
+                note,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        if (onPlayBest != null) {
+            val resume = list?.let { groups ->
+                StreamPicker.continueWith(groups.flatMap { it.streams }, continueSource, kind)
+            }
+            Column(Modifier.focusGroup().padding(top = 12.dp)) {
+                if (resume != null && continueSource != null) {
+                    SourceRow(
+                        title = stringResource(MR.strings.stream_picker_continue_with, continueSource),
+                        subtitle = StreamGroups.describe(resume),
+                        play = true,
+                        onClick = { onPick(resume) },
                     )
-                    if (note != null) {
+                }
+                SourceRow(
+                    title = stringResource(MR.strings.stream_picker_play_best),
+                    subtitle = null,
+                    play = true,
+                    onClick = onPlayBest,
+                    modifier = Modifier.focusRequester(first),
+                )
+            }
+        }
+        when {
+            error != null -> Message(error, MaterialTheme.colorScheme.error)
+            live == null || list == null -> Message(stringResource(MR.strings.loading))
+            live.complete && list.isEmpty() && links.isEmpty() && live.unanswered().isEmpty() -> Column {
+                Message(stringResource(MR.strings.media_no_streams))
+                hiddenTorrents?.let { Message(it) }
+            }
+            else -> LazyColumn(
+                modifier = Modifier.focusGroup(),
+                contentPadding = PaddingValues(top = 12.dp, bottom = YorinFocusTokens.SafeVertical),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                item(key = "chips") {
+                    StreamFilterChips(
+                        facets,
+                        picker,
+                        Modifier.padding(top = 4.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                    )
+                }
+                streamPickerItems(
+                    groups = list,
+                    state = picker,
+                    best = best?.first,
+                    bestProvider = best?.second,
+                    sidePadding = 12.dp,
+                    bestRow = { stream, provider ->
+                        Column {
+                            Text(
+                                stringResource(MR.strings.stream_picker_best_match, provider),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 2.dp),
+                            )
+                            StreamRow(
+                                stream = stream,
+                                onClick = { onPick(stream) },
+                                modifier = if (onPlayBest == null) {
+                                    Modifier.focusRequester(first)
+                                } else {
+                                    Modifier
+                                },
+                            )
+                        }
+                    },
+                    header = { server ->
+                        ServerHeader(server, PickerSource.of(server.name, choices, logos))
+                    },
+                    row = { _, stream -> StreamRow(stream = stream, onClick = { onPick(stream) }) },
+                    toggle = { label, onClick -> ToggleRow(label, onClick) },
+                    note = { text -> Message(text) },
+                )
+                if (links.isNotEmpty()) {
+                    item(key = "links") {
                         Text(
-                            note,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 8.dp),
+                            stringResource(MR.strings.stremio_links),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 12.dp, top = 14.dp, bottom = 2.dp),
                         )
                     }
-                    if (onPlayBest != null) {
-                        val resume = list?.let { groups ->
-                            StreamPicker.continueWith(groups.flatMap { it.streams }, continueSource, kind)
-                        }
-                        Column(Modifier.focusGroup().padding(top = 12.dp)) {
-                            if (resume != null && continueSource != null) {
-                                SourceRow(
-                                    title = stringResource(MR.strings.stream_picker_continue_with, continueSource),
-                                    subtitle = StreamGroups.describe(resume),
-                                    play = true,
-                                    onClick = { onPick(resume) },
-                                )
-                            }
-                            SourceRow(
-                                title = stringResource(MR.strings.stream_picker_play_best),
-                                subtitle = null,
-                                play = true,
-                                onClick = onPlayBest,
-                                modifier = Modifier.focusRequester(first),
-                            )
-                        }
+                    items(links, key = { "link:${it.url}" }) { link ->
+                        val uriHandler = LocalUriHandler.current
+                        SourceRow(
+                            title = link.title,
+                            subtitle = if (link.trailer) {
+                                stringResource(MR.strings.stremio_trailer_youtube, link.source)
+                            } else {
+                                stringResource(MR.strings.stremio_opens_outside, link.source)
+                            },
+                            play = false,
+                            trailer = link.trailer,
+                            onClick = { runCatching { uriHandler.openUri(link.url) } },
+                            modifier = if (onPlayBest == null && best == null && link === links.first()) {
+                                Modifier.focusRequester(first)
+                            } else {
+                                Modifier
+                            },
+                        )
                     }
-                    when {
-                        error != null -> Message(error, MaterialTheme.colorScheme.error)
-                        live == null || list == null -> Message(stringResource(MR.strings.loading))
-                        live.complete && list.isEmpty() && links.isEmpty() && live.unanswered().isEmpty() -> Column {
-                            Message(stringResource(MR.strings.media_no_streams))
-                            hiddenTorrents?.let { Message(it) }
-                        }
-                        else -> LazyColumn(
-                            modifier = Modifier.focusGroup(),
-                            contentPadding = PaddingValues(top = 12.dp, bottom = TvDimens.SafeVertical),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            item(key = "chips") {
-                                StreamFilterChips(
-                                    facets,
-                                    picker,
-                                    Modifier.padding(top = 4.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp),
-                                )
-                            }
-                            streamPickerItems(
-                                groups = list,
-                                state = picker,
-                                best = best?.first,
-                                bestProvider = best?.second,
-                                sidePadding = 12.dp,
-                                bestRow = { stream, provider ->
-                                    Column {
-                                        Text(
-                                            stringResource(MR.strings.stream_picker_best_match, provider),
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 2.dp),
-                                        )
-                                        StreamRow(
-                                            stream = stream,
-                                            onClick = { onPick(stream) },
-                                            modifier = if (onPlayBest == null) {
-                                                Modifier.focusRequester(first)
-                                            } else {
-                                                Modifier
-                                            },
-                                        )
-                                    }
-                                },
-                                header = { server ->
-                                    ServerHeader(server, PickerSource.of(server.name, choices, logos))
-                                },
-                                row = { _, stream -> StreamRow(stream = stream, onClick = { onPick(stream) }) },
-                                toggle = { label, onClick -> ToggleRow(label, onClick) },
-                                note = { text -> Message(text) },
-                            )
-                            if (links.isNotEmpty()) {
-                                item(key = "links") {
-                                    Text(
-                                        stringResource(MR.strings.stremio_links),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(start = 12.dp, top = 14.dp, bottom = 2.dp),
-                                    )
-                                }
-                                items(links, key = { "link:${it.url}" }) { link ->
-                                    val uriHandler = LocalUriHandler.current
-                                    SourceRow(
-                                        title = link.title,
-                                        subtitle = if (link.trailer) {
-                                            stringResource(MR.strings.stremio_trailer_youtube, link.source)
-                                        } else {
-                                            stringResource(MR.strings.stremio_opens_outside, link.source)
-                                        },
-                                        play = false,
-                                        trailer = link.trailer,
-                                        onClick = { runCatching { uriHandler.openUri(link.url) } },
-                                        modifier = if (onPlayBest == null && best == null && link === links.first()) {
-                                            Modifier.focusRequester(first)
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
-                                }
-                            }
-                            items(live.unanswered(), key = { "lane:${it.first.key}" }) { (lane, state) ->
-                                SourceRow(
-                                    title = lane.name,
-                                    subtitle = (state as? LaneState.Failed)?.message
-                                        ?: stringResource(MR.strings.media_lane_searching),
-                                    play = false,
-                                    trailer = false,
-                                    onClick = { if (state is LaneState.Failed) lookup.retry(lane.key) },
-                                )
-                            }
-                            stillSearching?.let { text ->
-                                item(key = "searching") {
-                                    Text(
-                                        text,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(12.dp),
-                                    )
-                                }
-                            }
-                            hiddenTorrents?.let { hidden ->
-                                item(key = "torrents") {
-                                    Text(
-                                        hidden,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(12.dp),
-                                    )
-                                }
-                            }
-                        }
+                }
+                items(live.unanswered(), key = { "lane:${it.first.key}" }) { (lane, state) ->
+                    SourceRow(
+                        title = lane.name,
+                        subtitle = (state as? LaneState.Failed)?.message
+                            ?: stringResource(MR.strings.media_lane_searching),
+                        play = false,
+                        trailer = false,
+                        onClick = { if (state is LaneState.Failed) lookup.retry(lane.key) },
+                    )
+                }
+                stillSearching?.let { text ->
+                    item(key = "searching") {
+                        Text(
+                            text,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    }
+                }
+                hiddenTorrents?.let { hidden ->
+                    item(key = "torrents") {
+                        Text(
+                            hidden,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(12.dp),
+                        )
                     }
                 }
             }
@@ -548,6 +525,42 @@ fun TvSidePanel(
             delay(50)
         }
     }
+    TvPickerPanelFrame(onDismissRequest) {
+        Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 2)
+        val list = rememberLazyListState()
+        val navigation = if (pageWithDpad) {
+            val scope = rememberCoroutineScope()
+            Modifier
+                .focusRequester(first)
+                .onPreviewKeyEvent { event ->
+                    val direction = when (event.key) {
+                        Key.DirectionDown -> 1
+                        Key.DirectionUp -> -1
+                        else -> return@onPreviewKeyEvent false
+                    }
+                    if (event.type == KeyEventType.KeyDown) {
+                        val step = list.layoutInfo.viewportSize.height * 0.75f
+                        scope.launch { list.scrollBy(direction * step) }
+                    }
+                    true
+                }
+                .focusable()
+        } else {
+            Modifier.focusGroup()
+        }
+        LazyColumn(
+            state = list,
+            modifier = navigation,
+            contentPadding = PaddingValues(top = 16.dp, bottom = YorinFocusTokens.SafeVertical),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            content(first)
+        }
+    }
+}
+
+@Composable
+private fun TvPickerPanelFrame(onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -562,42 +575,16 @@ fun TvSidePanel(
             ) {
                 Column(
                     Modifier
-                        .width(TvDimens.SidePanelWidth)
+                        .width(YorinFocusTokens.SidePanelWidth)
                         .fillMaxHeight()
                         .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f))
-                        .padding(top = TvDimens.SafeVertical, start = 28.dp, end = TvDimens.SafeHorizontal),
-                ) {
-                    Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 2)
-                    val list = rememberLazyListState()
-                    val navigation = if (pageWithDpad) {
-                        val scope = rememberCoroutineScope()
-                        Modifier
-                            .focusRequester(first)
-                            .onPreviewKeyEvent { event ->
-                                val direction = when (event.key) {
-                                    Key.DirectionDown -> 1
-                                    Key.DirectionUp -> -1
-                                    else -> return@onPreviewKeyEvent false
-                                }
-                                if (event.type == KeyEventType.KeyDown) {
-                                    val step = list.layoutInfo.viewportSize.height * 0.75f
-                                    scope.launch { list.scrollBy(direction * step) }
-                                }
-                                true
-                            }
-                            .focusable()
-                    } else {
-                        Modifier.focusGroup()
-                    }
-                    LazyColumn(
-                        state = list,
-                        modifier = navigation,
-                        contentPadding = PaddingValues(top = 16.dp, bottom = TvDimens.SafeVertical),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        content(first)
-                    }
-                }
+                        .padding(
+                            top = YorinFocusTokens.SafeVertical,
+                            start = 28.dp,
+                            end = YorinFocusTokens.SafeHorizontal,
+                        ),
+                    content = content,
+                )
             }
         }
     }
