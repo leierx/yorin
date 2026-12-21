@@ -58,6 +58,8 @@ final class LocalExtensionJVM: LocalExtensionHost, @unchecked Sendable {
     struct Files: Sendable, Equatable {
         var home: URL
         var jars: URL
+        /// The converter's WebAssembly folder (`wasm/`), which a runtime from 8 on has.
+        var wasm: URL
         /// Bundled with the app (java.home is then the VM's default, `<executable dir>/lib`).
         var bundled: Bool
 
@@ -76,6 +78,7 @@ final class LocalExtensionJVM: LocalExtensionHost, @unchecked Sendable {
         let files = Files(
             home: Bundle.main.bundleURL.appendingPathComponent("lib"),
             jars: Bundle.main.bundleURL.appendingPathComponent("extension-host"),
+            wasm: Bundle.main.bundleURL.appendingPathComponent("wasm"),
             bundled: true
         )
         return files.isComplete ? files : nil
@@ -138,6 +141,7 @@ final class LocalExtensionJVM: LocalExtensionHost, @unchecked Sendable {
             let home = files.bundled ? "" : files.home.path
             let agent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
                 + "Version/18.0 Mobile/15E148 Safari/604.1"
+            WasmConverter.install(wasm: files.wasm)
             let failure = startFunction(
                 home, classPath, Self.dataDirectory.path, NSTemporaryDirectory(), agent,
                 LocalEngineLiveness.heapMegabytes(

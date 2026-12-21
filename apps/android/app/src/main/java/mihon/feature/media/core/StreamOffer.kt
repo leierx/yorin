@@ -13,12 +13,15 @@ data class StreamOffer(
     val links: List<StreamLink> = emptyList(),
     val hiddenTorrents: Int = 0,
     val torrents: List<MediaStream> = emptyList(),
+    /** The provider answered before it finished (it keeps working): not remembered, the next lookup asks again. */
+    val partial: Boolean = false,
 ) {
     operator fun plus(other: StreamOffer) = StreamOffer(
         streams = streams + other.streams.filterNot { new -> streams.any { it.url == new.url } },
         links = links + other.links.filterNot { new -> links.any { it.url == new.url } },
         hiddenTorrents = hiddenTorrents + other.hiddenTorrents,
         torrents = torrents + other.torrents.filterNot { new -> torrents.any { it.url == new.url } },
+        partial = partial || other.partial,
     )
 
     /** The "N torrent streams hidden" count: all of them, or with torrents [listed] the ones that can't start. */

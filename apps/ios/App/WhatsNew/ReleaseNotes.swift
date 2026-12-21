@@ -39,6 +39,7 @@ struct ReleaseNotes: Identifiable, Equatable {
     /// Newest first.
     static var all: [ReleaseNotes] {
         [
+            fasterInstalls2026,
             engineStable2026,
             cloudStreamInstalls2026,
             sourceKinds2026,
@@ -1291,6 +1292,45 @@ extension ReleaseNotes {
                     color: .green,
                     title: "Play means Play",
                     detail: "A paused video shows Play, not a loading spinner, and never starts by itself."
+                ),
+            ]
+        )
+    }
+}
+
+extension ReleaseNotes {
+    /// 0.22.30: extensions convert with WebAssembly, CloudStream links get up to a minute, engine titles find other sources.
+    private static var fasterInstalls2026: ReleaseNotes {
+        ReleaseNotes(
+            id: "2026-12-faster-installs",
+            version: "0.22.30",
+            title: "Much faster installs",
+            date: DateComponents(year: 2026, month: 12),
+            highlights: [
+                Highlight(
+                    systemImage: "bolt.fill",
+                    color: .green,
+                    title: "Much faster installs",
+                    detail: "Extensions on this iPhone are converted with WebAssembly: big extensions install in about "
+                        + "20 to 30 seconds instead of several minutes, small ones in a second or two. If it can't be "
+                        + "used, for example in Lockdown Mode, Yorin falls back automatically. The extension runtime "
+                        + "updates to 8 and downloads automatically."
+                ),
+                Highlight(
+                    systemImage: "clock.fill",
+                    color: .orange,
+                    title: "More time to find links",
+                    detail: "CloudStream sources get up to a minute to find links, so all-in-one extensions that check "
+                        + "many sites no longer time out. Links found so far show after about 25 seconds, and the "
+                        + "full list is ready the next time you open the picker."
+                ),
+                Highlight(
+                    systemImage: "rectangle.stack.fill",
+                    color: .blue,
+                    title: "Streams from your other sources",
+                    detail: "Titles from CloudStream extensions now find streams from your other sources too, such as "
+                        + "Stremio add-ons and plugins. Sources that can't be asked are left out instead of showing "
+                        + "Failed."
                 ),
             ]
         )

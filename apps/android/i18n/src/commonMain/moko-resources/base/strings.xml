@@ -3409,6 +3409,12 @@
     <string name="whats_new_89_old">An old add-on that can\'t be updated, such as a test build, is recognised right away, with a Remove old add-on button.</string>
     <string name="whats_new_89_sync_title">More CloudStream extensions load</string>
     <string name="whats_new_89_sync">Extensions that use CloudStream\'s account sync, plugin list or plugin events, such as some big all-in-one extensions, load now with the updated add-on.</string>
+    <string name="whats_new_90_time_title">More time to find links</string>
+    <string name="whats_new_90_time">CloudStream sources get up to a minute to find links, so all-in-one extensions that check many sites no longer time out. Links found so far show after about 25 seconds, and the full list is ready the next time you open the picker.</string>
+    <string name="whats_new_90_other_title">Streams from your other sources</string>
+    <string name="whats_new_90_other">Titles from CloudStream extensions now find streams from your other sources too, such as Stremio add-ons and plugins. Sources that can\'t be asked are left out instead of showing Failed.</string>
+    <string name="whats_new_90_addon_title">CloudStream add-on 1.0.3</string>
+    <string name="whats_new_90_addon">The CloudStream add-on updates to 1.0.3, and Yorin offers it.</string>
     <string name="whats_new_83_cloudstream_title">CloudStream extensions</string>
     <string name="whats_new_83_cloudstream">Add a CloudStream repository and Yorin offers to install the Yorin CloudStream add-on. Backups keep your CloudStream repositories and extensions.</string>
     <string name="whats_new_83_stremio_title">Import from Stremio</string>

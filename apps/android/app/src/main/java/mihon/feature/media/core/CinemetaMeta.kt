@@ -67,8 +67,46 @@ class CinemetaClient(private val http: MediaHttp) {
         return null
     }
 
+    /**
+     * The IMDb id of Cinemeta's search result that is the same [title]: the same type, a year within one of [year]
+     * and an equal title once case and punctuation are ignored ([closeImdb]). Null when nothing is that close.
+     */
+    suspend fun searchClose(title: String, year: Int?, movie: Boolean): String? {
+        if (year == null || title.isBlank()) return null
+        val type = if (movie) "movie" else "series"
+        val query = java.net.URLEncoder.encode(title, "UTF-8").replace("+", "%20")
+        val response = http.get("$BASE_URL/catalog/$type/top/search=$query.json", emptyMap())
+        if (response.status != 200) return null
+        return closeImdb(response.body, title, year, type)
+    }
+
     companion object {
         const val BASE_URL = "https://v3-cinemeta.strem.io"
+
+        /** [searchClose]'s rule on a search body. */
+        fun closeImdb(body: String, title: String, year: Int, type: String): String? {
+            val metas = try {
+                Json.parseToJsonElement(body).jsonObject["metas"] as? JsonArray
+            } catch (_: IllegalArgumentException) {
+                null
+            } ?: return null
+            val wanted = normalizedTitle(title)
+            if (wanted.isEmpty()) return null
+            return metas.firstNotNullOfOrNull { element ->
+                val meta = element as? JsonObject ?: return@firstNotNullOfOrNull null
+                val id = (meta.text("imdb_id") ?: meta.text("id"))?.takeIf { it.startsWith("tt") }
+                    ?: return@firstNotNullOfOrNull null
+                val released = (meta.text("releaseInfo") ?: meta.text("year"))?.take(4)?.toIntOrNull()
+                id.takeIf {
+                    (meta.text("type") ?: type) == type &&
+                        normalizedTitle(meta.text("name").orEmpty()) == wanted &&
+                        released != null && kotlin.math.abs(released - year) <= 1
+                }
+            }
+        }
+
+        /** Lower case letters and digits only, so "Tulsa King!" and "tulsa  king" are the same title. */
+        fun normalizedTitle(title: String): String = title.lowercase().filter(Char::isLetterOrDigit)
 
         /** Stremio's logo for an IMDb title (what Cinemeta's `logo` points at); many titles have none (404). */
         fun logoUrl(imdbId: String): String? =

@@ -12,6 +12,7 @@ import eu.kanade.tachiyomi.ui.player.OkHttpMediaHttp
 import kotlinx.coroutines.CoroutineScope
 import mihon.core.metro.AppCoroutineScope
 import mihon.core.metro.IsDebugBuild
+import mihon.feature.media.cloudstream.CloudStreamCompanion
 import mihon.feature.media.cloudstream.CloudStreamUrls
 import mihon.feature.media.discover.FileCatalogCache
 import mihon.feature.media.runtime.AndroidKeystoreSecretCipher
@@ -77,8 +78,15 @@ object StremioBindings {
 
     @Provides
     @SingleIn(AppScope::class)
-    fun providesStremioProvider(addons: StremioAddonManager, client: StremioClient): StremioProvider =
-        StremioProvider(addons, client)
+    fun providesStremioProvider(
+        addons: StremioAddonManager,
+        client: StremioClient,
+        companion: CloudStreamCompanion,
+    ): StremioProvider = StremioProvider(
+        addons,
+        client,
+        engineStarting = { companion.state.value.let { it.installed && !it.connected } },
+    )
 
     @Provides
     @SingleIn(AppScope::class)

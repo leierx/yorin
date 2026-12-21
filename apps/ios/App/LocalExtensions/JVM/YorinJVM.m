@@ -10,6 +10,8 @@
 #include <time.h>
 #include <unistd.h>
 
+#define YORIN_JVM_EXPORT __attribute__((used, visibility("default")))
+
 static JavaVM *vm;
 static jclass hostClass;
 static jmethodID callMethod;
@@ -21,6 +23,11 @@ static double now(void) {
     clock_gettime(CLOCK_MONOTONIC, &t);
     return t.tv_sec * 1e3 + t.tv_nsec / 1e6;
 }
+
+// The external (WebAssembly) converter the app registers before the VM starts (Yorin Dev, YorinJVM.h).
+static yorin_convert_fn externalConverter;
+
+YORIN_JVM_EXPORT void yorin_jvm_set_converter(yorin_convert_fn fn) { externalConverter = fn; }
 
 static char *copy(const char *s) { return strdup(s ? s : ""); }
 
@@ -178,11 +185,30 @@ static jobjectArray JNICALL execute0(JNIEnv *env, jclass cls, jstring jmethod, j
     return answer;
 }
 
+// ExternalConverter.convert(byte[]): the cs3's bytes in, the jar's out (NULL when the app's converter could not). Runs on
+// the calling Java thread, which blocks until the app's converter (a web view) is done; never the main thread.
+static jbyteArray JNICALL convertExternal0(JNIEnv *env, jclass cls, jbyteArray input) {
+    yorin_convert_fn fn = externalConverter;
+    if (!fn || !input) return NULL;
+    jsize n = (*env)->GetArrayLength(env, input);
+    uint8_t *in = malloc(n ? n : 1);
+    if (!in) return NULL;
+    (*env)->GetByteArrayRegion(env, input, 0, n, (jbyte *)in);
+    uint8_t *out = NULL;
+    size_t outLength = 0;
+    int status = fn(in, (size_t)n, &out, &outLength);
+    free(in);
+    if (status != 0 || !out) { free(out); return NULL; }
+    jbyteArray result = (*env)->NewByteArray(env, (jsize)outLength);
+    if (result) (*env)->SetByteArrayRegion(env, result, 0, (jsize)outLength, (const jbyte *)out);
+    free(out);
+    return result;
+}
+
 // Start
 
 // Swift finds these with dlsym on the main executable (LocalExtensionJVM). Release builds dead-strip functions nothing
 // references, which hid the VM from them; `used` keeps them and default visibility exports them.
-#define YORIN_JVM_EXPORT __attribute__((used, visibility("default")))
 
 YORIN_JVM_EXPORT char *yorin_jvm_start(const char *home, const char *classPath, const char *dataDir, const char *tmpDir,
                       const char *userAgent, int64_t heapMegabytes) {
@@ -208,6 +234,8 @@ YORIN_JVM_EXPORT char *yorin_jvm_start(const char *home, const char *classPath, 
     JavaVMOption options[] = {
         {heap}, {cpus}, {"-XX:+UseSerialGC"}, {"-Xss2m"}, {"-Xrs"}, {cp}, {tmp}, {user},
         {"-Dfile.encoding=UTF-8"}, {"-Djava.awt.headless=true"},
+        // The engine converts extensions with the app's converter first (ExternalConverter), when the app has one.
+        {externalConverter ? "-Dyorin.externalConverter=true" : "-Dyorin.externalConverter=false"},
         // Extensions are Android dex converted to JVM classes; ART never runs the JVM verifier on them, and its type
         // inference rejects some correct converted code ("VerifyError: Bad type on operand stack", e.g. a class whose
         // constructor R8 removed). The JDK's own classes (boot loader) are still verified; app and extension classes
@@ -251,6 +279,18 @@ YORIN_JVM_EXPORT char *yorin_jvm_start(const char *home, const char *classPath, 
                                      (*env)->NewStringUTF(env, userAgent ? userAgent : ""));
         hostMs = now() - t1;
         if ((*env)->ExceptionCheck(env)) failure = describe(env);
+    }
+    if (!failure && externalConverter) {
+        // Only the engine's classes have it (a downloaded runtime may be older): then the engine converts by itself.
+        jclass external = (*env)->FindClass(env, "app/yorin/extensionhost/ExternalConverter");
+        JNINativeMethod method = {"convert", "([B)[B", (void *)convertExternal0};
+        if (!external || (*env)->RegisterNatives(env, external, &method, 1) != 0) {
+            (*env)->ExceptionClear(env);
+            fprintf(stderr, "WASMCONV the engine has no ExternalConverter; not registered\n");
+        } else {
+            fprintf(stderr, "WASMCONV registered ExternalConverter.convert\n");
+        }
+        fflush(stderr);
     }
     // The creating thread stays attached (it is the VM's main thread); calls run on threads of their own.
     pthread_mutex_unlock(&startLock);

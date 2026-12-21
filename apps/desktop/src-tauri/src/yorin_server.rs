@@ -945,6 +945,21 @@ async fn sync_addons(media: &MediaState, origin: &str, base: &str) -> Result<usi
     Ok(now.len())
 }
 
+/// Whether the add-on row `key` is one the Yorin server serves (a CloudStream extension): its lookups get the engine's
+/// longer stream timeout.
+pub fn is_managed_addon(media: &MediaState, key: &str) -> bool {
+    managed_addons(media).iter().any(|a| a.key == key)
+}
+
+static HOST: std::sync::OnceLock<Arc<ServerHost>> = std::sync::OnceLock::new();
+
+/// Whether the Yorin server is on its way up (downloading or starting): a lane that finds it unreachable waits and
+/// asks again. Off, failed or running: false.
+pub fn engine_starting() -> bool {
+    HOST.get()
+        .is_some_and(|h| matches!(h.status().phase, Phase::Starting | Phase::Downloading { .. }))
+}
+
 /// The icons of the CloudStream extensions behind managed add-ons, by add-on row key.
 pub fn addon_icons(media: &MediaState) -> HashMap<String, String> {
     managed_addons(media)
@@ -1077,6 +1092,7 @@ pub async fn yorin_server_repo_summary(svc: Svc<'_>) -> Result<RepoSummary, AppE
 pub fn start<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error>> {
     let svc = YorinServerService::new(&app.path().app_data_dir()?)?;
     app.manage(svc.clone());
+    let _ = HOST.set(svc.host.clone());
 
     // Status changes reach the screen (coalesced: a download reports every chunk).
     let handle = app.clone();

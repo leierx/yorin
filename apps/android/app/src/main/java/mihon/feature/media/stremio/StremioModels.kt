@@ -214,6 +214,10 @@ object StremioParser {
         )
     }
 
+    /** The Yorin engine sets `"partial": true` when it answers before the extension finished; absent means complete. */
+    fun isPartial(body: String): Boolean =
+        (root(body)?.get("partial") as? JsonPrimitive)?.contentOrNull == "true"
+
     fun streams(body: String): List<StremioStream> =
         (root(body)?.get("streams") as? JsonArray).orEmpty().mapNotNull(::stream)
 

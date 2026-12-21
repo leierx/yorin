@@ -38,6 +38,7 @@ struct MediaSourcePicker: View {
                         ref: episodeURL.flatMap(StremioRef.parse)
                     ),
                     jobs: { await stremioJobs() },
+                    originID: model.stremioOriginURL,
                     episode: torrentEpisode,
                     purpose: purpose,
                     quickStart: quickStart,
@@ -77,6 +78,7 @@ struct MediaSourcePicker: View {
                                 ref: episodeURL.flatMap(StremioRef.parse)
                             ),
                             jobs: { await stremioJobs() },
+                            originID: model.stremioOriginURL,
                             episode: torrentEpisode,
                             purpose: purpose,
                             onPick: onPick
@@ -133,6 +135,10 @@ struct MediaSourcePicker: View {
             ref: ref,
             mediaID: model.media?.id,
             cinemetaTMDB: model.cinemeta?.tmdbID,
+            cinemetaIMDb: model.cinemeta?.imdbID,
+            titleKey: model.target.url,
+            name: model.title,
+            year: model.year.flatMap { Int($0.prefix(4)) },
             season: episode.season,
             number: episode.number
         ) { tmdbID in pluginTitle(ref, tmdbID: tmdbID) }
@@ -343,7 +349,11 @@ struct MediaSourcePicker: View {
         let title = model.title
         let asked = model.showsSubDub ? model.kind : nil
         let app = app
-        return [StreamProviderJob(id: addon.ref.manifestURL, name: addon.name) {
+        return [StreamProviderJob(
+            id: addon.ref.manifestURL,
+            name: addon.name,
+            timeout: hub.lookupTimeout(for: addon.ref)
+        ) {
             guard let answer = await MediaSourceSwitcher.matchOnExtension(
                 addon, media: media, mediaID: mediaID, app: app
             ) else { throw ExtensionTitleNotFound(name: addon.name) }

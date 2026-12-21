@@ -170,6 +170,7 @@ final class LocalExtensionsHub {
             return LocalExtensionJVM.Files(
                 home: installed.directory.appendingPathComponent("home"),
                 jars: installed.directory.appendingPathComponent("jars"),
+                wasm: installed.directory.appendingPathComponent("wasm"),
                 bundled: false
             )
         }

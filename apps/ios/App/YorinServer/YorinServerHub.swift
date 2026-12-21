@@ -726,6 +726,12 @@ final class YorinServerHub {
     // MARK: Managed add-ons
 
     /// The connection that added the Stremio add-on stored under `rowKey`, if one did.
+    /// Whether the Yorin engine serves this manifest URL: an add-on one of the connected servers manages (on this
+    /// iPhone or another computer), or any engine loopback address.
+    func servesAddon(manifestURL: String) -> Bool {
+        YorinServerEnginePort.isEngineLoopback(manifestURL) || servers.contains { $0.addons.values.contains(manifestURL) }
+    }
+
     func owner(ofAddon rowKey: String) -> YorinServerRecord? {
         servers.first { $0.addons.values.contains(rowKey) }
     }

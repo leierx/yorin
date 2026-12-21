@@ -2590,6 +2590,73 @@ fn release_info(raw: Option<&str>, filename: Option<&str>, audio_lang: Option<&s
 
 /// How long one provider may take: then its row says "Timed out", with Retry (`docs/LIVE_STREAMS.md`).
 pub const PROVIDER_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long one add-on lane may take: an add-on served by the Yorin engine (a CloudStream extension, which can check
+/// dozens of sites) gets `yorin_stremio::client::ENGINE_STREAM_TIMEOUT`, any other [`PROVIDER_TIMEOUT`]. Play still
+/// starts [`PLAY_GRACE`] after the first playable stream, so it never waits for a slow lane.
+fn provider_timeout(engine_served: bool) -> Duration {
+    yorin_stremio::client::stream_timeout_for(engine_served, PROVIDER_TIMEOUT)
+}
+
+/// How long an engine add-on lane waits before asking again when the Yorin server was still starting.
+const ENGINE_RETRY: Duration = Duration::from_secs(1);
+
+/// An error text that means the add-on could not be reached (not an HTTP status, a timeout or a bad manifest).
+fn is_connection_error(text: &str) -> bool {
+    !(text.starts_with("HTTP ") || text == "Timed out" || text == "No answer" || text == "Not a Stremio add-on")
+}
+
+/// Runs `attempt`; while it fails with a connection error and `starting()` says the Yorin server is still starting,
+/// waits `delay` and asks again. The caller's lane timeout bounds the loop. A stopped or failed server fails at once.
+async fn retry_while_starting<T, F, Fut>(
+    starting: impl Fn() -> bool,
+    delay: Duration,
+    mut attempt: F,
+) -> Result<T, String>
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<T, String>>,
+{
+    loop {
+        match attempt().await {
+            Err(e) if is_connection_error(&e) && starting() => tokio::time::sleep(delay).await,
+            other => return other,
+        }
+    }
+}
+
+/// The lane the title was opened from, as a provider id: its add-on (a Stremio entry), its server or shared folder,
+/// or its own media source. AniList titles have none.
+fn origin_lane(state: &MediaState, m: &db::MediaRow) -> Option<String> {
+    if m.source_id == slib::SOURCE_ID {
+        return origin_addon(&state.conn(), m.id)
+            .filter(|k| !k.is_empty())
+            .map(|k| format!("addon:{k}"));
+    }
+    if m.source_id == anilist::SOURCE_ID {
+        return None;
+    }
+    Some(if jellyfin::is_server(state, m.source_id) {
+        jellyfin::provider_of(m.source_id)
+    } else if shares::is_share(state, m.source_id) {
+        shares::provider_of(m.source_id)
+    } else {
+        format!("source:{}", m.source_id)
+    })
+}
+
+/// A lane's place in the list: the origin lane goes before every other (`(0, 1)`), the rest keep `default`.
+fn lane_order_of(origin: Option<&str>, provider_id: &str, default: (u8, usize)) -> (u8, usize) {
+    if origin == Some(provider_id) {
+        (0, 1)
+    } else {
+        default
+    }
+}
+
+fn lane_order(l: &Lookup<'_>, provider_id: &str, default: (u8, usize)) -> (u8, usize) {
+    lane_order_of(l.origin.as_deref(), provider_id, default)
+}
+
 /// A provider's answer is reused this long, so reopening the list (and Play right after it) is instant.
 const ANSWER_TTL: Duration = Duration::from_secs(5 * 60);
 /// Play without a pick waits this much longer after the first stream it could play, for a better one.
@@ -2603,6 +2670,8 @@ struct Part {
     resolved: Vec<(String, Resolved)>,
     hidden: usize,
     links: Vec<Link>,
+    /// The add-on answered before it finished (the Yorin engine's `"partial": true`): shown, never remembered.
+    partial: bool,
 }
 
 /// Recent answers by provider and request (`ANSWER_TTL`); failures are not kept, so Retry asks again.
@@ -2656,6 +2725,9 @@ struct Lookup<'a> {
     playback: bool,
     is_anime: bool,
     stremio_video: Option<(String, String)>,
+    /// The provider id of the lane the title was opened from (an add-on's catalog, the title's own source): that lane
+    /// is always first.
+    origin: Option<String>,
     tx: tokio::sync::mpsc::UnboundedSender<Msg>,
 }
 
@@ -2676,6 +2748,21 @@ impl Lookup<'_> {
     where
         F: std::future::Future<Output = Result<Part, String>>,
     {
+        self.ask_within(key, name, icon, order, PROVIDER_TIMEOUT, answer).await
+    }
+
+    /// [`Self::ask`] under `timeout` (the Yorin engine's add-ons get longer).
+    async fn ask_within<F>(
+        &self,
+        key: String,
+        name: String,
+        icon: Option<String>,
+        order: (u8, usize),
+        timeout: Duration,
+        answer: F,
+    ) where
+        F: std::future::Future<Output = Result<Part, String>>,
+    {
         let cache_key = self.cache_key(&key);
         let hit = {
             let mut cache = answers().lock().unwrap_or_else(|e| e.into_inner());
@@ -2691,12 +2778,14 @@ impl Lookup<'_> {
             name: name.clone(),
             order,
         });
-        let part = match tokio::time::timeout(PROVIDER_TIMEOUT, answer).await {
+        let part = match tokio::time::timeout(timeout, answer).await {
             Ok(Ok(part)) => {
-                answers()
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .insert(cache_key, (Instant::now(), part.clone()));
+                if !part.partial {
+                    answers()
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .insert(cache_key, (Instant::now(), part.clone()));
+                }
                 part
             }
             Ok(Err(error)) => error_part(&key, &name, icon, None, error, false),
@@ -2875,6 +2964,7 @@ async fn lookup_streams(
     } else {
         None
     };
+    let origin = origin_lane(state, &m);
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     let lookup = Lookup {
         state,
@@ -2887,6 +2977,7 @@ async fn lookup_streams(
         category,
         torrents_on,
         playback: torrents.is_some(),
+        origin,
         stremio_video,
         tx,
     };
@@ -2997,7 +3088,7 @@ fn snapshot(
             }
         }
     }
-    providers.sort_by_key(|p| (p.p2p, !p.remembered));
+    providers.sort_by_key(|p| (lookup.origin.as_deref() != Some(p.id.as_str()), p.p2p, !p.remembered));
     let order: Vec<String> = providers.iter().map(|p| p.id.clone()).collect();
     resolved.sort_by(|(_, a), (_, b)| {
         let pa = order.iter().position(|p| *p == a.provider_id).unwrap_or(usize::MAX);
@@ -3064,6 +3155,10 @@ async fn ask_providers(l: &Lookup<'_>) {
     }
     .boxed()
     .shared();
+
+    // A title with an id other providers don't know (a CloudStream engine's `cs3:…`): the IMDb-based video they are
+    // asked with, looked up once.
+    let alt_video = async { alt_video_for(l).await }.boxed().shared();
 
     // The user's own server (Jellyfin, Emby): one stream per version of the file. A shared folder: the file.
     let server_answer = async {
@@ -3160,14 +3255,15 @@ async fn ask_providers(l: &Lookup<'_>) {
             );
             let _ = l.tx.send(Msg::Answered {
                 key: pid,
-                order: (2, 0),
+                order: lane_order(l, &format!("source:{}", m.source_id), (2, 0)),
                 part,
             });
             return;
         };
         let name = installed.entry.name.clone();
         let icon = img(installed.entry.icon_url.as_deref());
-        l.ask(pid.clone(), name.clone(), icon.clone(), (2, 0), async {
+        let order = lane_order(l, &pid, (2, 0));
+        l.ask(pid.clone(), name.clone(), icon.clone(), order, async {
             let options = CallOptions {
                 category: l.category.clone(),
             };
@@ -3204,11 +3300,41 @@ async fn ask_providers(l: &Lookup<'_>) {
                 if let Some(c) = chosen.filter(|c| !pool.iter().any(|a| a.manifest_url == c.manifest_url)) {
                     pool.push(c);
                 }
-                let urls: Vec<String> = pool.iter().map(|a| a.manifest_url.clone()).collect();
+                // Add-ons the title's own id means nothing to get the IMDb-based id instead (none: left out, logged).
+                let alt = if is_foreign_id(id) {
+                    alt_video.clone().await
+                } else {
+                    None
+                };
+                let foreign = is_foreign_id(id);
+                let mut pool_refs: Vec<(&AddonRef, Ref)> = vec![];
+                for a in &pool {
+                    if foreign && !crate::yorin_server::is_managed_addon(state, &addon_key(&a.manifest_url)) {
+                        match &alt {
+                            Some((k, i)) => pool_refs.push((a, Ref::new(k, i))),
+                            None => tracing::info!(
+                                addon = %a.name(),
+                                "left out of Where to watch: the title has no IMDb id to ask it with"
+                            ),
+                        }
+                    } else {
+                        pool_refs.push((a, Ref::new(kind, id)));
+                    }
+                }
+                if let Some((k, i)) = &alt {
+                    for a in addons::answering(&addons, "stream", k, Some(i)) {
+                        if !pool_refs.iter().any(|(p, _)| p.manifest_url == a.manifest_url)
+                            && !crate::yorin_server::is_managed_addon(state, &addon_key(&a.manifest_url))
+                        {
+                            pool_refs.push((a, Ref::new(k, i)));
+                        }
+                    }
+                }
+                let urls: Vec<String> = pool_refs.iter().map(|(a, _)| a.manifest_url.clone()).collect();
                 cloudstream_anime::ordered(&urls, chosen.map(|c| &c.manifest_url))
                     .iter()
-                    .filter_map(|u| pool.iter().find(|a| &a.manifest_url == u))
-                    .map(|a| ((*a).clone(), Ref::new(kind, id)))
+                    .filter_map(|u| pool_refs.iter().find(|(a, _)| &a.manifest_url == u))
+                    .map(|(a, r)| ((*a).clone(), r.clone()))
                     .collect()
             }
             None if l.is_anime => {
@@ -3262,19 +3388,28 @@ async fn ask_providers(l: &Lookup<'_>) {
             let pid = format!("addon:{key}");
             let name = target.0.name().to_string();
             let icon = img(target.0.manifest.logo.as_deref());
-            l.ask(pid.clone(), name.clone(), icon.clone(), (3, i + 1), async {
-                let outcome = state
-                    .stremio
-                    .streams_for(vec![target])
-                    .await
-                    .into_iter()
-                    .next()
-                    .ok_or("No answer")?;
-                let result = outcome
-                    .value
-                    .as_ref()
-                    .ok_or_else(|| outcome.error_text.clone().unwrap_or_else(|| "No answer".into()))?;
-                Ok(addon_part(l, &key, &pid, &name, icon, result).await)
+            let managed = crate::yorin_server::is_managed_addon(state, &key);
+            let timeout = provider_timeout(managed);
+            let order = lane_order(l, &pid, (3, i + 1));
+            l.ask_within(pid.clone(), name.clone(), icon.clone(), order, timeout, async {
+                let result = retry_while_starting(
+                    || managed && crate::yorin_server::engine_starting(),
+                    ENGINE_RETRY,
+                    || async {
+                        let outcome = state
+                            .stremio
+                            .streams_for_within(vec![target.clone()], timeout)
+                            .await
+                            .into_iter()
+                            .next()
+                            .ok_or("No answer")?;
+                        outcome
+                            .value
+                            .ok_or_else(|| outcome.error_text.unwrap_or_else(|| "No answer".into()))
+                    },
+                )
+                .await?;
+                Ok(addon_part(l, &key, &pid, &name, icon, &result).await)
             })
             .await
         }))
@@ -3283,39 +3418,54 @@ async fn ask_providers(l: &Lookup<'_>) {
 
     // Nuvio- and SkyStream-format plugins: movies, episodes and anime with a TMDB id (`docs/NUVIO_PLUGINS.md`,
     // `docs/CLOUDSTREAM_SKYSTREAM.md`).
-    let plugin_answers =
-        async {
-            if !nuvio::any_enabled(state, m.kind) {
+    let plugin_answers = async {
+        if !nuvio::any_enabled(state, m.kind) {
+            return;
+        }
+        let foreign = l.stremio_video.as_ref().is_some_and(|(_, id)| is_foreign_id(id));
+        let alt = if foreign { alt_video.clone().await } else { None };
+        if foreign && alt.is_none() && !l.external.contains_key("tmdb") {
+            tracing::info!(title = %m.title, "plugins left out of Where to watch: the title has no IMDb or TMDB id");
+            return;
+        }
+        let mut external = l.external.clone();
+        if let Some((_, id)) = &alt {
+            external
+                .entry("imdb".into())
+                .or_insert_with(|| id.split(':').next().unwrap_or(id).to_string());
+        }
+        let external = &external;
+        let request = if l.is_anime {
+            nuvio::anime_request(state, m.id, &l.external, anime_ids.clone().await.as_ref(), l.e.number).await
+        } else {
+            nuvio::request_for(
+                state,
+                m.id,
+                m.kind,
+                external,
+                alt.as_ref().or(l.stremio_video.as_ref()),
+                l.e.season,
+                l.e.number,
+            )
+            .await
+        };
+        let request = match request {
+            Ok(r) => r,
+            Err(why) => {
+                let _ = l.tx.send(Msg::Answered {
+                    key: "plugins".into(),
+                    order: (4, 0),
+                    part: error_part("plugins", "Plugins", None, None, why, false),
+                });
                 return;
             }
-            let request = if l.is_anime {
-                nuvio::anime_request(state, m.id, &l.external, anime_ids.clone().await.as_ref(), l.e.number).await
-            } else {
-                nuvio::request_for(
-                    state,
-                    m.id,
-                    m.kind,
-                    &l.external,
-                    l.stremio_video.as_ref(),
-                    l.e.season,
-                    l.e.number,
-                )
-                .await
-            };
-            let request = match request {
-                Ok(r) => r,
-                Err(why) => {
-                    let _ = l.tx.send(Msg::Answered {
-                        key: "plugins".into(),
-                        order: (4, 0),
-                        part: error_part("plugins", "Plugins", None, None, why, false),
-                    });
-                    return;
-                }
-            };
-            let title = nuvio::title_hint(&m.title, m.year, &l.external, &request);
-            futures_util::future::join_all(nuvio::runs(state, &request, &title).into_iter().enumerate().map(
-                |(i, run)| {
+        };
+        let title = nuvio::title_hint(&m.title, m.year, external, &request);
+        futures_util::future::join_all(
+            nuvio::runs(state, &request, &title)
+                .into_iter()
+                .enumerate()
+                .map(|(i, run)| {
                     let request = &request;
                     async move {
                         let icon = img(run.logo.as_deref());
@@ -3327,10 +3477,10 @@ async fn ask_providers(l: &Lookup<'_>) {
                         })
                         .await
                     }
-                },
-            ))
-            .await;
-        };
+                }),
+        )
+        .await;
+    };
 
     futures_util::future::join5(
         server_answer,
@@ -3353,7 +3503,10 @@ async fn addon_part(
     result: &yorin_stremio::streams::StreamResult,
 ) -> Part {
     let state = l.state;
-    let mut part = Part::default();
+    let mut part = Part {
+        partial: result.partial,
+        ..Part::default()
+    };
     if result.hidden_torrents > 0 {
         let _ = db::set_flag(&state.conn(), &torrents_flag(key));
     }
@@ -3577,6 +3730,82 @@ async fn cinemeta_imdb(
         }
     }
     None
+}
+
+/// An id other add-ons and plugins don't know: not an IMDb or Kitsu one (a CloudStream engine's `cs3:…`).
+fn is_foreign_id(id: &str) -> bool {
+    !id.starts_with("kitsu:") && !yorin_stremio::models::is_imdb_id(id.split(':').next().unwrap_or(id))
+}
+
+/// The video other providers are asked with for a title whose own id they can't use: `series/tt…:S:E` or
+/// `movie/tt…`, from the IMDb id the engine's meta gave (`imdb_id`, stored with the title), else a Cinemeta search
+/// by name and year that accepts only a close match. `None` (logged) when there is no usable id.
+async fn alt_video_for(l: &Lookup<'_>) -> Option<(String, String)> {
+    let (kind, id) = l.stremio_video.as_ref()?;
+    if !is_foreign_id(id) {
+        return None;
+    }
+    let mut imdb = l
+        .external
+        .get("imdb")
+        .filter(|i| yorin_stremio::models::is_imdb_id(i))
+        .cloned();
+    if imdb.is_none() {
+        imdb = cinemeta_close_imdb(l.state, kind, &l.m.title, l.m.year).await;
+        match &imdb {
+            Some(found) => {
+                let _ = db::set_external_id(&l.state.conn(), l.m.id, "imdb", found);
+            }
+            None => tracing::info!(title = %l.m.title, "no IMDb id for an engine title: other providers are left out"),
+        }
+    }
+    let season = (l.e.season > 0.0).then_some(l.e.season as i64);
+    slib::imdb_ref(kind, id, imdb.as_deref(), season, l.e.number).map(|r| (r.kind, r.id))
+}
+
+/// Cinemeta's IMDb id for a title by name and year (`kind` is the Stremio type), only for a close match.
+async fn cinemeta_close_imdb(state: &MediaState, kind: &str, title: &str, year: Option<i64>) -> Option<String> {
+    let year = year.filter(|y| *y > 0)?;
+    if title.trim().is_empty() {
+        return None;
+    }
+    let mut request = yorin_net::Request::get(format!(
+        "https://v3-cinemeta.strem.io/catalog/{kind}/top/search={}.json",
+        url::form_urlencoded::byte_serialize(title.as_bytes())
+            .collect::<String>()
+            .replace('+', "%20")
+    ));
+    request.timeout = Some(Duration::from_secs(8));
+    let response = state.net.send(request).await.ok().filter(|r| r.status == 200)?;
+    let body = serde_json::from_slice::<Value>(&response.body).ok()?;
+    cinemeta_close_match(&body, title, year)
+}
+
+/// The first search result whose normalized name equals `title`'s and whose year is within one of `year`.
+fn cinemeta_close_match(body: &Value, title: &str, year: i64) -> Option<String> {
+    let norm = |t: &str| {
+        t.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect::<String>()
+    };
+    let wanted = norm(title);
+    if wanted.is_empty() {
+        return None;
+    }
+    body["metas"].as_array()?.iter().find_map(|meta| {
+        let released = meta["releaseInfo"]
+            .as_str()
+            .or(meta["year"].as_str())
+            .and_then(|r| r.get(..4))
+            .and_then(|y| y.parse::<i64>().ok())
+            .or_else(|| meta["year"].as_i64())?;
+        let id = meta["imdb_id"].as_str().or(meta["id"].as_str())?;
+        (norm(meta["name"].as_str()?) == wanted
+            && (released - year).abs() <= 1
+            && yorin_stremio::models::is_imdb_id(id))
+        .then(|| id.to_string())
+    })
 }
 
 /// The first Cinemeta search result named exactly one of `titles` (ignoring case) whose year is `year`.
@@ -5362,6 +5591,68 @@ mod tests {
     use super::*;
     use yorin_stremio::streams::TorrentRef;
 
+    #[test]
+    fn origin_lane_goes_first_others_keep_order() {
+        let mut lanes: Vec<(&str, (u8, usize))> = vec![
+            ("addon:a", lane_order_of(Some("addon:c"), "addon:a", (3, 1))),
+            ("addon:b", lane_order_of(Some("addon:c"), "addon:b", (3, 2))),
+            ("addon:c", lane_order_of(Some("addon:c"), "addon:c", (3, 3))),
+            ("source:9", lane_order_of(Some("addon:c"), "source:9", (2, 0))),
+            ("plugin", lane_order_of(Some("addon:c"), "plugin", (4, 1))),
+        ];
+        lanes.sort_by_key(|l| l.1);
+        let ids: Vec<&str> = lanes.iter().map(|l| l.0).collect();
+        assert_eq!(ids, ["addon:c", "source:9", "addon:a", "addon:b", "plugin"]);
+        assert_eq!(lane_order_of(None, "addon:a", (3, 1)), (3, 1));
+    }
+
+    #[tokio::test]
+    async fn engine_lane_retries_while_starting() {
+        let calls = std::cell::Cell::new(0);
+        let out = retry_while_starting(
+            || calls.get() < 3,
+            Duration::from_millis(1),
+            || async {
+                calls.set(calls.get() + 1);
+                if calls.get() < 3 {
+                    Err("error sending request: Connection refused".to_string())
+                } else {
+                    Ok(7)
+                }
+            },
+        )
+        .await;
+        assert_eq!(out, Ok(7));
+        assert_eq!(calls.get(), 3);
+    }
+
+    #[tokio::test]
+    async fn engine_lane_fails_at_once_when_stopped_or_not_a_connection_error() {
+        let calls = std::cell::Cell::new(0);
+        let out: Result<i32, String> = retry_while_starting(
+            || false,
+            Duration::from_millis(1),
+            || async {
+                calls.set(calls.get() + 1);
+                Err("Connection refused".to_string())
+            },
+        )
+        .await;
+        assert_eq!(out, Err("Connection refused".into()));
+        assert_eq!(calls.get(), 1);
+        let out: Result<i32, String> = retry_while_starting(
+            || true,
+            Duration::from_millis(1),
+            || async {
+                calls.set(calls.get() + 1);
+                Err("HTTP 500".to_string())
+            },
+        )
+        .await;
+        assert_eq!(out, Err("HTTP 500".into()));
+        assert_eq!(calls.get(), 2);
+    }
+
     /// Every image URL in a JSON value whose key names an image (`…Url` except page links, cast photos, season
     /// posters).
     fn image_urls(v: &Value, key: &str, out: &mut Vec<String>) {
@@ -5624,6 +5915,26 @@ mod tests {
         let titles = vec!["Overgeared".to_string()];
         assert_eq!(cinemeta_search_imdb(&body, &titles, 2025).as_deref(), Some("tt0000003"));
         assert_eq!(cinemeta_search_imdb(&body, &titles, 2024), None);
+    }
+
+    #[test]
+    fn engine_titles_take_only_a_close_cinemeta_match() {
+        let body = json!({ "metas": [
+            { "id": "tt1", "name": "Tulsa King: Origins", "releaseInfo": "2022-" },
+            { "id": "tt2", "name": "Tulsa King", "releaseInfo": "2010" },
+            { "id": "tt3", "imdb_id": "tt3", "name": "tulsa  king!", "releaseInfo": "2022-" },
+        ]});
+        assert_eq!(cinemeta_close_match(&body, "Tulsa King", 2022).as_deref(), Some("tt3"));
+        assert_eq!(cinemeta_close_match(&body, "Tulsa King", 2023).as_deref(), Some("tt3"));
+        assert_eq!(cinemeta_close_match(&body, "Tulsa King", 2025), None);
+        assert_eq!(cinemeta_close_match(&body, "Other", 2022), None);
+    }
+
+    #[test]
+    fn only_engine_style_ids_are_foreign() {
+        assert!(is_foreign_id("cs3:ext:YWJj"));
+        assert!(!is_foreign_id("tt0944947:1:2"));
+        assert!(!is_foreign_id("kitsu:1:2"));
     }
 
     fn cw(media_id: u32, last_seen_at: f64) -> ContinueItem {
@@ -6084,5 +6395,16 @@ mod tests {
         assert_eq!(o.tags.debrid.as_deref(), Some("RD"));
         assert_eq!(o.tags.seeders, Some(12));
         assert!(o.raw.as_deref().is_some_and(|t| t.starts_with("[RD+] ExampleStreams")));
+    }
+}
+
+#[cfg(test)]
+mod lane_timeout_tests {
+    use super::*;
+
+    #[test]
+    fn engine_add_ons_get_a_minute_others_keep_the_short_timeout() {
+        assert_eq!(provider_timeout(true), Duration::from_secs(60));
+        assert_eq!(provider_timeout(false), PROVIDER_TIMEOUT);
     }
 }

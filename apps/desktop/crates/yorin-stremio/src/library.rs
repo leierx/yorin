@@ -122,6 +122,38 @@ pub fn imdb_id_from_url(url: &str) -> Option<String> {
     is_imdb_id(head).then(|| head.to_string())
 }
 
+/// The ref other add-ons and plugins are asked with when the title's own id is not one they know (a CloudStream
+/// engine's `cs3:<extension>:<url>`): `series/tt…:S:E` or `movie/tt…` from the IMDb id the meta gave. The season and
+/// episode are the id's trailing two numbers, else `season` and `number`. `None` when the id is already an IMDb or
+/// Kitsu one, or there is no IMDb id.
+pub fn imdb_ref(kind: &str, id: &str, imdb: Option<&str>, season: Option<i64>, number: f64) -> Option<Ref> {
+    let imdb = imdb.filter(|i| is_imdb_id(i))?;
+    if id.starts_with("kitsu:") {
+        return None;
+    }
+    let head = id.split(':').next().unwrap_or(id);
+    if is_imdb_id(head) {
+        return None;
+    }
+    if kind == "movie" {
+        return Some(Ref::new("movie", imdb));
+    }
+    let parts: Vec<&str> = id.split(':').collect();
+    let tail: Vec<i64> = parts
+        .iter()
+        .rev()
+        .take(2)
+        .rev()
+        .filter_map(|p| p.parse().ok())
+        .collect();
+    let (s, e) = if parts.len() >= 3 && tail.len() == 2 {
+        (tail[0], tail[1])
+    } else {
+        (season.unwrap_or(1).max(1), (number as i64).max(1))
+    };
+    Some(Ref::new(kind, &format!("{imdb}:{s}:{e}")))
+}
+
 /// Share and "Open on web": the IMDb page when there is an IMDb id, else Stremio Web's page.
 pub fn web_url(entry_url: &str, imdb_id: Option<&str>) -> String {
     if let Some(imdb) = imdb_id.map(str::to_string).or_else(|| imdb_id_from_url(entry_url)) {
@@ -146,4 +178,29 @@ pub fn external_ids(meta: &Meta) -> Vec<(String, String)> {
     }
     ids.push((format!("stremio:{}", meta.kind), meta.id.clone()));
     ids
+}
+
+#[cfg(test)]
+mod imdb_ref_tests {
+    use super::imdb_ref;
+
+    #[test]
+    fn engine_ids_become_imdb_refs() {
+        let r = imdb_ref("movie", "cs3:ext:abc", Some("tt1"), None, 1.0).unwrap();
+        assert_eq!((r.kind.as_str(), r.id.as_str()), ("movie", "tt1"));
+        let r = imdb_ref("series", "cs3:ext:abc:2:5", Some("tt1"), Some(9), 9.0).unwrap();
+        assert_eq!(r.id, "tt1:2:5");
+        let r = imdb_ref("series", "cs3:ext:abc", Some("tt1"), Some(3), 7.0).unwrap();
+        assert_eq!(r.id, "tt1:3:7");
+        let r = imdb_ref("series", "cs3:ext:abc", Some("tt1"), None, 0.0).unwrap();
+        assert_eq!(r.id, "tt1:1:1");
+    }
+
+    #[test]
+    fn imdb_kitsu_and_missing_ids_give_none() {
+        assert!(imdb_ref("series", "tt9:1:2", Some("tt1"), None, 1.0).is_none());
+        assert!(imdb_ref("series", "kitsu:5:2", Some("tt1"), None, 1.0).is_none());
+        assert!(imdb_ref("movie", "cs3:e:x", None, None, 1.0).is_none());
+        assert!(imdb_ref("movie", "cs3:e:x", Some("nope"), None, 1.0).is_none());
+    }
 }

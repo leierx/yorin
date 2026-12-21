@@ -18,6 +18,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
 
 /**
  * One provider a stream list asks: the title's source, a Stremio add-on, a plugin or a server. [key] names the
@@ -72,7 +74,7 @@ object StreamLanes {
                 ?: Entry(scope.async { lane.ask() }, at).also { entries[lane.key] = it }
         }
         return try {
-            withTimeout(lane.timeoutMs) { entry.answer.await() }
+            withTimeout(lane.timeoutMs) { entry.answer.await() }.also { if (it.partial) forget(lane.key, entry) }
         } catch (e: TimeoutCancellationException) {
             forget(lane.key, entry)
             entry.answer.cancel()
@@ -126,10 +128,12 @@ class StreamLookup(
             val state = try {
                 LaneState.Done(StreamLanes.answer(lane))
             } catch (e: StreamLanes.LaneTimeout) {
+                logcat(LogPriority.WARN) { "${lane.name} timed out after ${lane.timeoutMs} ms" }
                 LaneState.Failed(describe(e), timedOut = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                logcat(LogPriority.WARN, e) { "${lane.name} failed: ${e.message ?: e::class.simpleName}" }
                 LaneState.Failed(describe(e), timedOut = false)
             }
             set(lane, state)

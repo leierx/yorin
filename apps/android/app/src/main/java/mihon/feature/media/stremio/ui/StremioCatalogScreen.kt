@@ -164,6 +164,9 @@ class StremioCatalogScreen(
                                 cover = item.poster,
                                 subtitle = posterFacts(item, anime = stremioAnimeLabel(item)),
                                 onClick = {
+                                    // Remembered so this add-on's streams are listed first for the title.
+                                    graph.mediaPreferences.originAddon("${MediaSources.STREMIO_ID}|${item.ref.url}")
+                                        .set(addonKey)
                                     navigator.push(
                                         MediaDetailScreen(
                                             MediaSources.STREMIO_ID,

@@ -89,4 +89,18 @@ class StreamLookupTest {
         val offer = StreamLookup.run(listOf(lane("empty", 20, url = null), lane("web", 200))) { it.best(graceMs = 0) }
         offer.streams.size shouldBe 1
     }
+
+    @Test
+    fun `a partial answer is shown but not remembered, the next lookup asks again`(): Unit = runBlocking {
+        val calls = AtomicInteger()
+        val lane = StreamLane("$prefix:engine", "engine") {
+            val n = calls.incrementAndGet()
+            StreamOffer(listOf(stream("https://engine$n.test/v.m3u8")), partial = n == 1)
+        }
+        StreamLookup.run(listOf(lane)) { it.all() }.streams.size shouldBe 1
+        StreamLookup.run(listOf(lane)) { it.all() }.streams.first().url shouldBe "https://engine2.test/v.m3u8"
+        // The complete answer is remembered.
+        StreamLookup.run(listOf(lane)) { it.all() }
+        calls.get() shouldBe 2
+    }
 }

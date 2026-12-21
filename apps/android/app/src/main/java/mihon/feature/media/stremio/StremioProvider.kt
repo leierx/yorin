@@ -4,7 +4,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import mihon.feature.media.cloudstream.CloudStreamAddonSync
 import mihon.feature.media.cloudstream.CloudStreamChoice
 import mihon.feature.media.core.MediaStream
 import mihon.feature.media.core.SharedStep
@@ -18,6 +20,7 @@ import mihon.feature.media.runtime.MediaOptions
 import mihon.feature.media.runtime.MediaProvider
 import mihon.feature.media.runtime.MediaSourceInfo
 import java.io.IOException
+import java.net.ConnectException
 
 /** No installed add-on serves show info for this kind of id. */
 class StremioNoMetaException(val type: String, val id: String) : IOException("No add-on has info for $type/$id")
@@ -32,10 +35,17 @@ class StremioProvider(
     private val client: StremioClient,
     private val streamTimeoutMs: Long = 15_000,
     private val subtitleTimeoutMs: Long = 12_000,
+    /** The CloudStream companion is installed and still starting (it hasn't answered its handshake yet). */
+    private val engineStarting: () -> Boolean = { false },
+    private val engineRetryMs: Long = ENGINE_RETRY_MS,
 ) : MediaProvider {
 
     override val name: String get() = StremioLibrary.sourceInfo.name
     override val info: MediaSourceInfo get() = StremioLibrary.sourceInfo
+
+    /** Add-ons served by the Yorin engine (the phone's CloudStream add-on, a Yorin Server) may collect for a minute. */
+    internal fun laneTimeoutMs(addon: InstalledAddon) =
+        if (addon.managed) maxOf(streamTimeoutMs, ENGINE_LANE_TIMEOUT_MS) else streamTimeoutMs
 
     private val metas = object : LinkedHashMap<String, StremioMeta>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, StremioMeta>?) = size > 30
@@ -89,7 +99,7 @@ class StremioProvider(
         requests.map { (addon, ref) ->
             async {
                 try {
-                    val streams = withTimeoutOrNull(streamTimeoutMs) { client.streams(addon.url, ref.type, ref.id) }
+                    val streams = withTimeoutOrNull(laneTimeoutMs(addon)) { client.streams(addon.url, ref.type, ref.id) }
                         ?: throw IOException("${addon.name} took too long")
                     addons.record(addon, null)
                     StremioStreams.offer(addon.name, streams)
@@ -101,6 +111,27 @@ class StremioProvider(
                 }
             }
         }.awaitAll().fold(StreamOffer.EMPTY, StreamOffer::plus)
+    }
+
+    /**
+     * [addon]'s streams for [ref]. Right after the app starts the CloudStream companion may not accept connections
+     * yet: an engine add-on refused while it is starting is asked again every [engineRetryMs] (the lane's own timeout
+     * ends the wait), with its address read again since the companion's port changes on every start.
+     */
+    internal suspend fun streamsAnswer(addon: InstalledAddon, ref: StremioRef): Pair<List<StremioStream>, Boolean> {
+        var current = addon
+        while (true) {
+            try {
+                return client.streamsAnswer(current.url, ref.type, ref.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val refused = e is ConnectException || current.paused || e.cause is ConnectException
+                if (!addon.key.startsWith(CloudStreamAddonSync.SCHEME) || !refused || !engineStarting()) throw e
+                delay(engineRetryMs)
+                current = addons.enabled().firstOrNull { it.key == addon.key } ?: current
+            }
+        }
     }
 
     /**
@@ -116,13 +147,13 @@ class StremioProvider(
     ): List<StreamLane> = addons.enabled()
         .filter { it.manifest.has("stream") && only?.invoke(it) != false && could(it) }
         .map { addon ->
-            StreamLane(key = "addon:${addon.url}|$keyPrefix", name = addon.name, timeoutMs = streamTimeoutMs) {
+            StreamLane(key = "addon:${addon.url}|$keyPrefix", name = addon.name, timeoutMs = laneTimeoutMs(addon)) {
                 val ref = refs.get().firstOrNull { addon.manifest.answers("stream", it.type, it.id) }
                     ?: return@StreamLane StreamOffer.EMPTY
                 try {
-                    val streams = client.streams(addon.url, ref.type, ref.id)
+                    val (streams, partial) = streamsAnswer(addon, ref)
                     addons.record(addon, null)
-                    StremioStreams.offer(addon.name, streams)
+                    StremioStreams.offer(addon.name, streams).copy(partial = partial)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -136,7 +167,7 @@ class StremioProvider(
      * Lanes for a library url (`type/id`). [chosen] (an add-on key: the CloudStream extension "Watching from" moved
      * the anime to) is asked first, even when its manifest doesn't claim the id.
      */
-    suspend fun lanes(episodeUrl: String, chosen: String? = null): List<StreamLane> {
+    suspend fun lanes(episodeUrl: String, chosen: String? = null, origin: String? = null): List<StreamLane> {
         val ref = StremioRef.parse(episodeUrl) ?: return emptyList()
         val enabled = addons.enabled()
         val pick = chosen?.let { key ->
@@ -144,13 +175,15 @@ class StremioProvider(
         }
         val answering = enabled.filter { it.manifest.answers("stream", ref.type, ref.id) }
         val pool = if (pick == null || answering.any { it.key == pick.key }) answering else answering + pick
-        val order = CloudStreamChoice.ordered(pool.map { it.key }, pick?.key)
+        // The source the title was opened from comes first, whatever the add-on order is.
+        val first = pick?.key ?: CloudStreamChoice.origin(pool.map { it.key }, origin, ref.id)
+        val order = CloudStreamChoice.ordered(pool.map { it.key }, first)
         return order.mapNotNull { key -> pool.firstOrNull { it.key == key } }.map { addon ->
-            StreamLane(key = "addon:${addon.url}|${ref.url}", name = addon.name, timeoutMs = streamTimeoutMs) {
+            StreamLane(key = "addon:${addon.url}|${ref.url}", name = addon.name, timeoutMs = laneTimeoutMs(addon)) {
                 try {
-                    val streams = client.streams(addon.url, ref.type, ref.id)
+                    val (streams, partial) = streamsAnswer(addon, ref)
                     addons.record(addon, null)
-                    StremioStreams.offer(addon.name, streams)
+                    StremioStreams.offer(addon.name, streams).copy(partial = partial)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -228,6 +261,12 @@ class StremioProvider(
         }.awaitAll().filter { it.second.isNotEmpty() }
     }
 }
+
+/** How long a lane for an add-on served by the Yorin engine waits: all-in-one extensions check dozens of sites. */
+const val ENGINE_LANE_TIMEOUT_MS = 60_000L
+
+/** How often an engine add-on that refuses connections while the companion starts is asked again. */
+const val ENGINE_RETRY_MS = 1_000L
 
 /** One catalog's results in Search. */
 data class StremioSearchSection(val addon: InstalledAddon, val catalog: StremioCatalog)
