@@ -321,7 +321,8 @@ final class LocalExtensionsHub {
         }
         runtime = .starting
         let jvm = jvm
-        let result = await Task.detached(priority: .userInitiated) { () -> Result<Void, Error> in
+        // The caller's priority: the early start at launch runs at utility, a tap on Install at its own.
+        let result = await Task.detached(priority: Task.currentPriority) { () -> Result<Void, Error> in
             Result { try jvm.start() }
         }.value
         switch result {
@@ -354,6 +355,13 @@ final class LocalExtensionsHub {
                 .error("CloudStream engine: \(error.localizedDescription, privacy: .public)")
             return nil
         }
+    }
+
+    /// The engine's own status (runtime 7 and newer); nil on an older runtime or when the VM isn't up.
+    func engineStatus() async -> LocalEngineLiveness.Status? {
+        guard case .running = runtime,
+              let data = try? await jvm.call("server.status", json: Data("{}".utf8)) else { return nil }
+        return LocalEngineLiveness.Status.parse(data)
     }
 
     /// Stops the engine and starts it again (it can die while the app is in the background, with the runtime still

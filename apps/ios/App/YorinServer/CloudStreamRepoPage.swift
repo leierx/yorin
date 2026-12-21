@@ -67,7 +67,8 @@ struct CloudStreamExtensionRow: View {
 
     private func detail(_ state: CloudStreamRepoLogic.Progress) -> String {
         if let text = state.workingText {
-            return text
+            // What the app is doing now, when it knows ("Preparing for this iPhone…"), else the action.
+            return app.yorinServer.phase[YorinServerHub.progressKey(serverID, ext.internalName)] ?? text
         }
         var parts: [String] = []
         if let language = ext.language, !language.isEmpty {

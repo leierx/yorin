@@ -34,6 +34,7 @@ final class LocalExtensionJVM: LocalExtensionHost, @unchecked Sendable {
         queue.qualityOfService = .userInitiated
         return queue
     }()
+
     private var started: Result<Void, LocalExtensionError>?
     private static let logger = Logger(subsystem: "Tachiyomi", category: "local-extensions")
 
@@ -93,7 +94,13 @@ final class LocalExtensionJVM: LocalExtensionHost, @unchecked Sendable {
     }
 
     var isStarted: Bool {
-        lock.withLock { if case .success = started { true } else { false } }
+        lock.withLock {
+            if case .success = started {
+                true
+            } else {
+                false
+            }
+        }
     }
 
     var startTimes: StartTimes? {
@@ -111,9 +118,14 @@ final class LocalExtensionJVM: LocalExtensionHost, @unchecked Sendable {
     /// be created twice in one process.
     func start() throws {
         try lock.withLock {
-            if let started { return try started.get() }
+            if let started {
+                return try started.get()
+            }
             guard let startFunction else {
-                let error = LocalExtensionError(code: "unavailable", message: "This build doesn't include the extension runtime.")
+                let error = LocalExtensionError(
+                    code: "unavailable",
+                    message: "This build doesn't include the extension runtime."
+                )
                 started = .failure(error)
                 throw error
             }
@@ -128,7 +140,10 @@ final class LocalExtensionJVM: LocalExtensionHost, @unchecked Sendable {
                 + "Version/18.0 Mobile/15E148 Safari/604.1"
             let failure = startFunction(
                 home, classPath, Self.dataDirectory.path, NSTemporaryDirectory(), agent,
-                Self.heapMegabytes(physicalMemory: ProcessInfo.processInfo.physicalMemory)
+                LocalEngineLiveness.heapMegabytes(
+                    physicalMemory: ProcessInfo.processInfo.physicalMemory,
+                    availableMemory: UInt64(max(0, os_proc_available_memory()))
+                )
             )
             if let failure {
                 let message = String(cString: failure)
@@ -139,7 +154,8 @@ final class LocalExtensionJVM: LocalExtensionHost, @unchecked Sendable {
                 throw error
             }
             started = .success(())
-            Self.logger.info("Extension runtime started: VM \(self.createTime?() ?? -1) ms, host \(self.hostTime?() ?? -1) ms")
+            Self.logger
+                .info("Extension runtime started: VM \(self.createTime?() ?? -1) ms, host \(self.hostTime?() ?? -1) ms")
         }
     }
 
@@ -154,7 +170,7 @@ final class LocalExtensionJVM: LocalExtensionHost, @unchecked Sendable {
                     }
                     let data = Data(bytes: answer, count: strlen(answer))
                     free(answer)
-                    continuation.resume(returning: try LocalExtensionAnswer.result(data))
+                    try continuation.resume(returning: LocalExtensionAnswer.result(data))
                 } catch {
                     continuation.resume(throwing: error)
                 }
@@ -176,16 +192,5 @@ final class LocalExtensionJVM: LocalExtensionHost, @unchecked Sendable {
             total += Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
         }
         return total
-    }
-}
-
-extension LocalExtensionJVM {
-    /// The VM's heap: large extensions (and converting them the first time) need more than 256 MB, and iOS lets an app
-    /// use about half the device's memory, so a 6 GB iPhone gets 768 MB and a 4 GB one 512 MB.
-    nonisolated static func heapMegabytes(physicalMemory: UInt64) -> Int64 {
-        // Reported memory is a little under the label (a 6 GB iPhone says about 5.6 GB).
-        if physicalMemory >= 5_000_000_000 { return 768 }
-        if physicalMemory >= 3_500_000_000 { return 512 }
-        return 256
     }
 }

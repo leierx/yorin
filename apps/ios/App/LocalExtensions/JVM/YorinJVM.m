@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 static JavaVM *vm;
 static jclass hostClass;
@@ -192,16 +193,20 @@ YORIN_JVM_EXPORT char *yorin_jvm_start(const char *home, const char *classPath, 
     if (home && *home) setenv("JAVA_HOME_IOS", home, 1); else unsetenv("JAVA_HOME_IOS");
     // The class path names every jar by its full path (about 80 jars with Yorin Server's CloudStream engine): sized
     // to fit, freed once the VM has copied its options.
-    char *cp = NULL, heap[32], tmp[2048], user[2048];
+    char *cp = NULL, heap[32], tmp[2048], user[2048], cpus[48];
     if (asprintf(&cp, "-Djava.class.path=%s", classPath ? classPath : "") < 0) {
         pthread_mutex_unlock(&startLock);
         return copy("could not build the class path");
     }
     snprintf(heap, sizeof heap, "-Xmx%lldm", (long long)(heapMegabytes > 0 ? heapMegabytes : 160));
+    // The VM's own count of processors on iOS can be 1, which leaves extension conversion on one core: tell it how
+    // many the device really has (6 on recent iPhones). Conversion uses up to 4 of them.
+    long online = sysconf(_SC_NPROCESSORS_ONLN);
+    snprintf(cpus, sizeof cpus, "-XX:ActiveProcessorCount=%ld", online > 0 ? online : 1);
     snprintf(tmp, sizeof tmp, "-Djava.io.tmpdir=%s", tmpDir);
     snprintf(user, sizeof user, "-Duser.home=%s", dataDir);
     JavaVMOption options[] = {
-        {heap}, {"-XX:+UseSerialGC"}, {"-Xss2m"}, {"-Xrs"}, {cp}, {tmp}, {user},
+        {heap}, {cpus}, {"-XX:+UseSerialGC"}, {"-Xss2m"}, {"-Xrs"}, {cp}, {tmp}, {user},
         {"-Dfile.encoding=UTF-8"}, {"-Djava.awt.headless=true"},
         // Extensions are Android dex converted to JVM classes; ART never runs the JVM verifier on them, and its type
         // inference rejects some correct converted code ("VerifyError: Bad type on operand stack", e.g. a class whose

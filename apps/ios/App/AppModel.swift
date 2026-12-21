@@ -98,6 +98,7 @@ final class AppModel {
         mediaTracking.readSyncMode = { [weak tracking] in tracking?.options.readSyncMode ?? .ask }
         suwayomi.onChange = { [weak self] in await self?.refreshSources() }
         yorinServer.startOnThisIPhone = { [weak self] in await self?.localExtensions.startCloudStream() }
+        yorinServer.statusOnThisIPhone = { [weak self] in await self?.localExtensions.engineStatus() }
         yorinServer.restartOnThisIPhone = { [weak self] in await self?.localExtensions.restartCloudStream() }
         yorinServer.engineOnThisIPhone = { [weak self] in self?.localExtensions.noAnswerEngine ?? .off }
         yorinServer.attach(suwayomi: suwayomi) { [media] in media.stremio }

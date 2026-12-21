@@ -75,6 +75,7 @@ enum YorinServerConnectError: LocalizedError, Equatable {
 /// Stremio add-on. A server that stops answering keeps its sources and add-ons, shown as Paused.
 @MainActor
 @Observable
+// swiftlint:disable:next type_body_length
 final class YorinServerHub {
     private enum Keys {
         static let servers = "yorin.servers"
@@ -178,7 +179,9 @@ final class YorinServerHub {
             return YorinServerRules.Urls(baseUrl: server.url, token: token).suwayomiBase
         }
         guard !servers.isEmpty else { return }
-        Task {
+        // Low priority: the engine (and its start-up, about a second or two of VM and host) is ready by the time the
+        // first install is tapped, without competing with the first frame.
+        Task(priority: .utility) {
             // The on-iPhone engine answers only once the runtime runs it.
             if servers.contains(where: \.isOnThisIPhone) {
                 _ = await connectOnThisIPhone()
@@ -194,11 +197,35 @@ final class YorinServerHub {
     /// Stops and starts the engine on this iPhone again, set by the app.
     @ObservationIgnored var restartOnThisIPhone: (@MainActor () async -> (url: String, token: String)?)?
 
+    /// The engine's `server.status` (nil on runtime 6 and older), set by the app.
+    @ObservationIgnored var statusOnThisIPhone: (@MainActor () async -> LocalEngineLiveness.Status?)?
+
+    /// The last status read, for the version line.
+    private(set) var engineStatus: LocalEngineLiveness.Status?
+
     /// Where the engine on this iPhone stands, set by the app; for the message when it doesn't answer.
     @ObservationIgnored var engineOnThisIPhone: (@MainActor () -> YorinServerNoAnswer.Engine)?
 
     /// Rows whose last failure was an engine on this iPhone that stopped: they offer Restart.
     private(set) var restartable: Set<String> = []
+
+    /// What a running row is doing now ("Starting the engine…", "Preparing for this iPhone…", "Loading…").
+    private(set) var phase: [String: String] = [:]
+
+    /// True once a restart of the engine on this iPhone didn't bring it back: the VM can't be created twice in one
+    /// process, so the only way out is to close Yorin. Said once; no more restarts until the engine answers again.
+    private(set) var needsRelaunch = false
+
+    /// Consecutive unanswered checks of the engine on this iPhone while nothing ran (`LocalEngineLiveness`).
+    @ObservationIgnored private var engineMisses = 0
+
+    /// An install, update or removal on the engine on this iPhone is running: it may be slow to answer.
+    var engineBusy: Bool {
+        servers.contains { record in
+            record.isOnThisIPhone && progress
+                .contains { $0.key.hasPrefix("\(record.serverID)|") && $0.value.workingText != nil }
+        }
+    }
 
     /// The CloudStream engine on this iPhone as a connected server ("This iPhone"): started and paired on first use.
     func connectOnThisIPhone() async -> YorinServerRecord? {
@@ -326,9 +353,16 @@ final class YorinServerHub {
         defer { checking.remove(serverID) }
         let token = Self.token(serverID)
         var check = await client.check(baseUrl: record.url, token: token, savedRemoteId: record.remoteID)
-        // The engine on this iPhone runs only while the app does: start it (a no-op when it runs) and ask again.
-        if check.state != .connected, record.isOnThisIPhone, let startOnThisIPhone, await startOnThisIPhone() != nil {
-            check = await client.check(baseUrl: record.url, token: token, savedRemoteId: record.remoteID)
+        // The engine on this iPhone runs only while the app does: start it (a no-op when it runs) and ask again,
+        // a few times with a pause: it is slow while it converts an extension, and a verdict of "stopped" needs
+        // several misses (`LocalEngineLiveness`).
+        if check.state != .connected, record.isOnThisIPhone {
+            let again = await recheckEngineOnThisIPhone(record, token: token)
+            guard let again else { return }
+            check = again
+        } else if record.isOnThisIPhone, let statusOnThisIPhone, let status = await statusOnThisIPhone() {
+            // A cheap call that never blocks: keeps the runtime number on the page current
+            engineStatus = status
         }
         let newState: YorinServerRules.State = token == nil ? .needsToken : check.state
         update(serverID) {
@@ -383,13 +417,15 @@ final class YorinServerHub {
 
     // MARK: CloudStream (as Stremio add-ons)
 
-    /// Each extension that loaded becomes a managed add-on; the ones the server no longer lists are removed.
-    private func syncAddons(_ serverID: Int64, urls: YorinServerRules.Urls) async {
-        guard let stremio = stremioProvider?(), let record = server(serverID),
+    /// Each extension that loaded becomes a managed add-on; the ones the server no longer lists are removed. With
+    /// `only`, just that extension's add-on is fetched and installed (an install or update changes one add-on, so
+    /// the others' manifests are not asked again); the removal pass still looks at the whole list. The map is
+    /// changed in place, so installs that finish together don't overwrite each other's entries.
+    private func syncAddons(_ serverID: Int64, urls: YorinServerRules.Urls, only: String? = nil) async {
+        guard let stremio = stremioProvider?(), server(serverID) != nil,
               let list = try? await client.addons(urls) else { return }
         await stremio.start()
-        var map = record.addons
-        for item in list {
+        for item in list where only == nil || item.internalName == only {
             let manifestURL = urls.manifestUrl(item.internalName)
             guard let manifest = try? await stremio.client.manifest(url: manifestURL) else { continue }
             do {
@@ -400,17 +436,16 @@ final class YorinServerHub {
             let rowKey = StremioSecrets.isSecret(
                 manifestURL: manifestURL, configurable: manifest.configurable
             ) ? StremioSecrets.placeholderKey(for: manifestURL) : manifestURL
-            if let stale = map[urls.addonKey(item.internalName)], stale != rowKey {
+            if let stale = server(serverID)?.addons[urls.addonKey(item.internalName)], stale != rowKey {
                 await removeAddon(stale)
             }
-            map[urls.addonKey(item.internalName)] = rowKey
+            update(serverID) { $0.addons[urls.addonKey(item.internalName)] = rowKey }
         }
         let wanted = Set(list.map { urls.addonKey($0.internalName) })
-        for (key, rowKey) in map where !wanted.contains(key) {
+        for (key, rowKey) in server(serverID)?.addons ?? [:] where !wanted.contains(key) {
             await removeAddon(rowKey)
-            map[key] = nil
+            update(serverID) { $0.addons[key] = nil }
         }
-        update(serverID) { $0.addons = map }
     }
 
     private func removeAddon(_ rowKey: String) async {
@@ -491,7 +526,12 @@ final class YorinServerHub {
     /// elsewhere. Other errors keep their own text.
     func describe(_ error: Error, server record: YorinServerRecord) -> YorinServerNoAnswer.Message {
         guard YorinServerNoAnswer.isNoAnswer(error) else {
-            return YorinServerNoAnswer.Message(text: error.localizedDescription, canRestart: false)
+            return YorinServerNoAnswer.Message(
+                text: LocalEngineLiveness.friendly(error.localizedDescription), canRestart: false
+            )
+        }
+        if record.isOnThisIPhone, needsRelaunch {
+            return YorinServerNoAnswer.Message(text: LocalEngineLiveness.relaunchText, canRestart: false)
         }
         return YorinServerNoAnswer.message(
             isOnThisIPhone: record.isOnThisIPhone, serverName: record.name,
@@ -502,8 +542,14 @@ final class YorinServerHub {
     /// Stops the engine on this iPhone and starts it again, then pairs with it; false when it didn't come up.
     @discardableResult
     func restartEngineOnThisIPhone() async -> Bool {
-        guard let restartOnThisIPhone, let started = await restartOnThisIPhone() else { return false }
-        return await (try? connect(baseUrl: started.url, token: started.token, remoteID: nil)) != nil
+        guard !needsRelaunch, let restartOnThisIPhone, let started = await restartOnThisIPhone() else { return false }
+        let ok = await (try? connect(baseUrl: started.url, token: started.token, remoteID: nil)) != nil
+        // Asked once, and it still doesn't answer: don't loop, say how to get out.
+        needsRelaunch = !ok
+        if ok {
+            engineMisses = 0
+        }
+        return ok
     }
 
     /// Installs, updates or removes one extension with its progress on the row; failures stay on the row. On this
@@ -516,6 +562,7 @@ final class YorinServerHub {
         let key = Self.progressKey(serverID, ext.internalName)
         progress[key] = .working(action)
         restartable.remove(key)
+        defer { phase[key] = nil }
         func perform() async throws {
             if action == .remove {
                 try await uninstall(record, extension: ext)
@@ -525,8 +572,13 @@ final class YorinServerHub {
         }
         do {
             if record.isOnThisIPhone, let startOnThisIPhone {
+                phase[key] = "Starting the engine…"
                 _ = await startOnThisIPhone()
             }
+            phase[key] = action == .remove ? nil : record.isOnThisIPhone
+                ? "Preparing for this iPhone…" : "Downloading…"
+            let watcher = watchPhase(key: key, internalName: ext.internalName, onThisIPhone: record.isOnThisIPhone)
+            defer { watcher?.cancel() }
             do {
                 try await perform()
             } catch where record.isOnThisIPhone && YorinServerNoAnswer.isNoAnswer(error) {
@@ -661,13 +713,14 @@ final class YorinServerHub {
     func install(_ record: YorinServerRecord, repoUrl: String, extension ext: YorinServerExtension) async throws {
         guard let urls = urls(record) else { throw YorinServerConnectError.state(.needsToken) }
         try await client.install(urls, repoUrl: repoUrl, internalName: ext.internalName, update: ext.isInstalled)
-        await syncAddons(record.serverID, urls: urls)
+        phase[Self.progressKey(record.serverID, ext.internalName)] = "Loading…"
+        await syncAddons(record.serverID, urls: urls, only: ext.internalName)
     }
 
     func uninstall(_ record: YorinServerRecord, extension ext: YorinServerExtension) async throws {
         guard let urls = urls(record) else { throw YorinServerConnectError.state(.needsToken) }
         try await client.uninstall(urls, internalName: ext.internalName)
-        await syncAddons(record.serverID, urls: urls)
+        await syncAddons(record.serverID, urls: urls, only: ext.internalName)
     }
 
     // MARK: Managed add-ons
@@ -837,6 +890,14 @@ final class YorinServerHub {
 
 /// The English text behind each message key of the fixtures (`yorinServer.state.*`, `yorinServer.engine.*`).
 enum YorinServerText {
+    /// The status line; the engine on this iPhone isn't a server on a network, so it never says "this network".
+    static func state(_ state: YorinServerRules.State, onThisIPhone: Bool) -> String {
+        if onThisIPhone, state == .unreachable {
+            return LocalEngineLiveness.unreachableOnThisIPhone
+        }
+        return Self.state(state)
+    }
+
     static func state(_ state: YorinServerRules.State) -> String {
         switch state {
         case .connected: "Connected"
@@ -898,6 +959,66 @@ struct CloudStreamNotice: Equatable, Identifiable {
         case .install: "\(name) installed. Find it in Browse."
         case .update: "\(name) updated."
         case .remove: "\(name) removed."
+        }
+    }
+}
+
+private extension YorinServerHub {
+    /// The engine on this iPhone didn't answer: start it (a no-op when it runs) and ask again a few times with a
+    /// pause, since it is slow while it converts an extension and "stopped" needs several misses
+    /// (`LocalEngineLiveness`). Nil when the row should stay as it is (busy, or not yet enough misses).
+    func recheckEngineOnThisIPhone(_ record: YorinServerRecord, token: String?) async -> YorinServerCheck? {
+        if let statusOnThisIPhone, let status = await statusOnThisIPhone() {
+            engineStatus = status
+            switch LocalEngineLiveness.action(for: status) {
+            case .working: return nil
+            case .rebind: _ = await restartEngineOnThisIPhone()
+            case .none: break
+            }
+        } else if let startOnThisIPhone {
+            _ = await startOnThisIPhone()
+        }
+        var check = await client.check(baseUrl: record.url, token: token, savedRemoteId: record.remoteID)
+        for delay in LocalEngineLiveness.retryDelays where check.state != .connected {
+            try? await Task.sleep(for: delay)
+            check = await client.check(baseUrl: record.url, token: token, savedRemoteId: record.remoteID)
+        }
+        switch LocalEngineLiveness.verdict(
+            answered: check.state == .connected, busy: engineBusy, previousMisses: engineMisses
+        ) {
+        case .alive:
+            engineMisses = 0
+            needsRelaunch = false
+        case .working:
+            return nil
+        case let .suspect(misses):
+            engineMisses = misses
+            if record.parsedState == .connected {
+                return nil
+            }
+        case .stopped:
+            engineMisses = LocalEngineLiveness.missesBeforeStopped
+        }
+        return check
+    }
+}
+
+private extension YorinServerHub {
+    /// While an action runs on the engine on this iPhone, asks its status every 1.5 s (a call that never blocks) and
+    /// shows the phase it reports on the row; nothing runs otherwise. Nil without a status (runtime 6).
+    func watchPhase(key: String, internalName: String, onThisIPhone: Bool) -> Task<Void, Never>? {
+        guard onThisIPhone, let statusOnThisIPhone else { return nil }
+        return Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(1500))
+                guard !Task.isCancelled, let status = await statusOnThisIPhone(), let self else { return }
+                engineStatus = status
+                if progress[key]?.workingText != nil,
+                   status.extensionName == nil || status.extensionName == internalName,
+                   let text = status.phaseText {
+                    phase[key] = text
+                }
+            }
         }
     }
 }
