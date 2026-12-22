@@ -893,6 +893,20 @@ internal val notesByVersion: List<Pair<Int, List<Highlight>>> = listOf(
             MR.strings.whats_new_90_addon,
         ),
     ),
+    91 to listOf(
+        Highlight(
+            MaterialSymbols.Rounded.Storage,
+            Color(0xFF007AFF),
+            MR.strings.whats_new_91_categories_title,
+            MR.strings.whats_new_91_categories,
+        ),
+        Highlight(
+            MaterialSymbols.Rounded.Movie,
+            Color(0xFFFF9500),
+            MR.strings.whats_new_91_library_title,
+            MR.strings.whats_new_91_library,
+        ),
+    ),
 )
 
 /** The notes to show: every release after [sinceVersion] (so a skipped update isn't missed), else the latest. */

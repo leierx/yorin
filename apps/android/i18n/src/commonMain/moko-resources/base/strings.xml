@@ -3415,6 +3415,10 @@
     <string name="whats_new_90_other">Titles from CloudStream extensions now find streams from your other sources too, such as Stremio add-ons and plugins. Sources that can\'t be asked are left out instead of showing Failed.</string>
     <string name="whats_new_90_addon_title">CloudStream add-on 1.0.3</string>
     <string name="whats_new_90_addon">The CloudStream add-on updates to 1.0.3, and Yorin offers it.</string>
+    <string name="whats_new_91_categories_title">Categories per mode</string>
+    <string name="whats_new_91_categories">In Anime, Movies &amp; TV and Novels, Categories (More and Settings › Library) now shows and edits that mode\'s own categories instead of the manga ones. Novels get their own category editor.</string>
+    <string name="whats_new_91_library_title">Library settings fit the mode</string>
+    <string name="whats_new_91_library">Settings › Library hides options that only apply to manga.</string>
     <string name="whats_new_83_cloudstream_title">CloudStream extensions</string>
     <string name="whats_new_83_cloudstream">Add a CloudStream repository and Yorin offers to install the Yorin CloudStream add-on. Backups keep your CloudStream repositories and extensions.</string>
     <string name="whats_new_83_stremio_title">Import from Stremio</string>

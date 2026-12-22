@@ -21,6 +21,7 @@ import eu.kanade.presentation.category.components.CategoryCreateDialog
 import eu.kanade.presentation.category.components.CategoryDeleteDialog
 import eu.kanade.presentation.category.components.CategoryRenameDialog
 import eu.kanade.presentation.util.Screen
+import mihon.feature.media.ui.MediaMode
 import eu.kanade.tachiyomi.ui.category.CategoryDialog
 import eu.kanade.tachiyomi.ui.category.CategoryScreenState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -87,6 +88,22 @@ class MediaCategoriesViewModel(private val repository: MediaCategoryRepository) 
         (it as? CategoryScreenState.Success)?.copy(dialog = dialog)
             ?: it
     }
+}
+
+/** Anime and Movies & TV keep their categories in the media store; Manga uses the manga list, Novels their own. */
+fun MediaMode.usesMediaCategories(): Boolean = isMedia
+
+/** Novels keep their categories in the novel store. */
+fun MediaMode.usesNovelCategories(): Boolean = this == MediaMode.NOVELS
+
+/** Only Manga has the manga category list (default category, per-category display); other modes hide those items. */
+fun MediaMode.usesMangaCategories(): Boolean = !usesMediaCategories() && !usesNovelCategories()
+
+/** The categories editor for [mode]; each store has its own editor, so modes must not share one. */
+fun categoriesScreenFor(mode: MediaMode): Screen = when {
+    mode.usesMediaCategories() -> MediaCategoriesScreen()
+    mode.usesNovelCategories() -> NovelCategoriesScreen()
+    else -> eu.kanade.tachiyomi.ui.category.CategoryScreen()
 }
 
 /** Library › Edit categories in a media mode: the manga screen's list, dialogs and drag to reorder. */

@@ -19,11 +19,13 @@ import eu.kanade.presentation.category.visualName
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.widget.TriStateListDialog
 import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
-import eu.kanade.tachiyomi.ui.category.CategoryScreen
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import mihon.feature.library.CategoryLayout
 import mihon.feature.library.LibrarySectionsScreen
+import mihon.feature.media.ui.library.categoriesScreenFor
+import mihon.feature.media.ui.library.usesMangaCategories
+import mihon.feature.media.ui.rememberMediaMode
 import mihon.feature.sourcehealth.SourceHealthScreen
 import mihon.feature.sourcehealth.SourceHealthWorker
 import mihon.feature.updatepreview.UpdatePreviewScreen
@@ -57,13 +59,17 @@ object SettingsLibraryScreen : SearchableSettings {
         val libraryPreferences = remember { context.appGraph.libraryPreferences }
         val allCategories by getCategories.subscribe().collectAsState(initial = emptyList())
 
-        return listOf(
+        val manga = rememberMediaMode().usesMangaCategories()
+
+        // Update categories, smart update, source health, series page and chapter behaviour are manga-only: the
+        // Anime, Movies & TV and Novels update jobs have no category include/exclude, so those modes hide them.
+        return listOfNotNull(
             getCategoriesGroup(LocalNavigator.currentOrThrow, allCategories, libraryPreferences),
-            getGlobalUpdateGroup(allCategories, libraryPreferences),
-            getSourceHealthGroup(LocalNavigator.currentOrThrow),
+            getGlobalUpdateGroup(allCategories, libraryPreferences, manga),
+            getSourceHealthGroup(LocalNavigator.currentOrThrow).takeIf { manga },
             getTitlesGroup(libraryPreferences),
-            getSeriesPageGroup(libraryPreferences),
-            getBehaviorGroup(libraryPreferences),
+            getSeriesPageGroup(libraryPreferences).takeIf { manga },
+            getBehaviorGroup(libraryPreferences).takeIf { manga },
         )
     }
 
@@ -75,6 +81,7 @@ object SettingsLibraryScreen : SearchableSettings {
     ): Preference.PreferenceGroup {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
+        val mode = rememberMediaMode()
         val userCategoriesCount = allCategories.filterNot(Category::isSystemCategory).size
 
         // For default category
@@ -88,12 +95,12 @@ object SettingsLibraryScreen : SearchableSettings {
             preferenceItems = listOf(
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.action_edit_categories),
-                    subtitle = pluralStringResource(
-                        MR.plurals.num_categories,
-                        count = userCategoriesCount,
-                        userCategoriesCount,
-                    ),
-                    onClick = { navigator.push(CategoryScreen()) },
+                    subtitle = if (mode.usesMangaCategories()) {
+                        pluralStringResource(MR.plurals.num_categories, count = userCategoriesCount, userCategoriesCount)
+                    } else {
+                        null
+                    },
+                    onClick = { navigator.push(categoriesScreenFor(mode)) },
                 ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.library_sections),
@@ -109,6 +116,7 @@ object SettingsLibraryScreen : SearchableSettings {
                     preference = libraryPreferences.defaultCategory,
                     entries = ids.zip(labels).toMap(),
                     title = stringResource(MR.strings.default_category),
+                    visible = mode.usesMangaCategories(),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = libraryPreferences.categorizedDisplaySettings,
@@ -130,6 +138,7 @@ object SettingsLibraryScreen : SearchableSettings {
     private fun getGlobalUpdateGroup(
         allCategories: List<Category>,
         libraryPreferences: LibraryPreferences,
+        manga: Boolean,
     ): Preference.PreferenceGroup {
         val context = LocalContext.current
         val navigator = LocalNavigator.currentOrThrow
@@ -206,6 +215,7 @@ object SettingsLibraryScreen : SearchableSettings {
                         excluded = excluded,
                     ),
                     onClick = { showCategoriesDialog = true },
+                    visible = manga,
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = libraryPreferences.autoUpdateMetadata,
@@ -222,11 +232,13 @@ object SettingsLibraryScreen : SearchableSettings {
                         MANGA_TRACKER_FINISHED to stringResource(MR.strings.update_preview_pref_tracker_finished),
                     ),
                     title = stringResource(MR.strings.pref_library_update_smart_update),
+                    visible = manga,
                 ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.update_preview_title),
                     subtitle = stringResource(MR.strings.update_preview_pref_summary),
                     onClick = { navigator.push(UpdatePreviewScreen()) },
+                    visible = manga,
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = libraryPreferences.newShowUpdatesCount,
