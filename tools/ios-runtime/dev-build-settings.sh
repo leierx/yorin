@@ -9,6 +9,8 @@
 #   <target>/include  jni.h, jni_md.h                           (out-<target>/include)
 #   <target>/home     java.home, bundled as Yorin.app/lib       (out-<target>/home)
 #   <target>/jars     the extension host and its dependencies   (yorin-server: ./gradlew :extension-host:iosClasspath)
+#   <target>/wasm     optional: converter.wasm, converter.wasm-runtime.js, host-table.txt (the WebAssembly converter),
+#                     bundled as Yorin.app/wasm and zipped by package.sh as wasm/
 #
 # `dev-build-settings.sh <target> --release` is --download without the development key.
 # `dev-build-settings.sh <target> --download` links the VM but doesn't bundle its files, so the app downloads them

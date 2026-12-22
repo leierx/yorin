@@ -3,7 +3,8 @@ import SwiftUI
 
 /// The source picker for add-on streams (`docs/stream-picker.md`): filter chips, the Best match row, then each add-on
 /// as a group of its best three streams with "Show all N" (title = quality, subtitle = the add-on's own line), a
-/// search field in groups of more than 30. Under the add-ons: "Trailers and links", then the quiet hidden-torrents line.
+/// search field in groups of more than 30. Under the add-ons: "Trailers and links", then the quiet hidden-torrents
+/// line.
 ///
 /// It never waits for every provider (`StreamLookup`): each add-on or plugin is a row with a spinner until it answers,
 /// its streams appear the moment it does, "Still searching: …" names the ones left, and one that takes too long shows
@@ -21,6 +22,8 @@ struct StremioStreamPicker: View {
     let lookupKey: String
     /// The providers to ask (add-ons, then plugins).
     let jobs: () async -> [StreamProviderJob]
+    /// The provider (add-on manifest URL) the title was opened from: listed first, whatever order the others answer in.
+    var originID: String?
     /// Anime: each stream shows its Sub/Dub (read from the release text).
     var showsKind = false
     /// Season and episode, to find the episode's file in a season pack torrent.
@@ -59,10 +62,15 @@ struct StremioStreamPicker: View {
                     availability: torrentAvailability,
                     torBoxCached: torBoxCached
                 )
-                let groups = StremioStreamGroups.groups(
-                    playable: result.playable,
-                    torrents: torrentState.torrents,
-                    torbox: torrentState.torbox
+                let originName = lookup.rows.first { $0.id == originID }?.name
+                let groups = StreamLookup.pinned(
+                    StremioStreamGroups.groups(
+                        playable: result.playable,
+                        torrents: torrentState.torrents,
+                        torbox: torrentState.torbox
+                    ),
+                    id: originName,
+                    key: \.name
                 )
                 if !groups.isEmpty {
                     streamSections(groups, all: result.streams)
@@ -138,6 +146,7 @@ struct StremioStreamPicker: View {
                 torrentAvailability = purpose == .download ? .off : TorrentStreaming.shared.availability
                 freeBytes = TorrentStreaming.shared.freeSpace()
                 let made = await StreamLookup.shared(key: lookupKey, jobs: jobs)
+                made.originID = originID
                 made.start()
                 lookup = made
             }
@@ -175,7 +184,7 @@ struct StremioStreamPicker: View {
     /// line for the ones that had nothing.
     @ViewBuilder
     private func providerRows(_ lookup: StreamLookup) -> some View {
-        let waiting = lookup.rows.filter { $0.state == .searching || lookup.failures.map(\.id).contains($0.id) }
+        let waiting = lookup.orderedRows.filter { $0.state == .searching || lookup.failures.map(\.id).contains($0.id) }
         if !waiting.isEmpty {
             Section {
                 ForEach(waiting) { row in
@@ -213,7 +222,11 @@ struct StremioStreamPicker: View {
             .themedRows()
         }
         let empty = lookup.rows.filter {
-            if case let .answered(answer) = $0.state { answer.isEmpty && answer.problems.isEmpty } else { false }
+            if case let .answered(answer) = $0.state {
+                answer.isEmpty && answer.problems.isEmpty
+            } else {
+                false
+            }
         }
         if !empty.isEmpty, lookup.isFinished {
             Section {} footer: {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Packages the extension runtime as the signed download the app fetches (docs/ios-on-device-extensions.md):
-# one zip per target with home/ (java.home) and jars/ (the extension host), a manifest with each zip's size and
+# one zip per target with home/ (java.home), jars/ (the extension host) and, from runtime 8, wasm/ (the WebAssembly converter: converter.wasm, converter.wasm-runtime.js, host-table.txt), a manifest with each zip's size and
 # SHA-256, and runtime.json, that manifest signed with Ed25519 (sign-manifest.swift).
 #
 #   package.sh <version> <output folder> [key file]
@@ -31,10 +31,12 @@ for target in ${YORIN_RUNTIME_TARGETS:-device simulator}; do
   zip="yorin-ios-runtime-$target-$version.zip"
   rm -f "$out/$zip"
   # Deflated, no extra attributes; the app's unzip (SourceRuntime ZipArchive) reads stored and deflated entries.
-  (cd "$root/$target" && zip -q -r -X -9 "$out/$zip" home jars)
+  parts=(home jars)
+  [ -f "$root/$target/wasm/converter.wasm" ] && parts+=(wasm)
+  (cd "$root/$target" && zip -q -r -X -9 "$out/$zip" "${parts[@]}")
   size=$(stat -f %z "$out/$zip")
   sha=$(shasum -a 256 "$out/$zip" | cut -d' ' -f1)
-  installed=$(( $(du -sk "$root/$target/home" "$root/$target/jars" | awk '{s+=$1} END {print s}') * 1024 ))
+  installed=$(( $(du -sk "$root/$target/home" "$root/$target/jars" $([ -d "$root/$target/wasm" ] && echo "$root/$target/wasm") | awk '{s+=$1} END {print s}') * 1024 ))
   entries="$entries${entries:+,}\"$target\":{\"url\":\"$zip\",\"size\":$size,\"sha256\":\"$sha\",\"installedSize\":$installed}"
   echo "$target: $zip $(( size / 1000000 )) MB"
 done

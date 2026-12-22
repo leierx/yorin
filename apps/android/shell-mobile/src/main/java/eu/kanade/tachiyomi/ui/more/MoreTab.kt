@@ -10,7 +10,6 @@ import cafe.adriel.voyager.navigator.tab.TabOptions
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.more.MoreScreen
 import eu.kanade.presentation.util.Tab
-import eu.kanade.tachiyomi.ui.category.CategoryScreen
 import eu.kanade.tachiyomi.ui.download.DownloadQueueScreen
 import eu.kanade.tachiyomi.ui.setting.SettingsScreen
 import eu.kanade.tachiyomi.ui.stats.StatsScreen
@@ -19,6 +18,8 @@ import mihon.feature.account.AccountSettingsScreen
 import mihon.feature.account.FriendsScreen
 import mihon.feature.friends.ui.ArenaScreen
 import mihon.feature.media.download.ui.MediaDownloadsScreen
+import mihon.feature.media.ui.library.categoriesScreenFor
+import mihon.feature.media.ui.rememberMediaMode
 import mihon.feature.transfer.SendToTvScreen
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.Settings
@@ -41,6 +42,7 @@ data object MoreTab : Tab {
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val viewModel = metroViewModel<MoreViewModel>()
+        val mode = rememberMediaMode()
         val downloadQueueState by viewModel.downloadQueueState.collectAsState()
         MoreScreen(
             downloadQueueStateProvider = { downloadQueueState },
@@ -50,7 +52,7 @@ data object MoreTab : Tab {
             onIncognitoModeChange = { viewModel.incognitoMode = it },
             onClickDownloadQueue = { navigator.push(DownloadQueueScreen) },
             onClickMediaDownloads = { navigator.push(MediaDownloadsScreen()) },
-            onClickCategories = { navigator.push(CategoryScreen()) },
+            onClickCategories = { navigator.push(categoriesScreenFor(mode)) },
             onClickStats = { navigator.push(StatsScreen()) },
             onClickLeague = { navigator.push(ArenaScreen()) }.takeIf { friendsConfigured },
             onClickSettings = { navigator.push(SettingsScreen(it)) },

@@ -24,6 +24,7 @@ extension MediaDetailModel {
         }
         let meta = answer.meta
         stremioMeta = CinemetaMeta(stremio: meta)
+        stremioOriginURL = answer.addonKey.flatMap { key in hub.addons.first { $0.key == key }?.ref.manifestURL }
         let types = answer.addonKey.flatMap { app.yorinServer.extensionTypes(forAddon: $0) }
         do {
             let result = try await StremioEntryStore.store(
@@ -68,6 +69,8 @@ extension MediaDetailModel {
         mediaID: Int64?,
         title: String,
         cinemetaTMDB: Int? = nil,
+        cinemetaIMDb: String? = nil,
+        year: Int? = nil,
         prefersRemembered: Bool = true
     ) -> (loader: MediaPlaybackBuilder.StreamLoader, rest: @Sendable (String) async -> [MediaStream]) {
         let loader: MediaPlaybackBuilder.StreamLoader = { url, _ in
@@ -79,6 +82,8 @@ extension MediaDetailModel {
                     mediaID: mediaID,
                     title: title,
                     tmdb: cinemetaTMDB,
+                    imdb: cinemetaIMDb,
+                    year: year,
                     ref: ref
                 )
                 await live.firstPlayable()
@@ -100,6 +105,8 @@ extension MediaDetailModel {
                     mediaID: mediaID,
                     title: title,
                     tmdb: cinemetaTMDB,
+                    imdb: cinemetaIMDb,
+                    year: year,
                     ref: ref
                 )
                 await live.finished()
@@ -127,6 +134,8 @@ extension MediaDetailModel {
         mediaID: Int64?,
         title: String,
         tmdb: Int?,
+        imdb: String?,
+        year: Int?,
         ref: StremioRef
     ) async -> StreamLookup {
         await StreamLookup.shared(key: stremioLookupKey(entryURL: entryURL, ref: ref)) {
@@ -135,6 +144,10 @@ extension MediaDetailModel {
                 ref: ref,
                 mediaID: mediaID,
                 cinemetaTMDB: tmdb,
+                cinemetaIMDb: imdb,
+                titleKey: entryURL,
+                name: title,
+                year: year,
                 season: nil,
                 number: 1,
                 entryURL: entryURL

@@ -167,6 +167,13 @@ class MediaPreferences(
     fun watchExtension(mediaKey: String): Preference<String> =
         preferenceStore.getString(Preference.appStateKey("pref_media_watch_extension_${mediaKey.hashCode()}"), "")
 
+    /**
+     * The add-on (key) a Stremio title was opened from, kept with the entry's key: its stream lane is listed first.
+     * App state: backups don't carry it.
+     */
+    fun originAddon(mediaKey: String): Preference<String> =
+        preferenceStore.getString(Preference.appStateKey("pref_media_origin_addon_${mediaKey.hashCode()}"), "")
+
     /** The scope last searched in; Search opened from outside a section (TV Home, Library) starts there. */
     val searchScope: Preference<SearchScope> = preferenceStore.getEnum("pref_media_search_scope", SearchScope.ALL)
 

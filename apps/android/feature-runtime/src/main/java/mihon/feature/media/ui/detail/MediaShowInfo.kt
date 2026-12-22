@@ -95,6 +95,10 @@ class MediaShowInfo(network: NetworkHelper, private val tvTrackers: TvTrackers) 
     suspend fun cinemetaImdb(titles: List<String>, year: Int?, movie: Boolean): String? =
         cinemeta.searchImdb(titles, year, movie)
 
+    /** Cinemeta's IMDb id for a title by a close match on name and year ([CinemetaClient.searchClose]). */
+    suspend fun cinemetaClose(title: String, year: Int?, movie: Boolean): String? =
+        cinemeta.searchClose(title, year, movie)
+
     private suspend fun aniZip(anilistId: Long?, malId: Long?): Map<Int, EpisodeExtra> =
         aniZipJson(anilistId, malId)?.let(EpisodeExtras::fromAniZip).orEmpty()
 

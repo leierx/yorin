@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transformWhile
+import logcat.LogPriority
 import mihon.app.di.appGraph
 import mihon.core.metro.AppCoroutineScope
 import mihon.domain.source.health.SourceOperation
@@ -52,6 +53,7 @@ import mihon.feature.media.nuvio.NuvioTitles
 import mihon.feature.media.runtime.MediaOptions
 import mihon.feature.media.stremio.AnimeStremio
 import mihon.feature.media.stremio.AnimeStremioBridge
+import mihon.feature.media.stremio.EngineTitleIds
 import mihon.feature.media.stremio.KitsuMappingClient
 import mihon.feature.media.stremio.StremioRef
 import mihon.feature.media.switcher.MediaSourceSwitcher
@@ -72,6 +74,7 @@ import shiori.domain.media.model.MediaSources
 import shiori.domain.media.repository.MediaEpisodeRepository
 import shiori.domain.media.repository.MediaRepository
 import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import java.io.IOException
 import eu.kanade.tachiyomi.ui.main.AppIntents as MainActivity
@@ -199,6 +202,7 @@ class MediaPlaybackLauncher(
             MediaSources.STREMIO_ID -> providers.stremio.lanes(
                 url,
                 chosen = preferences.watchExtension(mediaKey(media)).get().ifBlank { null },
+                origin = preferences.originAddon(mediaKey(media)).get().ifBlank { null },
             )
             MediaSources.ANILIST_ID -> providers.anilist.lanes(url, options)
             else -> {
@@ -221,8 +225,10 @@ class MediaPlaybackLauncher(
             // A Stremio title that is anime (docs/stremio-anime-detect.md): its add-ons and plugins as a Stremio
             // title, plus the anime sources matched through AniList.
             val movie = StremioRef.parse(media.url)?.type == "movie"
+            val engine = engineIds(media)
             stremioAnimeLanes(media, episode, movie, options) +
-                pluginLanes(media, episode, if (movie) MediaKind.MOVIE else MediaKind.TV)
+                pluginLanes(media, episode, if (movie) MediaKind.MOVIE else MediaKind.TV, engine) +
+                engineAddonLanes(media, episode, movie, engine)
         } else if (media.kind == MediaKind.ANIME) {
             val ids = SharedStep { animeIds(media, episode, season) }
             // A Stremio title's add-ons are already its source.
@@ -239,7 +245,9 @@ class MediaPlaybackLauncher(
                 lane.map { AnimeStremio.classified(it, media.title, asked) }
             }
         } else {
-            pluginLanes(media, episode)
+            val engine = engineIds(media)
+            pluginLanes(media, episode, engine = engine) +
+                engineAddonLanes(media, episode, media.kind == MediaKind.MOVIE, engine)
         }
         return (own + extra).map { lane -> lane.map { torBox.withCached(it) } }
     }
@@ -362,10 +370,16 @@ class MediaPlaybackLauncher(
         media: Media,
         episode: MediaEpisode,
         kind: MediaKind = media.kind,
+        engine: SharedStep<EngineTitleIds.Ids?>? = null,
     ): List<StreamLane> {
         val type = NuvioTitles.type(kind) ?: return emptyList()
         val request = SharedStep<Pair<NuvioRequest, NuvioTitleHint?>?> {
-            val ids = externalIds(media)
+            val found = engine?.get()
+            if (engine != null && found == null) return@SharedStep null
+            val ids = externalIds(media) + listOfNotNull(
+                found?.imdb?.let { "imdb" to it },
+                found?.tmdb?.let { "tmdb" to it },
+            )
             val asked = NuvioTitles.request(type, ids, episode.url, episode.seasonNumber, episode.episodeNumber) {
                 lookupTmdb(media, it, type)
             } ?: return@SharedStep null
@@ -374,6 +388,58 @@ class MediaPlaybackLauncher(
             asked to NuvioTitleHint(media.title, year = media.year, tmdbId = asked.tmdbId, imdbId = imdb)
         }
         return plugins.lanes(setOf(type), "plugins:${media.id}:${episode.url}", request)
+    }
+
+    /**
+     * For a title from a CloudStream extension (the Yorin engine serves it as a Stremio add-on with a `cs3:` id): the
+     * IMDb and TMDB ids other add-ons and plugins are asked by. The ids the title was saved with (the engine's
+     * `imdb_id` and `moviedb_id`) are used when there are any, else Cinemeta is searched by name and year and only a
+     * close match is taken. Null (no step) for any other title; the step gives null when no id is found.
+     */
+    private suspend fun engineIds(media: Media): SharedStep<EngineTitleIds.Ids?>? {
+        if (media.sourceId != MediaSources.STREMIO_ID) return null
+        if (StremioRef.parse(media.url)?.id?.let(EngineTitleIds::isEngineId) != true) return null
+        val saved = EngineTitleIds.known(externalIds(media))
+        if (saved?.imdb != null) return SharedStep { saved }
+        return SharedStep {
+            val imdb = try {
+                showInfo.cinemetaClose(media.title, media.year, media.kind == MediaKind.MOVIE)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.WARN, e) { "Looking up ${media.title} (${media.year}) by name failed: ${e.message}" }
+                null
+            }
+            if (imdb != null) mediaRepository.upsertExternalId(MediaExternalId(media.id, "imdb", imdb))
+            val ids = if (imdb == null && saved == null) null else EngineTitleIds.Ids(imdb ?: saved?.imdb, saved?.tmdb)
+            if (ids ==
+                null
+            ) {
+                logcat(LogPriority.WARN) {
+                    "No IMDb or TMDB id for ${media.title} (${media.year}): other providers skipped"
+                }
+            }
+            ids
+        }
+    }
+
+    /**
+     * Other Stremio add-ons for an engine title, asked by its IMDb id (the engine's own add-ons already answer its `cs3:`
+     * id); with no id they answer nothing.
+     */
+    private suspend fun engineAddonLanes(
+        media: Media,
+        episode: MediaEpisode,
+        movie: Boolean,
+        engine: SharedStep<EngineTitleIds.Ids?>?,
+    ): List<StreamLane> {
+        engine ?: return emptyList()
+        val refs = SharedStep {
+            listOfNotNull(
+                EngineTitleIds.ref(engine.get(), movie, episode.seasonNumber.toInt(), episode.episodeNumber.toInt()),
+            )
+        }
+        return providers.stremio.lanes(refs, "engine:${media.id}:${episode.url}", only = { !it.managed })
     }
 
     /**

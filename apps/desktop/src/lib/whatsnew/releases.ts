@@ -21,6 +21,28 @@ export type Release = {
 
 export const releases: Release[] = [
   {
+    id: '2026-12-desktop-0.1.21',
+    version: '0.1.21',
+    title: 'More time to find links',
+    date: 'December 2026',
+    highlights: [
+      {
+        icon: 'film',
+        color: 'orange',
+        title: 'More time to find links',
+        detail:
+          'CloudStream sources get up to a minute to find links, so all-in-one extensions that check many sites no longer time out. Links found so far show after about 25 seconds, and the full list is ready the next time you open the picker.',
+      },
+      {
+        icon: 'server',
+        color: 'blue',
+        title: 'Streams from your other sources',
+        detail:
+          "Titles from CloudStream extensions now find streams from your other sources too, such as Stremio add-ons and plugins. Sources that can't be asked are left out instead of showing Failed. Yorin runs with Yorin Server 0.1.10.",
+      },
+    ],
+  },
+  {
     id: '2026-12-desktop-0.1.20',
     version: '0.1.20',
     title: 'As on the iPhone',

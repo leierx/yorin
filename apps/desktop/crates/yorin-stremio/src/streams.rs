@@ -88,6 +88,9 @@ pub struct StreamResult {
     pub hidden_torrents: usize,
     /// The torrent streams with a usable info hash, best quality first.
     pub torrents: Vec<Playable>,
+    /// The add-on answered before it finished (`"partial": true`): the answer must not be kept, the full list comes
+    /// on a later ask.
+    pub partial: bool,
 }
 
 impl StreamResult {
@@ -261,6 +264,7 @@ pub fn merge(results: Vec<StreamResult>) -> StreamResult {
         merged
             .external_links
             .extend(r.external_links.into_iter().filter(|l| seen.insert(l.url.clone())));
+        merged.partial |= r.partial;
         merged.hidden_torrents += r.hidden_torrents;
         merged
             .torrents

@@ -66,6 +66,18 @@ object CloudStreamChoice {
     /** [ids] with [chosen] first; added when the usual selection left it out. Without a choice, [ids] as they are. */
     fun <T> ordered(ids: List<T>, chosen: T?): List<T> =
         if (chosen == null) ids else listOf(chosen) + ids.filter { it != chosen }
+
+    /**
+     * The add-on key a title was opened from, among [keys]: the [saved] one (the catalog it was opened from), else
+     * the extension an engine id `cs3:<extension>:...` names. Null when neither is among them.
+     */
+    fun origin(keys: List<String>, saved: String?, titleId: String): String? {
+        saved?.takeIf { it in keys }?.let { return it }
+        if (!titleId.startsWith("cs3:")) return null
+        val extension = titleId.removePrefix("cs3:").substringBefore(':')
+        return keys.firstOrNull { it == CloudStreamAddonSync.key(extension) }
+            ?: keys.firstOrNull { it.startsWith("yorin-server://") && it.substringAfterLast('/') == extension }
+    }
 }
 
 /**

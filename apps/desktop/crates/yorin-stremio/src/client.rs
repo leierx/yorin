@@ -44,6 +44,18 @@ pub trait Fetch: Send + Sync {
 pub const CATALOG_TTL_MS: i64 = 6 * 60 * 60 * 1000;
 pub const META_TTL_MS: i64 = 24 * 60 * 60 * 1000;
 pub const STREAM_TIMEOUT: Duration = Duration::from_secs(15);
+/// Add-ons served by the Yorin engine (CloudStream extensions) may take a minute: an all-in-one extension checks
+/// dozens of sites.
+pub const ENGINE_STREAM_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// The per-add-on stream timeout: [`ENGINE_STREAM_TIMEOUT`] for add-ons the Yorin engine serves, else `default`.
+pub fn stream_timeout_for(engine_served: bool, default: Duration) -> Duration {
+    if engine_served {
+        default.max(ENGINE_STREAM_TIMEOUT)
+    } else {
+        default
+    }
+}
 pub const SUBTITLE_TIMEOUT: Duration = Duration::from_secs(12);
 /// Catalogs, metas and manifests.
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
@@ -212,11 +224,26 @@ impl StremioClient {
     }
 
     pub async fn streams(&self, manifest_url: &str, kind: &str, video_id: &str) -> Result<Vec<Stream>, StremioError> {
+        Ok(self
+            .streams_within(manifest_url, kind, video_id, self.stream_timeout)
+            .await?
+            .0)
+    }
+
+    /// [`Self::streams`] under `timeout`, with whether the add-on said the list is partial (the Yorin engine
+    /// answered before the extension finished).
+    pub async fn streams_within(
+        &self,
+        manifest_url: &str,
+        kind: &str,
+        video_id: &str,
+        timeout: Duration,
+    ) -> Result<(Vec<Stream>, bool), StremioError> {
         let url = routes::stream(manifest_url, kind, video_id);
         Ok(self
-            .get_or_none(&url, self.stream_timeout)
+            .get_or_none(&url, timeout)
             .await?
-            .map(|b| models::parse_streams(&b))
+            .map(|b| (models::parse_streams(&b), models::streams_partial(&b)))
             .unwrap_or_default())
     }
 
@@ -255,10 +282,22 @@ impl StremioClient {
     /// Streams from each add-on for its own video ref (anime asks each add-on for the id it takes), in parallel, in
     /// the order given.
     pub async fn streams_for(&self, targets: Vec<(AddonRef, Ref)>) -> Vec<Outcome<StreamResult>> {
+        self.streams_for_within(targets, self.stream_timeout).await
+    }
+
+    /// [`Self::streams_for`] with `timeout` per add-on.
+    pub async fn streams_for_within(
+        &self,
+        targets: Vec<(AddonRef, Ref)>,
+        timeout: Duration,
+    ) -> Vec<Outcome<StreamResult>> {
         futures_util::future::join_all(targets.into_iter().map(|(addon, r)| async move {
-            match self.streams(&addon.manifest_url, &r.kind, &r.id).await {
-                Ok(s) => Outcome {
-                    value: Some(streams::map(&s, addon.name())),
+            match self.streams_within(&addon.manifest_url, &r.kind, &r.id, timeout).await {
+                Ok((s, partial)) => Outcome {
+                    value: Some(StreamResult {
+                        partial,
+                        ..streams::map(&s, addon.name())
+                    }),
                     error_text: None,
                     addon,
                 },

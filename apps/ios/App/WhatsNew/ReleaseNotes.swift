@@ -39,6 +39,8 @@ struct ReleaseNotes: Identifiable, Equatable {
     /// Newest first.
     static var all: [ReleaseNotes] {
         [
+            fasterInstalls2026,
+            engineStable2026,
             cloudStreamInstalls2026,
             sourceKinds2026,
             discordNovels2026,
@@ -622,6 +624,49 @@ extension ReleaseNotes {
                     color: .purple,
                     title: "One switch per mode",
                     detail: "Settings › Modes turns Manga, Anime, Movies & TV and Books on or off."
+                ),
+            ]
+        )
+    }
+}
+
+extension ReleaseNotes {
+    /// 0.22.29: the engine on this iPhone stays up, big extensions install, faster start, version line, runtime 7.
+    private static var engineStable2026: ReleaseNotes {
+        ReleaseNotes(
+            id: "2026-12-engine-stable",
+            version: "0.22.29",
+            title: "A steadier engine on this iPhone",
+            date: DateComponents(year: 2026, month: 12),
+            highlights: [
+                Highlight(
+                    systemImage: "bolt.shield.fill",
+                    color: .blue,
+                    title: "A steadier engine on this iPhone",
+                    detail: "CloudStream and extensions run much more reliably: the engine no longer stops when a big "
+                        + "extension runs out of memory, and it isn't wrongly shown as stopped while it works. If it "
+                        + "really stops, Yorin tells you once and what to do."
+                ),
+                Highlight(
+                    systemImage: "puzzlepiece.extension.fill",
+                    color: .purple,
+                    title: "Big extensions work",
+                    detail: "Big extensions now install and work fully. Installs show real steps (Downloading, "
+                        + "Preparing for this iPhone, Loading) and use several cores, so they are faster."
+                ),
+                Highlight(
+                    systemImage: "hare.fill",
+                    color: .green,
+                    title: "Ready in seconds",
+                    detail: "Installed extensions are ready in seconds after opening Yorin. New ones are prepared in "
+                        + "the background without holding up the others."
+                ),
+                Highlight(
+                    systemImage: "info.circle.fill",
+                    color: .orange,
+                    title: "Engine version and runtime",
+                    detail: "The engine page shows its real version and runtime number, so you can see when it "
+                        + "updated. The extension runtime updates to 7 and downloads automatically."
                 ),
             ]
         )
@@ -1247,6 +1292,45 @@ extension ReleaseNotes {
                     color: .green,
                     title: "Play means Play",
                     detail: "A paused video shows Play, not a loading spinner, and never starts by itself."
+                ),
+            ]
+        )
+    }
+}
+
+extension ReleaseNotes {
+    /// 0.22.30: extensions convert with WebAssembly, CloudStream links get up to a minute, engine titles find other sources.
+    private static var fasterInstalls2026: ReleaseNotes {
+        ReleaseNotes(
+            id: "2026-12-faster-installs",
+            version: "0.22.30",
+            title: "Much faster installs",
+            date: DateComponents(year: 2026, month: 12),
+            highlights: [
+                Highlight(
+                    systemImage: "bolt.fill",
+                    color: .green,
+                    title: "Much faster installs",
+                    detail: "Extensions on this iPhone are converted with WebAssembly: big extensions install in about "
+                        + "20 to 30 seconds instead of several minutes, small ones in a second or two. If it can't be "
+                        + "used, for example in Lockdown Mode, Yorin falls back automatically. The extension runtime "
+                        + "updates to 8 and downloads automatically."
+                ),
+                Highlight(
+                    systemImage: "clock.fill",
+                    color: .orange,
+                    title: "More time to find links",
+                    detail: "CloudStream sources get up to a minute to find links, so all-in-one extensions that check "
+                        + "many sites no longer time out. Links found so far show after about 25 seconds, and the "
+                        + "full list is ready the next time you open the picker."
+                ),
+                Highlight(
+                    systemImage: "rectangle.stack.fill",
+                    color: .blue,
+                    title: "Streams from your other sources",
+                    detail: "Titles from CloudStream extensions now find streams from your other sources too, such as "
+                        + "Stremio add-ons and plugins. Sources that can't be asked are left out instead of showing "
+                        + "Failed."
                 ),
             ]
         )

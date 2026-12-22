@@ -328,6 +328,13 @@ pub fn parse_streams(data: &[u8]) -> Vec<Stream> {
         .collect()
 }
 
+/// `"partial": true` at the top level of a streams answer; absent = complete.
+pub fn streams_partial(data: &[u8]) -> bool {
+    json::object(data)
+        .and_then(|o| o.get("partial").and_then(|v| v.as_bool()))
+        .unwrap_or(false)
+}
+
 fn stream(obj: &Obj) -> Option<Stream> {
     let hints = json::child(obj, "behaviorHints");
     let hint_text = |k: &str| hints.and_then(|h| json::text(h, k));

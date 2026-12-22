@@ -1,3 +1,9 @@
+More time for CloudStream links, and streams from your other sources, with Yorin Server 0.1.10.
+
+- **Improved · More time to find links:** CloudStream sources get up to a minute to find links, so all-in-one extensions that check many sites no longer time out. Links found so far show after about 25 seconds, and the full list is ready the next time you open the picker.
+- **Improved · Streams from your other sources:** titles from CloudStream extensions now find streams from your other sources too (Stremio add-ons, plugins), using the title's IMDb or TMDB id, or a lookup by name and year. Sources that can't be asked are left out instead of showing "Failed".
+- **Improved · Built-in engine:** Yorin runs with Yorin Server 0.1.10.
+
 Sources you can tell apart, a library with more in it, and statistics, new reader tools and Send to TV, matching the iPhone.
 
 - **New · Sources:** a daily health check tells you which sources are slow or broken and which series are affected, with Find on another source. Pinned and Last used sections, an option to search only pinned sources, installed sources grouped by repository, and Install all.
